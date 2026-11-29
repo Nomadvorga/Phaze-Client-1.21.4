@@ -15,11 +15,13 @@ import java.util.regex.Pattern;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /** One bounded queue and one disk owner per diagnostic session. */
 final class FullLogWriter implements AutoCloseable {
     private static final Pattern MANAGED_NAME = Pattern.compile("full-summary-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}-[a-z0-9]+-\\d+\\.log");
     private record Entry(String text, boolean flush) {}
+    private static final Entry WAKEUP = new Entry("", false);
 
     private final ArrayBlockingQueue<Entry> queue;
     private final AtomicLong dropped = new AtomicLong();
@@ -28,14 +30,22 @@ final class FullLogWriter implements AutoCloseable {
     private final long partLimit;
     private final int maxParts;
     private final Thread worker;
+    private final Supplier<String> dictionary;
     private volatile boolean accepting = true;
     private volatile IOException failure;
     private OutputStream output;
     private long partBytes;
     private int part;
+    private String dictionaryText = "", checkpointText;
+    private byte[] dictionaryBytes = new byte[0];
+    private boolean dictionaryAtEnd;
 
     FullLogWriter(Path directory) throws IOException {
         this(directory, 4L * 1024 * 1024, 1024, 16);
+    }
+
+    FullLogWriter(Path directory, Supplier<String> dictionary) throws IOException {
+        this(directory, 4L * 1024 * 1024, 1024, 16, dictionary);
     }
 
     FullLogWriter(Path directory, long partLimit, int capacity) throws IOException {
@@ -43,7 +53,12 @@ final class FullLogWriter implements AutoCloseable {
     }
 
     FullLogWriter(Path directory, long partLimit, int capacity, int maxParts) throws IOException {
+        this(directory, partLimit, capacity, maxParts, () -> "");
+    }
+
+    FullLogWriter(Path directory, long partLimit, int capacity, int maxParts, Supplier<String> dictionary) throws IOException {
         this.directory = directory;
+        this.dictionary = dictionary;
         this.partLimit = partLimit;
         this.maxParts = Math.max(1, maxParts);
         this.queue = new ArrayBlockingQueue<>(capacity);
@@ -87,9 +102,10 @@ final class FullLogWriter implements AutoCloseable {
                 long lost = dropped.getAndSet(0);
                 if (lost != 0) write("[WARN] [LOG_BACKPRESSURE] Queue overloaded; dropped=" + lost
                         + "; reduce diagnostic session length/load. No loss is hidden.\n");
-                if (entry != null) write(entry.text());
+                if (entry != null && entry != WAKEUP) write(entry.text());
                 long now = System.nanoTime();
                 if ((entry != null && entry.flush()) || now - lastFlush >= 1_000_000_000L) {
+                    checkpointDictionary();
                     output.flush();
                     lastFlush = now;
                 }
@@ -103,7 +119,7 @@ final class FullLogWriter implements AutoCloseable {
         } finally {
             accepting = false;
             try {
-                output.close();
+                closePart();
             } catch (IOException error) {
                 failure = error;
                 System.err.println("[Phaze] Could not close full log: " + error);
@@ -114,13 +130,45 @@ final class FullLogWriter implements AutoCloseable {
 
     private void write(String text) throws IOException {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (partBytes > 0 && partBytes + bytes.length > partLimit) {
-            output.close();
+        updateDictionary();
+        if (partBytes > 0 && partBytes + bytes.length + dictionaryBytes.length > partLimit) {
+            closePart();
             part++;
             openPart();
         }
         output.write(bytes);
         partBytes += bytes.length;
+        dictionaryAtEnd = false;
+    }
+
+    private void updateDictionary() {
+        String current = dictionary.get();
+        if (current != dictionaryText) {
+            dictionaryText = current;
+            dictionaryBytes = current.getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    private void checkpointDictionary() throws IOException {
+        updateDictionary();
+        // Preserve ID decoding after a hard process termination, not only a graceful close.
+        if (checkpointText != dictionaryText) appendDictionary();
+    }
+
+    private void appendDictionary() throws IOException {
+        output.write(dictionaryBytes);
+        partBytes += dictionaryBytes.length;
+        checkpointText = dictionaryText;
+        dictionaryAtEnd = true;
+    }
+
+    private void closePart() throws IOException {
+        updateDictionary();
+        try {
+            if (!dictionaryAtEnd || checkpointText != dictionaryText) appendDictionary();
+        } finally {
+            output.close();
+        }
     }
 
     private void openPart() throws IOException {
@@ -148,13 +196,13 @@ final class FullLogWriter implements AutoCloseable {
             }
         }
         partBytes = 0;
+        checkpointText = null;
+        dictionaryAtEnd = false;
     }
 
     @Override
     public void close() {
-        synchronized (this) {
-            accepting = false;
-        }
+        requestClose();
         if (Thread.currentThread() == worker) return;
         try {
             worker.join(5000);
@@ -164,5 +212,17 @@ final class FullLogWriter implements AutoCloseable {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** Stop accepting records and wake an idle writer; disk draining stays on its owner thread. */
+    synchronized void requestClose() {
+        if (!accepting) return;
+        accepting = false;
+        // If the queue is full the worker already has work, so no wakeup is necessary.
+        queue.offer(WAKEUP);
+    }
+
+    boolean isClosed() {
+        return !worker.isAlive();
     }
 }

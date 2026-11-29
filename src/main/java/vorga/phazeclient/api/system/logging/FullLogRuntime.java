@@ -33,7 +33,7 @@ public final class FullLogRuntime {
 
     public static synchronized void setEnabled(boolean enabled) {
         if (!enabled) {
-            FullLog.stop();
+            FullLog.stopAsync();
             FullLogConsole.detach();
             active = false;
             SETTING_VALUES.clear();
@@ -58,7 +58,7 @@ public final class FullLogRuntime {
             FullLog.event("LOG_MODE", "One summary per second; repeated mixin/feature/input/packet events are counted, not written individually");
         } catch (IOException | RuntimeException error) {
             FullLog.error("LOGGER_START", error);
-            FullLog.stop();
+            FullLog.stopAsync();
             FullLogConsole.detach();
             active = false;
             LogManager.getLogger("Phaze").error("Could not enable full logs in Phaze/logs", error);

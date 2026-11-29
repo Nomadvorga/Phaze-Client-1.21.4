@@ -26,21 +26,51 @@ public final class FullLogChecks {
     public static void main(String[] args) throws Exception {
         Path sandbox = Files.createTempDirectory("phaze-full-log-check-");
         try {
+            classLoadingMonitor();
             preference(sandbox.resolve("preference"));
             settingValues();
+            idleShutdown(sandbox.resolve("idle-shutdown"));
+            asynchronousShutdown(sandbox.resolve("async-shutdown"));
+            asynchronousRestart(sandbox.resolve("async-restart"));
             rotation(sandbox.resolve("rotation"));
             retention(sandbox.resolve("retention"));
             backpressure(sandbox.resolve("backpressure"));
             traceAndTransform(sandbox.resolve("trace"));
             summaryVolume(sandbox.resolve("volume"));
+            numericCounters(sandbox.resolve("numeric"));
+            pendingCallbacks();
+            dictionaries(sandbox.resolve("dictionaries"));
             check(!FullLogGui.isPhazeTarget(new Object()), "Vanilla/foreign UI must not be a Phaze GUI target");
-            System.out.println("Full log checks passed: saved preference, setting values, rotation, UTF-8, queue drain/backpressure, feature gates, JVM bytecode, caught/thrown stacks, disable/re-enable");
+            System.out.println("Full log checks passed: class-loading lock independence, saved preference, setting values, idle wakeup, nonblocking disk shutdown/restart, rotation, UTF-8, queue drain/backpressure, feature gates, JVM bytecode, caught/thrown stacks, disable/re-enable, exact concurrent numeric counters, pending callback watchdog, per-part ID dictionaries");
         } finally {
             FullLog.stop();
             try (var paths = Files.walk(sandbox)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
+    }
+
+    private static void classLoadingMonitor() throws Exception {
+        check(!FullLog.isEnabled(), "Class-loading regression starts without an active logger");
+        var finished = new java.util.concurrent.CountDownLatch(1);
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        Thread transformer = new Thread(() -> {
+            try {
+                FullLog.mixinSetup("APPLIED_OK class-loading-lock fixture");
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                finished.countDown();
+            }
+        }, "full-log-transformer-lock-check");
+        boolean independent;
+        synchronized (FullLog.class) {
+            transformer.start();
+            independent = finished.await(2, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        transformer.join(2000);
+        check(independent, "Mixin setup must not wait for the lifecycle/summary monitor");
+        check(failure.get() == null, "Mixin setup remains safe during concurrent class loading");
     }
 
     private static void preference(Path game) throws Exception {
@@ -67,6 +97,82 @@ public final class FullLogChecks {
         check(FullLogRuntime.settingValue(colors).equals("[11, 22]"), "All multi-color values captured");
         var item = new vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting("item", "", 0xFF123456);
         check(FullLogRuntime.settingValue(item).contains("color=#FF123456"), "Item picker color captured");
+    }
+
+    private static void idleShutdown(Path directory) throws Exception {
+        FullLogWriter writer = new FullLogWriter(directory);
+        writer.append("before-idle-stop\n", true);
+        var workerField = FullLogWriter.class.getDeclaredField("worker");
+        workerField.setAccessible(true);
+        Thread worker = (Thread) workerField.get(writer);
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        while (worker.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) Thread.sleep(1);
+        check(worker.getState() == Thread.State.TIMED_WAITING, "Writer reaches its idle queue wait");
+        long started = System.nanoTime();
+        writer.close();
+        long elapsed = (System.nanoTime() - started) / 1_000_000L;
+        check(elapsed < 500, "Closing an idle writer wakes it immediately instead of waiting one second: " + elapsed + " ms");
+        check(readLogs(directory).contains("before-idle-stop"), "Waking the writer preserves queued records");
+        System.out.println("Idle full log writer close: " + elapsed + " ms");
+    }
+
+    private static void asynchronousShutdown(Path directory) throws Exception {
+        var writing = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        String dictionary = "[MIXIN_IDS] BEGIN\n1 - SlowDiskMixin\n[MIXIN_IDS] END\n";
+        FullLogWriter writer = new FullLogWriter(directory, () -> {
+            writing.countDown();
+            try {
+                if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("Slow disk fixture was not released");
+            } catch (InterruptedException error) {
+                throw new AssertionError(error);
+            }
+            return dictionary;
+        });
+        try {
+            writer.append("last-record-before-toggle\n", true);
+            check(writing.await(2, java.util.concurrent.TimeUnit.SECONDS), "Writer begins its simulated slow disk operation");
+            long started = System.nanoTime();
+            writer.requestClose();
+            long elapsed = (System.nanoTime() - started) / 1_000_000L;
+            check(elapsed < 250, "Requesting shutdown never waits for disk I/O: " + elapsed + " ms");
+            check(!writer.isHealthy() && !writer.isClosed(), "Shutdown rejects new records while the old writer is still draining");
+        } finally {
+            release.countDown();
+            writer.close();
+        }
+        String text = readLogs(directory);
+        check(text.contains("last-record-before-toggle") && text.endsWith(dictionary), "Async drain preserves the last record and the ID footer");
+    }
+
+    private static void asynchronousRestart(Path directory) throws Exception {
+        int id = FullLog.registerProbe("AsyncRestartFixture", "render()V", "");
+        int source = FullLogCounters.sourceId(id);
+        FullLog.start(directory);
+        FullLog.event("OLD_SESSION_FINAL", "before-toggle");
+        for (int index = 0; index < 100; index++) {
+            FullLog.probe(id, FullLogCounters.ENTER);
+            FullLog.probe(id, FullLogCounters.RETURN_OK);
+        }
+        FullLog.stopAsync();
+        check(!FullLog.isEnabled(), "Async stop disables producers immediately");
+        FullLog.event("AFTER_DISABLE", "must-not-be-recorded");
+        FullLog.start(directory);
+        FullLog.event("NEW_SESSION", "after-immediate-restart");
+        FullLog.probe(id, FullLogCounters.ENTER);
+        FullLog.probe(id, FullLogCounters.RETURN_OK);
+        FullLog.stop();
+        String text = readLogs(directory);
+        check(text.contains("OLD_SESSION_FINAL") && text.contains("NEW_SESSION"), "Shutdown drains old and immediately restarted sessions");
+        check(text.contains("mixin=" + source + " calls=100 RETURN_OK=100")
+                        && text.contains("mixin=" + source + " calls=1 RETURN_OK=1"),
+                "Immediate restart keeps both sessions' exact final counters separate");
+        check(!text.contains("AFTER_DISABLE"), "An asynchronously closing session stays disabled");
+        try (var files = Files.list(directory)) {
+            var parts = files.toList();
+            check(parts.size() == 2, "Restart opens exactly one file per session");
+            for (Path part : parts) check(Files.readString(part).endsWith("[MIXIN_IDS] END\n"), "Each detached session finishes its ID footer");
+        }
     }
 
     private static void rotation(Path directory) throws Exception {
@@ -236,19 +342,156 @@ public final class FullLogChecks {
         FullLog.stop();
         long intervals = (System.nanoTime() - start) / 1_000_000_000L + 4;
         String log = readLogs(directory);
-        check(log.lines().filter(line -> line.contains("mixin=VolumeFixture")).count() <= intervals,
+        int volumeId = FullLogCounters.sourceId(FullLog.registerProbe("VolumeFixture", "render()V", ""));
+        int missingId = FullLogCounters.sourceId(FullLog.registerProbe("MissingFixture", "expectedHandler()V", ""));
+        int disabledId = FullLogCounters.sourceId(FullLog.registerProbe("DisabledMissingFixture", "expectedHandler()V", FEATURE));
+        check(log.lines().filter(line -> line.contains("mixin=" + volumeId + " ")).count() <= intervals,
                 "100,000 render calls produce only one status per interval");
         check(log.lines().filter(line -> line.contains("[PACKET_SEND]")).count() <= intervals,
                 "100,000 packets produce only one summary per interval");
         check(log.split("repeated-render-error", -1).length - 1 <= intervals,
                 "Repeated errors keep one stack per interval with a repeat count");
-        check(log.contains("status=ERROR mixin=MissingFixture") && log.contains("EXPECTED_CALLBACK_NOT_CALLED"),
+        check(log.contains("status=ERROR mixin=" + missingId + " ") && log.contains("EXPECTED_CALLBACK_NOT_CALLED"),
                 "A past unrelated entry cannot hide a later expected callback that never enters");
-        check(!log.contains("mixin=DisabledMissingFixture"), "A disabled feature cannot produce a stale missing-callback error");
+        check(!log.contains("mixin=" + disabledId + " "), "A disabled feature cannot produce a stale missing-callback error");
         check(log.contains("[ERROR] [main] [SAME_LOGGER] priority-error-after-warning"),
                 "An earlier warning from the same logger cannot hide an error's severity");
         check(log.length() < intervals * 16_384, "High-frequency diagnostic traffic stays bounded in size");
         System.out.println("100000 render calls + packets + errors: " + log.getBytes(java.nio.charset.StandardCharsets.UTF_8).length + " log bytes");
+    }
+
+    private static void numericCounters(Path directory) throws Exception {
+        FullLog.setFeatureStates(Map.of(FEATURE, true));
+        int id = FullLog.registerProbe("ConcurrentFixture", "render()V", "");
+        int sourceId = FullLogCounters.sourceId(id);
+        check(FullLog.registerProbe("ConcurrentFixture", "render()V", "") == id, "Probe IDs are stable");
+        int disabled = FullLog.registerProbe("NumericDisabledFixture", "render()V", FEATURE);
+        FullLog.start(directory);
+        int producers = 4, count = 50_000;
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var threads = new ArrayList<Thread>();
+        for (int thread = 0; thread < producers; thread++) {
+            Thread producer = new Thread(() -> {
+                try {
+                    for (int index = 0; index < count; index++) {
+                        FullLog.probe(id, FullLogCounters.EXPECTED);
+                        FullLog.probe(id, FullLogCounters.ENTER);
+                        FullLog.probe(id, FullLogCounters.RETURN_OK);
+                        if ((index & 1023) == 0) Thread.yield();
+                    }
+                } catch (Throwable error) { failure.compareAndSet(null, error); }
+            }, "log-counter-" + thread);
+            threads.add(producer);
+            producer.start();
+        }
+        while (threads.stream().anyMatch(Thread::isAlive)) {
+            FullLog.flushNow();
+            Thread.sleep(2);
+        }
+        for (Thread thread : threads) thread.join();
+        check(failure.get() == null, "Concurrent numeric producers complete: " + failure.get());
+        FullLog.flushNow();
+        FullLog.probe(disabled, FullLogCounters.EXPECTED);
+        FullLog.setFeatureState(FEATURE, false);
+        FullLog.setFeatureState(FEATURE, true);
+        FullLog.probe(disabled, FullLogCounters.ENTER);
+        FullLog.probe(disabled, FullLogCounters.RETURN_OK);
+        FullLog.setFeatureState(FEATURE, false);
+        FullLog.probeError(new IllegalArgumentException("disabled-numeric-error"), disabled);
+        int late = FullLog.registerProbe("LateRegisteredFixture", "late()V", "");
+        FullLog.probe(late, FullLogCounters.ENTER);
+        FullLog.probe(late, FullLogCounters.RETURN_OK);
+        FullLog.flushAt(System.nanoTime() + 2_000_000_000L);
+        FullLog.stop();
+        String text = readLogs(directory);
+        long calls = 0, returns = 0;
+        var matcher = java.util.regex.Pattern.compile("mixin=" + sourceId + " calls=(\\d+) RETURN_OK=(\\d+)").matcher(text);
+        while (matcher.find()) {
+            calls += Long.parseLong(matcher.group(1));
+            returns += Long.parseLong(matcher.group(2));
+        }
+        check(calls == (long) producers * count && returns == calls,
+                "Every concurrent call and return survives live collection: " + calls + "/" + returns);
+        check(!text.contains("EXPECTED_CALLBACK_NOT_CALLED"), "Live snapshots and feature re-enable do not invent missing callbacks");
+        check(text.contains("disabled-numeric-error") && text.contains("errors=1"), "Errors survive a disabled feature gate");
+        check(text.contains(" - LateRegisteredFixture\n"), "Late registrations are present in the final dictionary");
+        FullLog.probe(id, FullLogCounters.ENTER);
+        FullLog.start(directory);
+        FullLog.probe(id, FullLogCounters.ENTER);
+        FullLog.probe(id, FullLogCounters.RETURN_OK);
+        FullLog.stop();
+        check(readLogs(directory).contains("mixin=" + sourceId + " calls=1 RETURN_OK=1"),
+                "Re-enable uses a fresh session while preserving probe IDs");
+    }
+
+    private static void pendingCallbacks() throws Exception {
+        FullLog.setFeatureStates(Map.of(FEATURE, true));
+        int id = FullLog.registerProbe("PendingFixture", "callback()V", FEATURE);
+        int sourceId = FullLogCounters.sourceId(id);
+        int ended = FullLog.registerProbe("EndedThreadFixture", "callback()V", FEATURE);
+        int endedSource = FullLogCounters.sourceId(ended);
+        FullLogCounters.start();
+        try {
+            long now = System.nanoTime();
+            FullLog.probe(id, FullLogCounters.EXPECTED);
+            check(!missing(FullLogCounters.snapshot(now), sourceId), "Allow a callback to enter before reporting it missing");
+            FullLog.probe(id, FullLogCounters.ENTER);
+            FullLog.probe(id, FullLogCounters.RETURN_OK);
+            FullLog.probe(id, FullLogCounters.EXPECTED);
+            check(!missing(FullLogCounters.snapshot(now + 1_100_000_000L), sourceId),
+                    "A new call in flight cannot inherit an earlier call's watchdog timeout");
+            FullLog.probe(id, FullLogCounters.ENTER);
+            FullLog.probe(id, FullLogCounters.RETURN_OK);
+            FullLog.probe(id, FullLogCounters.EXPECTED);
+            FullLogCounters.snapshot(now + 1_200_000_000L);
+            for (int index = 0; index < 1000; index++) {
+                FullLog.probe(id, FullLogCounters.EXPECTED);
+                FullLog.probe(id, FullLogCounters.ENTER);
+                FullLog.probe(id, FullLogCounters.RETURN_OK);
+            }
+            check(missing(FullLogCounters.snapshot(now + 2_300_000_000L), sourceId),
+                    "Later successful calls cannot hide an outstanding missing callback");
+            FullLog.probe(id, FullLogCounters.ENTER);
+            FullLog.probe(id, FullLogCounters.RETURN_OK);
+            check(!missing(FullLogCounters.snapshot(now + 2_400_000_000L), sourceId),
+                    "A delayed callback clears the missing status once it enters");
+            Thread producer = new Thread(() -> FullLog.probe(ended, FullLogCounters.EXPECTED), "ended-pending-producer");
+            producer.start();
+            producer.join();
+            FullLogCounters.snapshot(now + 3_000_000_000L);
+            check(missing(FullLogCounters.snapshot(now + 4_100_000_000L), endedSource),
+                    "Thread retirement preserves a genuinely missing callback");
+            FullLog.setFeatureState(FEATURE, false);
+            FullLog.setFeatureState(FEATURE, true);
+            check(!missing(FullLogCounters.snapshot(now + 6_000_000_000L), endedSource),
+                    "A new feature activation does not inherit an old missing callback");
+        } finally {
+            FullLogCounters.stop();
+        }
+    }
+
+    private static boolean missing(List<FullLogCounters.Report> reports, int sourceId) {
+        return reports.stream().anyMatch(report -> report.detail().contains("mixin=" + sourceId + " ")
+                && report.detail().contains("EXPECTED_CALLBACK_NOT_CALLED"));
+    }
+
+    private static void dictionaries(Path directory) throws Exception {
+        String legend = "\n[MIXIN_IDS] BEGIN\n1 - vorga.phazeclient.mixins.HitColorFixtureMixin\n[MIXIN_IDS] END\n";
+        FullLogWriter writer = new FullLogWriter(directory, 512, 2048, 100, () -> legend);
+        for (int index = 0; index < 40; index++) writer.append("mixin=1 dictionary-record=" + index + "\n", false);
+        writer.close();
+        try (var files = Files.list(directory)) {
+            List<Path> parts = files.sorted().toList();
+            check(parts.size() > 1, "Dictionary fixture rotates");
+            for (Path part : parts) {
+                String text = Files.readString(part);
+                check(text.endsWith(legend), "Every rotated/final part ends with real mixin names");
+                check(Files.size(part) <= 512, "Rotation reserves space for the dictionary");
+            }
+        }
+        String text = readLogs(directory);
+        for (int index = 0; index < 40; index++) check(text.contains("dictionary-record=" + index + "\n"),
+                "Adding dictionaries does not lose records");
     }
 
     private static String readLogs(Path directory) throws Exception {

@@ -28,10 +28,10 @@ public final class FullLog {
     private static final int MAX_PENDING = 512;
     private static final Object BUFFER_LOCK = new Object();
     private static final Map<String, Pending> PENDING = new LinkedHashMap<>();
-    private static final ConcurrentHashMap<String, MixinCounter> MIXINS = new ConcurrentHashMap<>();
     private static long suppressed;
     private static volatile Map<String, Boolean> featureStates = Map.of();
     private static volatile FullLogWriter writer;
+    private static final List<FullLogWriter> DRAINING = new ArrayList<>();
     private static ScheduledExecutorService summaries;
 
     private static final class Pending {
@@ -49,67 +49,6 @@ public final class FullLog {
         }
     }
 
-    private static final class MethodCounter {
-        long expected, entered, calls, returns, errors, missingSince;
-        String owners = "";
-    }
-
-    private static final class MixinCounter {
-        final Map<String, MethodCounter> methods = new LinkedHashMap<>();
-        String owners = "";
-
-        synchronized void record(String method, String owners, String phase) {
-            if (!owners.isEmpty()) this.owners = owners;
-            MethodCounter counter = methods.computeIfAbsent(method, ignored -> new MethodCounter());
-            if (!owners.isEmpty()) counter.owners = owners;
-            switch (phase) {
-                case "EXPECTED" -> counter.expected++;
-                case "ENTER" -> {
-                    if (counter.entered < counter.expected) counter.entered++;
-                    counter.calls++;
-                }
-                case "RETURN_OK" -> counter.returns++;
-                case "ERROR" -> counter.errors++;
-                default -> { }
-            }
-        }
-
-        synchronized String summary(String source, long now) {
-            long calls = 0, returns = 0, errors = 0, expected = 0;
-            boolean missing = false;
-            StringBuilder invoked = new StringBuilder();
-            for (var entry : methods.entrySet()) {
-                MethodCounter counter = entry.getValue();
-                if (!shouldTrace(counter.owners)) {
-                    counter.expected = counter.entered = counter.missingSince = 0;
-                    counter.calls = counter.returns = 0;
-                }
-                calls += counter.calls;
-                returns += counter.returns;
-                errors += counter.errors;
-                if (counter.expected > counter.entered) {
-                    if (counter.missingSince == 0) counter.missingSince = now;
-                    if (now - counter.missingSince >= TimeUnit.MILLISECONDS.toNanos(INTERVAL_MILLIS)) {
-                        missing = true;
-                        if (!invoked.isEmpty()) invoked.append(", ");
-                        invoked.append(entry.getKey()).append("=EXPECTED_CALLBACK_NOT_CALLED");
-                    }
-                } else counter.missingSince = 0;
-                expected += counter.expected;
-                if (counter.calls > 0) {
-                    if (!invoked.isEmpty()) invoked.append(", ");
-                    invoked.append(entry.getKey()).append('=').append(counter.calls);
-                }
-                counter.calls = counter.returns = counter.errors = 0;
-            }
-            if (calls == 0 && returns == 0 && errors == 0 && !missing) return null;
-            return "status=" + (missing || errors > 0 ? "ERROR" : "OK") + " mixin=" + source
-                    + " calls=" + calls + " RETURN_OK=" + returns + " errors=" + errors
-                    + " expectedTotal=" + expected + " features=" + enabledOwners(owners)
-                    + " methods={" + invoked + '}';
-        }
-    }
-
     private FullLog() {}
 
     public static boolean isEnabled() {
@@ -119,17 +58,20 @@ public final class FullLog {
 
     public static synchronized void start(Path directory) throws IOException {
         if (isEnabled()) return;
-        if (writer != null) stop();
+        if (writer != null) stopAsync();
+        DRAINING.removeIf(FullLogWriter::isClosed);
         synchronized (BUFFER_LOCK) { PENDING.clear(); suppressed = 0; }
-        MIXINS.clear();
-        writer = new FullLogWriter(directory);
+        writer = new FullLogWriter(directory, FullLogCounters::dictionary);
+        FullLogCounters.start();
         event("SESSION", "START directory=" + directory.toAbsolutePath()
                 + " summaryIntervalMs=" + INTERVAL_MILLIS + " maxManagedLogsMiB=64"
                 + " java=" + System.getProperty("java.version")
                 + " os=" + System.getProperty("os.name") + " " + System.getProperty("os.version")
                 + " processors=" + Runtime.getRuntime().availableProcessors()
                 + " maxMemory=" + Runtime.getRuntime().maxMemory());
-        for (String applied : MIXIN_HISTORY) event("MIXIN_SETUP", applied, applied);
+        List<String> appliedMixins;
+        synchronized (MIXIN_HISTORY) { appliedMixins = List.copyOf(MIXIN_HISTORY); }
+        for (String applied : appliedMixins) event("MIXIN_SETUP", applied, applied);
         summaries = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "phaze-full-log-summary");
             thread.setDaemon(true);
@@ -138,14 +80,31 @@ public final class FullLog {
         summaries.scheduleAtFixedRate(FullLog::flushNow, INTERVAL_MILLIS, INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
     }
 
-    public static synchronized void stop() {
+    /** Detach immediately; the UI must never join a thread performing disk I/O. */
+    public static synchronized void stopAsync() {
+        DRAINING.removeIf(FullLogWriter::isClosed);
         FullLogWriter current = writer;
         if (current == null) return;
         if (summaries != null) { summaries.shutdown(); summaries = null; }
         event("SESSION", "STOP; draining queued records");
         flushNow();
+        FullLogCounters.stop();
         writer = null;
-        current.close();
+        current.requestClose();
+        DRAINING.add(current);
+    }
+
+    /** Shutdown/tests explicitly wait for all detached sessions, outside the lifecycle monitor. */
+    public static void stop() {
+        List<FullLogWriter> closing;
+        synchronized (FullLog.class) {
+            stopAsync();
+            closing = List.copyOf(DRAINING);
+        }
+        for (FullLogWriter current : closing) current.close();
+        synchronized (FullLog.class) {
+            DRAINING.removeIf(FullLogWriter::isClosed);
+        }
     }
 
     public static void event(String category, String detail) {
@@ -217,7 +176,11 @@ public final class FullLog {
     }
 
     static synchronized void flushAt(long now) {
-        if (!isEnabled()) return;
+        if (!isEnabled()) {
+            // A failed disk writer must not leave hot counters running without a destination.
+            FullLogCounters.stop();
+            return;
+        }
         List<Pending> batch;
         long skipped;
         synchronized (BUFFER_LOCK) {
@@ -232,13 +195,9 @@ public final class FullLog {
                     + (record.first.equals(record.last) ? "" : " first={" + record.first + '}');
             write(record.level, record.category, record.thread, detail, record.important);
         }
-        MIXINS.forEach((source, counter) -> {
-            String detail = counter.summary(source, now);
-            if (detail != null) {
-                boolean error = detail.startsWith("status=ERROR");
-                write(error ? "ERROR" : "INFO", "MIXIN_STATUS", "summary", detail, error);
-            }
-        });
+        for (FullLogCounters.Report report : FullLogCounters.snapshot(now)) {
+            write(report.level(), report.category(), report.thread(), report.detail(), report.important());
+        }
         if (skipped > 0) write("WARN", "LOG_AGGREGATION_LIMIT", "summary",
                 "Unique records suppressed=" + skipped + " within 1s interval", true);
     }
@@ -250,19 +209,29 @@ public final class FullLog {
                 + thread + "] [" + category + "] " + detail + "\n", important);
     }
 
-    public static void setFeatureStates(Map<String, Boolean> states) {
+    public static synchronized void setFeatureStates(Map<String, Boolean> states) {
         featureStates = Map.copyOf(states);
+        FullLogCounters.refreshGates();
     }
 
     public static synchronized void setFeatureState(String owner, boolean enabled) {
         Map<String, Boolean> updated = new LinkedHashMap<>(featureStates);
         updated.put(owner, enabled);
         featureStates = Map.copyOf(updated);
+        FullLogCounters.refreshGates();
     }
 
     /** No singleton lookup, reflection, or isEnabled() calls inside transformed render code. */
     public static boolean shouldTrace(String owners) {
         if (!isEnabled()) return false;
+        return traceOwners(owners);
+    }
+
+    static boolean featureEnabled(String owner) {
+        return Boolean.TRUE.equals(featureStates.get(owner));
+    }
+
+    static boolean traceOwners(String owners) {
         if (owners.isEmpty()) return true;
         boolean knownFeature = false;
         Map<String, Boolean> states = featureStates;
@@ -278,17 +247,23 @@ public final class FullLog {
 
     public static void mixin(String source, String method, String owners, String phase) {
         if (shouldTrace(owners)) {
-            MIXINS.computeIfAbsent(source, ignored -> new MixinCounter()).record(method, owners, phase);
+            int id = registerProbe(source, method, owners);
+            switch (phase) {
+                case "EXPECTED" -> probe(id, FullLogCounters.EXPECTED);
+                case "ENTER" -> probe(id, FullLogCounters.ENTER);
+                case "RETURN_OK" -> probe(id, FullLogCounters.RETURN_OK);
+                default -> { }
+            }
         }
     }
 
     public static void mixinExpected(String source, String method, String owners) {
         if (shouldTrace(owners)) {
-            MIXINS.computeIfAbsent(source, ignored -> new MixinCounter()).record(method, owners, "EXPECTED");
+            probe(registerProbe(source, method, owners), FullLogCounters.EXPECTED);
         }
     }
 
-    private static String enabledOwners(String owners) {
+    static String enabledOwners(String owners) {
         if (owners.isEmpty()) return "core";
         StringBuilder names = new StringBuilder();
         Map<String, Boolean> states = featureStates;
@@ -301,8 +276,23 @@ public final class FullLog {
     }
 
     public static void mixinError(Throwable error, String source, String method) {
-        if (isEnabled()) MIXINS.computeIfAbsent(source, ignored -> new MixinCounter()).record(method, "", "ERROR");
-        error("MIXIN " + source + "#" + method, error);
+        if (isEnabled()) probeError(error, registerProbe(source, method, ""));
+    }
+
+    public static int registerProbe(String source, String method, String owners) {
+        return FullLogCounters.register(source, method, owners, false);
+    }
+
+    public static int registerFeatureProbe(String owner, String method, String source) {
+        return FullLogCounters.register(source, method, owner, true);
+    }
+
+    public static void probe(int id, int phase) {
+        FullLogCounters.record(id, phase);
+    }
+
+    public static void probeError(Throwable error, int id) {
+        FullLogCounters.error(error, id);
     }
 
     public static void featureCall(String owner, String method, String source, String phase) {
@@ -312,10 +302,15 @@ public final class FullLog {
         }
     }
 
-    public static synchronized void mixinSetup(String detail) {
+    public static void mixinSetup(String detail) {
         if (!detail.startsWith("APPLY_BEGIN ")) {
-            if (MIXIN_HISTORY.size() == 2048) MIXIN_HISTORY.removeFirst();
-            MIXIN_HISTORY.addLast(detail);
+            // The Mixin transformer calls this while holding its class-loading lock.
+            // Never acquire the lifecycle/summary monitor from that thread: the
+            // summary may itself be resolving a newly used diagnostic class.
+            synchronized (MIXIN_HISTORY) {
+                if (MIXIN_HISTORY.size() == 2048) MIXIN_HISTORY.removeFirst();
+                MIXIN_HISTORY.addLast(detail);
+            }
         }
         if (isEnabled()) event("MIXIN_SETUP", detail, detail);
     }

@@ -36,7 +36,7 @@ public final class MixinLogTransformer {
             if (mergedBy(method, mixinClassName)) collectOwners(method, mixinOwners);
         }
         int count = 0;
-        Map<String, String> expectedHandlers = new LinkedHashMap<>();
+        Map<String, Integer> expectedHandlers = new LinkedHashMap<>();
         for (MethodNode method : target.methods) {
             if (method.name.startsWith("<") || !mergedBy(method, mixinClassName)
                     || (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0
@@ -49,21 +49,23 @@ public final class MixinLogTransformer {
             if (owners.isEmpty()) owners.addAll(mixinOwners);
             String features = String.join(";", owners);
             String name = method.name + method.desc;
-            expectedHandlers.put(name, features);
+            int id = FullLog.registerProbe(mixinClassName, name, features);
+            expectedHandlers.put(name, id);
             AbstractInsnNode[] original = method.instructions.toArray();
-            method.instructions.insert(probe(mixinClassName, name, features, "ENTER"));
+            method.instructions.insert(probe(id, FullLogCounters.ENTER));
             for (AbstractInsnNode instruction : original) {
                 int opcode = instruction.getOpcode();
                 if (instruction instanceof MethodInsnNode call && call.owner.startsWith(MODULES)
                         && !"getInstance".equals(call.name) && !"isEnabled".equals(call.name)
                         && !call.name.startsWith("<")) {
-                    method.instructions.insertBefore(instruction, featureProbe(call, mixinClassName + "#" + name, "ENTER"));
-                    method.instructions.insert(instruction, featureProbe(call, mixinClassName + "#" + name, "RETURN_OK"));
+                    int featureId = FullLog.registerFeatureProbe(call.owner, call.name + call.desc, mixinClassName + "#" + name);
+                    method.instructions.insertBefore(instruction, probe(featureId, FullLogCounters.ENTER));
+                    method.instructions.insert(instruction, probe(featureId, FullLogCounters.RETURN_OK));
                 }
                 if (opcode >= Opcodes.IRETURN && opcode <= Opcodes.RETURN) {
-                    method.instructions.insertBefore(instruction, probe(mixinClassName, name, features, "RETURN_OK"));
+                    method.instructions.insertBefore(instruction, probe(id, FullLogCounters.RETURN_OK));
                 } else if (opcode == Opcodes.ATHROW) {
-                    method.instructions.insertBefore(instruction, errorProbe(mixinClassName, name));
+                    method.instructions.insertBefore(instruction, errorProbe(id));
                 }
             }
             // Existing handlers already have a Throwable on the stack and valid frames.
@@ -74,7 +76,7 @@ public final class MixinLogTransformer {
                     if (!handlers.add(block.handler)) continue;
                     AbstractInsnNode first = block.handler.getNext();
                     while (first != null && first.getOpcode() < 0) first = first.getNext();
-                    if (first != null) method.instructions.insertBefore(first, errorProbe(mixinClassName, name));
+                    if (first != null) method.instructions.insertBefore(first, errorProbe(id));
                 }
             }
             // No new locals, branches, or exception handlers: existing frames stay valid.
@@ -87,15 +89,9 @@ public final class MixinLogTransformer {
                 for (AbstractInsnNode instruction : caller.instructions.toArray()) {
                     if (!(instruction instanceof MethodInsnNode call) || !target.name.equals(call.owner)) continue;
                     String method = call.name + call.desc;
-                    String owners = expectedHandlers.get(method);
-                    if (owners == null) continue;
-                    InsnList expected = new InsnList();
-                    expected.add(new LdcInsnNode(mixinClassName));
-                    expected.add(new LdcInsnNode(method));
-                    expected.add(new LdcInsnNode(owners));
-                    expected.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "mixinExpected",
-                            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", false));
-                    caller.instructions.insertBefore(instruction, expected);
+                    Integer id = expectedHandlers.get(method);
+                    if (id == null) continue;
+                    caller.instructions.insertBefore(instruction, probe(id, FullLogCounters.EXPECTED));
                     changed = true;
                 }
                 if (changed) caller.maxStack += 3;
@@ -129,40 +125,25 @@ public final class MixinLogTransformer {
 
     private static boolean alreadyInstrumented(MethodNode method) {
         for (AbstractInsnNode instruction : method.instructions) {
-            if (instruction instanceof MethodInsnNode call && LOG.equals(call.owner) && "mixin".equals(call.name)) return true;
+            if (instruction instanceof MethodInsnNode call && LOG.equals(call.owner)
+                    && ("mixin".equals(call.name) || "probe".equals(call.name))) return true;
         }
         return false;
     }
 
-    private static InsnList probe(String source, String method, String features, String phase) {
+    private static InsnList probe(int id, int phase) {
         InsnList code = new InsnList();
-        code.add(new LdcInsnNode(source));
-        code.add(new LdcInsnNode(method));
-        code.add(new LdcInsnNode(features));
+        code.add(new LdcInsnNode(id));
         code.add(new LdcInsnNode(phase));
-        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "mixin",
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", false));
+        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "probe", "(II)V", false));
         return code;
     }
 
-    private static InsnList errorProbe(String source, String method) {
+    private static InsnList errorProbe(int id) {
         InsnList code = new InsnList();
         code.add(new InsnNode(Opcodes.DUP));
-        code.add(new LdcInsnNode(source));
-        code.add(new LdcInsnNode(method));
-        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "mixinError",
-                "(Ljava/lang/Throwable;Ljava/lang/String;Ljava/lang/String;)V", false));
-        return code;
-    }
-
-    private static InsnList featureProbe(MethodInsnNode call, String source, String phase) {
-        InsnList code = new InsnList();
-        code.add(new LdcInsnNode(call.owner));
-        code.add(new LdcInsnNode(call.name + call.desc));
-        code.add(new LdcInsnNode(source));
-        code.add(new LdcInsnNode(phase));
-        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "featureCall",
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", false));
+        code.add(new LdcInsnNode(id));
+        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "probeError", "(Ljava/lang/Throwable;I)V", false));
         return code;
     }
 }

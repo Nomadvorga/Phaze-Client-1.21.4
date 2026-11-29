@@ -47,6 +47,14 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
 
     private static void runChecks(ClientGameTestContext context, Path logs) {
         String marker = "SMOKE_SESSION_" + java.util.UUID.randomUUID();
+        var previousLogs = new java.util.HashSet<Path>();
+        if (Files.isDirectory(logs)) {
+            try (var files = Files.list(logs)) {
+                files.forEach(previousLogs::add);
+            } catch (java.io.IOException error) {
+                throw new AssertionError("Could not list previous full log files", error);
+            }
+        }
         context.runOnClient(client -> {
             Settings settings = Settings.getInstance();
             if (settings.fullLogs.isValue()) {
@@ -90,14 +98,23 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         });
         gameplay(context);
         context.runOnClient(client -> {
+            long started = System.nanoTime();
             Settings.getInstance().fullLogs.setValue(false);
+            check((System.nanoTime() - started) < 250_000_000L, "Disabling active gameplay logging must not stall the render thread");
             check(!FullLog.isEnabled(), "Full logs setting stops writer");
         });
+        // The production toggle drains off-thread. Only this test thread waits before reading files.
+        FullLog.stop();
         try {
             StringBuilder text = new StringBuilder();
             try (var files = Files.list(logs)) {
-                for (Path path : files.filter(path -> path.getFileName().toString().startsWith("full-summary-"))
-                        .sorted().toList()) text.append(Files.readString(path));
+                for (Path path : files.filter(path -> !previousLogs.contains(path)
+                                && path.getFileName().toString().startsWith("full-summary-"))
+                        .sorted().toList()) {
+                    String part = Files.readString(path);
+                    check(part.endsWith("[MIXIN_IDS] END\n"), "Every real game log part ends with the mixin dictionary");
+                    text.append(part);
+                }
             }
             String all = text.toString();
             String log = all.substring(all.indexOf("[" + marker + "]"));
@@ -108,6 +125,9 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
             check(log.contains("SMOKE_EXPECTED_ERROR") && log.contains("full-log-test-stack") && log.contains("FullLoggingClientTest"), "Error includes full stack");
             check(all.contains("APPLIED_OK") && all.contains("tracedMethods="), "Actual mixin lifecycle recorded");
             check(log.contains("[MIXIN_STATUS] status=OK") && log.contains("RETURN_OK="), "Runtime mixin summaries are active");
+            check(java.util.regex.Pattern.compile("\\[MIXIN_STATUS] status=OK mixin=\\d+ calls=").matcher(log).find(),
+                    "Actual transformed mixin calls use numeric IDs");
+            check(all.contains(" - vorga.phazeclient.mixins."), "Dictionary resolves IDs to actual mixin class names");
             for (String category : new String[]{"PLAYER_TICK", "CROSSHAIR", "BLOCK_ACTION", "INTERACT_ITEM",
                     "INVENTORY_ACTION", "GAMEPLAY_MOUSE", "PACKET_SEND", "PACKET_RECEIVE"}) {
                 check(log.contains("[" + category + "]"), "Actual gameplay hook recorded: " + category);
@@ -118,6 +138,43 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         } catch (Exception error) {
             throw new AssertionError("Could not inspect full log files", error);
         }
+        idleToggles(context);
+    }
+
+    private static void idleToggles(ClientGameTestContext context) {
+        long[] worst = {0};
+        for (int cycle = 0; cycle < 3; cycle++) {
+            context.runOnClient(client -> {
+                Settings.getInstance().fullLogs.setValue(true);
+                MenuScreen.INSTANCE.openGui();
+                MenuScreen.INSTANCE.openModuleDetail(Settings.getInstance());
+            });
+            context.waitTicks(5);
+            context.runOnClient(client -> {
+                var details = MenuScreen.INSTANCE.getModuleDetailComponent();
+                var first = details.getSettingComponents().getFirst();
+                details.mouseScrolled(first.x + first.width / 2, first.y + first.height / 2, -100);
+            });
+            context.waitTicks(50);
+            context.runOnClient(client -> {
+                CheckboxComponent component = (CheckboxComponent) MenuScreen.INSTANCE.getModuleDetailComponent()
+                        .getSettingComponents().stream()
+                        .filter(row -> row.getSetting() == Settings.getInstance().fullLogs)
+                        .findFirst().orElseThrow();
+                double x = component.x + component.width - 20;
+                double y = component.y + component.height / 2;
+                long started = System.nanoTime();
+                check(component.mouseClicked(x, y, 0), "Full Logs checkbox handles the actual disable click");
+                component.mouseReleased(x, y, 0);
+                long elapsed = System.nanoTime() - started;
+                worst[0] = Math.max(worst[0], elapsed);
+                check(elapsed < 250_000_000L, "Disabling after several seconds must not wait for the writer: " + elapsed / 1_000_000L + " ms");
+                check(!Settings.getInstance().fullLogs.isValue() && !FullLog.isEnabled(), "Checkbox disables logging immediately");
+                client.setScreen(new TitleScreen());
+            });
+        }
+        FullLog.stop();
+        System.out.println("Full Logs idle checkbox toggles: max disable=" + worst[0] / 1_000_000.0 + " ms");
     }
 
     private record SavedState(boolean logging, boolean cosmetics, float hudX, float hudY) {}
