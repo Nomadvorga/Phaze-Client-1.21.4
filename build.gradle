@@ -194,6 +194,7 @@ tasks.register('verifyWaypoints', JavaExec) {
 tasks.named('check') { dependsOn 'verifyWaypoints' }
 
 [
+    verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
     verifyFullLogs: 'vorga.phazeclient.api.system.logging.FullLogChecks',
     verifyGlintSettings: 'vorga.phazeclient.implement.features.modules.other.GlintSettingsChecks',
     verifyHandAnimationTransforms: 'vorga.phazeclient.implement.features.modules.other.HandAnimationTransformChecks',

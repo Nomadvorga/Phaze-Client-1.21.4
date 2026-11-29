@@ -70,8 +70,8 @@ public class WaypointEditorModal extends AbstractComponent {
     private static final Identifier CHECK_ICON = Identifier.of("phaze", "textures/menu/check.png");
     private static final Identifier NAME_ICON = Identifier.ofVanilla("textures/edit.png");
     private static final Identifier COORDS_ICON = Identifier.of("phaze", "textures/modules/coordinates_hud.png");
-    private static final Identifier PIN_ICON = Identifier.of("phaze", "textures/modules/death_coords.png");
-    private static final Identifier DIMENSION_ICON = Identifier.of("phaze", "textures/menu/cube.png");
+    private static final Identifier PIN_ICON = Identifier.of("phaze", "textures/menu/location_filled.png");
+    private static final Identifier DIMENSION_ICON = Identifier.of("phaze", "textures/menu/globe_filled.png");
     private static final Identifier DISPLAY_ICON = Identifier.of("phaze", "textures/modules/block_overlay.png");
     private static final Identifier BRUSH_ICON = Identifier.of("phaze", "textures/menu/paintbrush.png");
     private static final Identifier TRASH_ICON = Identifier.ofVanilla("textures/trash.png");

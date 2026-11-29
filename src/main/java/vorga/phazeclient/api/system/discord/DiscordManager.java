@@ -1,221 +1,144 @@
 package vorga.phazeclient.api.system.discord;
 
-import vorga.phazeclient.api.system.discord.utils.DiscordEventHandlers;
-import vorga.phazeclient.api.system.discord.utils.DiscordRPC;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.MinecraftClient;
 import vorga.phazeclient.api.system.discord.utils.DiscordRichPresence;
 import vorga.phazeclient.api.system.discord.utils.RPCButton;
-import vorga.phazeclient.core.Main;
+import vorga.phazeclient.implement.features.modules.other.DiscordRpc;
 
-import java.time.LocalDate;
-import java.time.Month;
+import java.util.Locale;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
+/** Rich Presence over Discord's local IPC pipe; no native RPC library. */
 public class DiscordManager {
     private final DiscordDaemonThread discordDaemonThread = new DiscordDaemonThread();
-    private final Object rpcLock = new Object();
+    private final Object refreshLock = new Object();
+    private final DiscordIpcClient ipc = new DiscordIpcClient("1500846872087105639", this::ready);
     private volatile boolean running;
-    private DiscordInfo info = new DiscordInfo("Unknown", "", "");
-    private long startTimestamp = System.currentTimeMillis() / 1000;
-    /** Reset on world-join so the "World" elapsed mode shows
-     *  time-since-join rather than time-since-launch. */
-    private long worldJoinTimestamp = System.currentTimeMillis() / 1000;
+    private volatile DiscordInfo info = new DiscordInfo("Unknown", "", "");
+    private final long startTimestamp = System.currentTimeMillis() / 1000;
+    private volatile long worldJoinTimestamp = startTimestamp;
+    private boolean refreshRequested;
 
-    public void init() {
-        String osName = System.getProperty("os.name").toLowerCase();
-        if (!osName.contains("win")) {
-            System.out.println("Discord RPC is disabled on non-Windows systems (detected OS: " + osName + ")");
-            this.running = false;
-            return;
-        }
-
-        // Bail out cleanly when the bundled DLL couldn't be
-        // extracted / loaded - DiscordRPC.INSTANCE returns null in
-        // that case (see DiscordRPC#loadInstance). Without this
-        // check the very next line would NPE through the entire
-        // boot path and the client would silently hang on the
-        // first time the daemon thread tries to use Discord_*.
-        if (DiscordRPC.INSTANCE == null) {
-            System.err.println("[Phaze] Discord RPC native unavailable - module disabled for this session");
-            this.running = false;
-            return;
-        }
-
-        DiscordEventHandlers handlers = new DiscordEventHandlers.Builder().ready((user) -> {
-            Main.getInstance().getDiscordManager().setInfo(
-                    new DiscordInfo(
-                            user.username,
-                            "https://cdn.discordapp.com/avatars/" + user.userId + "/" + user.avatar + ".png",
-                            user.userId
-                    )
-            );
-
-            updatePresence();
-        }).build();
-
-        synchronized (rpcLock) {
-            DiscordRPC.INSTANCE.Discord_Initialize("1500846872087105639", handlers, true, "");
-            this.running = true;
-        }
+    public synchronized void init() {
+        if (discordDaemonThread.getState() != Thread.State.NEW) return;
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return;
+        running = true;
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> onWorldJoin());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> requestPresenceRefresh());
         discordDaemonThread.setDaemon(true);
         discordDaemonThread.start();
     }
 
+    /** Does not wait for a blocked pipe or disk operation on the client thread. */
     public void stopRPC() {
-        synchronized (rpcLock) {
-            if (!running) return;
-            this.running = false;
-            discordDaemonThread.interrupt();
-            if (DiscordRPC.INSTANCE != null) DiscordRPC.INSTANCE.Discord_Shutdown();
+        running = false;
+        discordDaemonThread.interrupt();
+        requestPresenceRefresh();
+        ipc.close();
+    }
+
+    public void requestPresenceRefresh() {
+        synchronized (refreshLock) {
+            refreshRequested = true;
+            refreshLock.notifyAll();
         }
     }
 
-    private void updatePresence() {
-        String imageUrl = "https://i.imgur.com/wJLeuBG.gif";
+    private void ready(DiscordIpcClient.User user) {
+        String avatar = user.avatar().isEmpty() ? ""
+                : "https://cdn.discordapp.com/avatars/" + user.id() + "/" + user.avatar() + ".png";
+        info = new DiscordInfo(user.username(), avatar, user.id());
+    }
 
-        // Pull the live config from the DiscordRpc module. If the
-        // user disabled the module entirely we fall back to the
-        // static "Phaze Client" card so the install still has a
-        // visible presence (matches old behaviour).
-        vorga.phazeclient.implement.features.modules.other.DiscordRpc rpc =
-                resolveRpcModule();
-
-        DiscordRichPresence.Builder builder = new DiscordRichPresence.Builder()
-                .setLargeImage(imageUrl, "Phaze Client");
-
-        if (rpc == null || !rpc.isEnabled()) {
-            // Module turned off: clear the activity entirely so the
-            // user's Discord profile shows nothing instead of the
-            // legacy "Phaze Client" fallback card. Discord_ClearPresence
-            // tells the daemon to drop the current activity, which
-            // is what the user expects from the toggle.
-            DiscordRPC.INSTANCE.Discord_ClearPresence();
-            return;
-        }
-
-        // Hide-in-menus: when the user is on the title / multiplayer /
-        // pause-with-no-world screen the activity is fully cleared
-        // so Discord shows the user as idle. Without ClearPresence
-        // the previous in-world card lingered with the static large
-        // image, which read as "still playing" to other users.
-        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+    /** Minecraft state and settings are read only on Minecraft's client thread. */
+    private DiscordRichPresence createPresence() {
+        DiscordRpc rpc = DiscordRpc.getInstance();
+        if (rpc == null || !rpc.isEnabled()) return null;
+        MinecraftClient mc = MinecraftClient.getInstance();
         boolean inWorld = mc != null && mc.world != null && mc.player != null;
-        if (rpc.hideInMenus.isValue() && !inWorld) {
-            DiscordRPC.INSTANCE.Discord_ClearPresence();
-            return;
-        }
+        if (rpc.hideInMenus.isValue() && !inWorld) return null;
 
-        // Token resolution. Each token is replaced with the live
-        // value pulled from MinecraftClient. If we're in the menu
-        // (no world / no player) every world-dependent token falls
-        // back to a sensible default so the card never displays raw
-        // {token} placeholders.
-        String server;
+        String server = "Singleplayer";
         if (mc != null && mc.getCurrentServerEntry() != null) {
-            String addr = mc.getCurrentServerEntry().address;
-            server = rpc.showServerName.isValue()
-                    ? (addr != null ? addr : "Multiplayer")
-                    : "Multiplayer";
-        } else {
-            server = "Singleplayer";
+            String address = mc.getCurrentServerEntry().address;
+            server = rpc.showServerName.isValue() && address != null ? address : "Multiplayer";
         }
-
-        String dimension = inWorld
-                ? mc.world.getRegistryKey().getValue().getPath()
-                : "menu";
+        String dimension = inWorld ? mc.world.getRegistryKey().getValue().getPath() : "menu";
         String player = inWorld ? mc.player.getGameProfile().getName() : "";
         String gamemode = "?";
         if (inWorld && mc.interactionManager != null && mc.interactionManager.getCurrentGameMode() != null) {
             gamemode = mc.interactionManager.getCurrentGameMode().getName();
         }
         String health = inWorld ? String.valueOf((int) mc.player.getHealth()) : "0";
-
+        DiscordRichPresence.Builder builder = new DiscordRichPresence.Builder()
+                .setLargeImage("https://i.imgur.com/wJLeuBG.gif", "Phaze Client");
         String details = applyTokens(rpc.detailsTemplate.getText(), server, dimension, player, gamemode, health);
         String state = applyTokens(rpc.stateTemplate.getText(), server, dimension, player, gamemode, health);
         if (!details.isEmpty()) builder.setDetails(details);
         if (!state.isEmpty()) builder.setState(state);
-
-        // Elapsed timestamp. Session = launch time; World = last
-        // world join (worldJoinTimestamp updated externally); Off
-        // skips the timestamp entirely.
         switch (rpc.elapsedMode.getSelected()) {
             case "World" -> builder.setStartTimestamp(worldJoinTimestamp);
-            case "Off" -> { /* no-op - leave timestamp at zero */ }
+            case "Off" -> { }
             default -> builder.setStartTimestamp(startTimestamp);
         }
-
-        // Telegram channel button - always present on the activity
-        // card. Note: the button is NOT visible to the user
-        // themselves, only to OTHER Discord users viewing their
-        // profile. This is a documented Rich Presence limitation.
-        builder.setButtons(new RPCButton("Telegram Channel", "https://t.me/PhazeClient"));
-
-        DiscordRPC.INSTANCE.Discord_UpdatePresence(builder.build());
+        return builder.setButtons(new RPCButton("Telegram Channel", "https://t.me/PhazeClient")).build();
     }
 
-    /** Resolve the configured DiscordRpc module instance. Defensive
-     *  null / class-load handling so the daemon thread never crashes
-     *  on early startup before module registration finishes. */
-    private vorga.phazeclient.implement.features.modules.other.DiscordRpc resolveRpcModule() {
-        try {
-            return vorga.phazeclient.implement.features.modules.other.DiscordRpc.getInstance();
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    /** Replace {@code {token}} placeholders in a template string. */
     private static String applyTokens(String template, String server, String dimension,
                                       String player, String gamemode, String health) {
         if (template == null || template.isEmpty()) return "";
-        return template
-                .replace("{server}", server)
-                .replace("{dimension}", dimension)
-                .replace("{player}", player)
-                .replace("{gamemode}", gamemode)
-                .replace("{health}", health);
+        return template.replace("{server}", server).replace("{dimension}", dimension)
+                .replace("{player}", player).replace("{gamemode}", gamemode).replace("{health}", health);
     }
 
-    /** Reset the World-elapsed anchor when the user joins a world. */
     public void onWorldJoin() {
         worldJoinTimestamp = System.currentTimeMillis() / 1000;
+        requestPresenceRefresh();
     }
 
     private class DiscordDaemonThread extends Thread {
         @Override
         public void run() {
-            this.setName("Discord-RPC");
-
+            setName("Discord-RPC");
             try {
-                while (Main.getInstance().getDiscordManager().isRunning()) {
-                    synchronized (rpcLock) {
-                        if (!running) break;
-                        DiscordRPC.INSTANCE.Discord_RunCallbacks();
-                        updatePresence();
+                while (running) {
+                    synchronized (refreshLock) { refreshRequested = false; }
+                    try {
+                        if (ipc.isConnected() || ipc.connect()) {
+                            MinecraftClient client = MinecraftClient.getInstance();
+                            if (client != null && running) {
+                                Future<DiscordRichPresence> snapshot = client.submit(DiscordManager.this::createPresence);
+                                try {
+                                    DiscordRichPresence presence = snapshot.get(5, TimeUnit.SECONDS);
+                                    if (running) ipc.setActivity(presence);
+                                } finally {
+                                    if (!snapshot.isDone()) snapshot.cancel(false);
+                                }
+                            }
+                        }
+                    } catch (InterruptedException interrupted) {
+                        throw interrupted;
+                    } catch (Exception exception) {
+                        ipc.disconnect();
+                        System.err.println("[Phaze] Discord IPC update failed: " + exception);
                     }
-                    Thread.sleep(15000);
+                    synchronized (refreshLock) {
+                        if (running && !refreshRequested) refreshLock.wait(15_000L);
+                    }
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                stopRPC();
-            } catch (Exception exception) {
-                System.err.println("Stop Discord RPC " + exception.getMessage());
-                stopRPC();
+            } finally {
+                running = false;
+                ipc.close();
             }
-            super.run();
         }
     }
 
-    public boolean isRunning() {
-        return running;
-    }
-
-    public DiscordInfo getInfo() {
-        return info;
-    }
-
-    public void setInfo(DiscordInfo info) {
-        this.info = info;
-    }
-
-    public record DiscordInfo(String userName, String avatarUrl, String userId) {
-    }
+    public boolean isRunning() { return running; }
+    public DiscordInfo getInfo() { return info; }
+    public void setInfo(DiscordInfo info) { this.info = info; }
+    public record DiscordInfo(String userName, String avatarUrl, String userId) { }
 }

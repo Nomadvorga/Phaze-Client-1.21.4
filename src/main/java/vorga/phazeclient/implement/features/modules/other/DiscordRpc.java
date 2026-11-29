@@ -6,6 +6,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
+import vorga.phazeclient.core.Main;
 /**
  * Configurable Discord Rich Presence. The lifecycle (init / connect /
  * shutdown) lives in {@link vorga.phazeclient.api.system.discord.DiscordManager};
@@ -29,7 +30,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
  * </ul>
  *
  * <h3>Show Server Name</h3>
- * When off, the module forces "Singleplayer" in {@code {server}} so
+ * When off, the module uses "Multiplayer" in {@code {server}} so
  * users who don't want their hostname leaked into Discord stay
  * private. When on, the live server host is used.
  *
@@ -54,7 +55,7 @@ public final class DiscordRpc extends Module {
     public final SectionSetting privacySection = new SectionSetting("Privacy");
     public final BooleanSetting showServerName = new BooleanSetting(
             "Show Server Name",
-            "When OFF, the {server} token is replaced with 'Singleplayer' for any non-singleplayer session too. Use this if you don't want your server hostname visible in your Discord status."
+            "When OFF, multiplayer server addresses are replaced with 'Multiplayer' in your Discord status."
     ).setValue(true);
     public final BooleanSetting hideInMenus = new BooleanSetting(
             "Hide In Menus",
@@ -74,6 +75,11 @@ public final class DiscordRpc extends Module {
         showServerName.setFullWidth(true);
         hideInMenus.setFullWidth(true);
         elapsedMode.setFullWidth(true);
+        detailsTemplate.onChange(value -> refreshPresence());
+        stateTemplate.onChange(value -> refreshPresence());
+        showServerName.onChange(value -> refreshPresence());
+        hideInMenus.onChange(value -> refreshPresence());
+        elapsedMode.onChange(value -> refreshPresence());
         setup(linesSection, detailsTemplate, stateTemplate,
                 privacySection, showServerName, hideInMenus,
                 timestampSection, elapsedMode);
@@ -81,6 +87,33 @@ public final class DiscordRpc extends Module {
 
     public static DiscordRpc getInstance() {
         return INSTANCE;
+    }
+
+    private static void refreshPresence() {
+        Main main = Main.getInstance();
+        if (main != null && main.getDiscordManager() != null) {
+            main.getDiscordManager().requestPresenceRefresh();
+        }
+    }
+
+    @Override
+    public void activate() { refreshPresence(); }
+
+    @Override
+    public void deactivate() { refreshPresence(); }
+
+    @Override
+    public void setState(boolean state) {
+        boolean previous = this.state;
+        super.setState(state);
+        if (previous != this.state) refreshPresence();
+    }
+
+    @Override
+    public void setStateSilent(boolean state) {
+        boolean previous = this.state;
+        super.setStateSilent(state);
+        if (previous != this.state) refreshPresence();
     }
 
     @Override
