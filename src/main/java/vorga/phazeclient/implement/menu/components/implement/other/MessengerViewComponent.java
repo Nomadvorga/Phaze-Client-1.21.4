@@ -78,7 +78,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final int WRAP_CACHE_LIMIT = 512;
     private static final float COMPACT_FRIEND_ROW = 18.0F;
     private static final float COMPACT_FRIEND_STEP = 20.0F;
-    private static final float COMPACT_FRIEND_HEADER = 14.0F;
+    private static final float COMPACT_FRIEND_HEADER = 11.0F;
     private static final float COMPACT_FRIEND_AVATAR_SIZE = 15.0F;
     private static final float COMPACT_FRIEND_AVATAR_INSET = (COMPACT_FRIEND_ROW - COMPACT_FRIEND_AVATAR_SIZE) / 2.0F;
     private static final float COMPACT_FRIEND_TEXT_INSET = COMPACT_FRIEND_AVATAR_INSET + COMPACT_FRIEND_AVATAR_SIZE + 5.0F;
@@ -2179,6 +2179,14 @@ public final class MessengerViewComponent extends AbstractComponent {
         return panelY + panelH - buttons * DETAIL_BUTTON_STEP + (DETAIL_BUTTON_STEP - DETAIL_BUTTON_HEIGHT);
     }
 
+    private static float groupMembersBottom(float listTop, float buttonsTop) {
+        float available = Math.max(0.0F, buttonsTop - 6.0F - listTop);
+        if (available < MEMBER_ROW) return listTop + available;
+        // Whole rows keep the final scroll step from changing the top and bottom insets.
+        float steps = (float) Math.floor((available - MEMBER_ROW) / MEMBER_STEP);
+        return listTop + steps * MEMBER_STEP + MEMBER_ROW;
+    }
+
     private void renderGroupPanel(DrawContext context, MessengerService.Group group, float panelX, float panelY,
                                   float panelW, float panelH, int mouseX, int mouseY) {
         drawText(context, Lang.t("messenger.members") + " · " + group.members().size(), panelX + 2.0F, panelY + 2.0F,
@@ -2186,7 +2194,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         List<DetailButton> buttons = groupButtons(group);
         float buttonsTop = groupButtonsTop(panelY, panelH, buttons.size());
         float listTop = panelY + 14.0F;
-        float listBottom = buttonsTop - 6.0F;
+        float listBottom = groupMembersBottom(listTop, buttonsTop);
         float total = group.members().isEmpty() ? 0.0F : (group.members().size() - 1) * MEMBER_STEP + MEMBER_ROW;
         membersScroll = Math.max(0.0D, Math.min(Math.max(0.0D, total - (listBottom - listTop)), membersScroll));
         context.enableScissor((int) panelX, (int) listTop, (int) (panelX + panelW), (int) listBottom);
@@ -2652,7 +2660,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 }
             }
             float listTop = panelY + 14.0F;
-            float listBottom = buttonsTop - 6.0F;
+            float listBottom = groupMembersBottom(listTop, buttonsTop);
             if (mouseY >= listTop && mouseY <= listBottom) {
                 int index = (int) ((mouseY - listTop + membersScroll) / MEMBER_STEP);
                 float rowY = listTop - (float) membersScroll + index * MEMBER_STEP;
