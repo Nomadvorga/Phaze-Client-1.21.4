@@ -95,11 +95,17 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
             }
             check(whiteLogo > 200 && upper > 100 && lower > 30, "PHAZE and CLIENT visible at progress " + progress);
             check(Math.abs((minX + maxX) / 2.0F - w / 2.0F) < 5, "MSDF logo horizontally centered");
-            float barWidth = Math.min(w, Math.max(32, Math.min(w - 48, Math.max(220, w * 0.52F))));
+            float barWidth = BootstrapLoadingRenderer.barWidth(w);
+            check(Math.abs(barWidth - w * 0.26F) <= 1.0F, "loading bar is half its old width");
             float barHeight = Math.min(h, Math.max(6, Math.min(12, h * 0.009F)) + 4.0F);
             float left = (w - barWidth) / 2;
             float top = Math.min(h - barHeight, h * 0.82F);
             int cy = (int) (top + barHeight / 2);
+            int statusPixels = 0;
+            for (int y = (int) (h * 0.72F); y < top - 3; y++) {
+                for (int x = 0; x < w; x++) if (white(pixels.getColorArgb(x, y))) statusPixels++;
+            }
+            check(statusPixels > 40, "current loading phase is visible above the bar");
             if (progress == 0) {
                 check(!white(pixels.getColorArgb(w / 2, cy)), "empty progress has no fabricated fill");
             } else {

@@ -6,6 +6,7 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.texture.TextureManager;
 import net.minecraft.util.Identifier;
+import vorga.phazeclient.api.system.cache.ClientAssetCache;
 
 import vorga.phazeclient.mixins.NativeImageGetColorInvoker;
 import vorga.phazeclient.mixins.NativeImageSetColorInvoker;
@@ -30,6 +31,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
@@ -51,6 +55,12 @@ public final class MenuPanoramaRegistry {
     private static final Map<String, CustomPanoramaDescriptor> CUSTOM_PANORAMAS = new LinkedHashMap<>();
     private static final Map<String, RemotePanoramaDescriptor> REMOTE_PANORAMAS = new LinkedHashMap<>();
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+    private static final ExecutorService FACE_DECODERS = Executors.newFixedThreadPool(
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors())), action -> {
+                Thread thread = new Thread(action, "Phaze Panorama Decoder");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private static volatile boolean loaded = false;
     private static volatile long lastFolderSignature = Long.MIN_VALUE;
@@ -334,7 +344,6 @@ public final class MenuPanoramaRegistry {
             }
             try {
                 CustomPanoramaDescriptor panorama = CustomPanoramaDescriptor.load(archive, client);
-                panorama.archiveStamp = stamp;
                 next.put(panorama.getId().toLowerCase(Locale.ROOT), panorama);
             } catch (Throwable t) {
                 System.err.println("[Phaze] skipped invalid panorama archive " + key + ": " + t.getMessage());
@@ -406,6 +415,23 @@ public final class MenuPanoramaRegistry {
         for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
             panorama.reloadClientTextures(client);
         }
+    }
+
+    /** Local assets only: startup never waits for a panorama download or a network preview. */
+    public static synchronized List<Runnable> startupTextureTasks() {
+        maybeRefresh();
+        MinecraftClient client = MinecraftClient.getInstance();
+        List<Runnable> tasks = new ArrayList<>();
+        for (MenuUiSettings.PanoramaPreset preset : MenuUiSettings.PanoramaPreset.values()) {
+            tasks.add(() -> preset.getRenderer().prepareTextures(client));
+        }
+        for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
+            tasks.add(() -> panorama.getRenderer().prepareTextures(client));
+        }
+        for (RemotePanoramaDescriptor remote : REMOTE_PANORAMAS.values()) {
+            tasks.add(() -> remote.loadCachedPreview(client));
+        }
+        return tasks;
     }
 
     private static synchronized void maybeRefresh() {
@@ -528,10 +554,9 @@ public final class MenuPanoramaRegistry {
      * panorama face into a ~40 KB file.
      */
     private static final int PREVIEW_CACHE_SIZE = 256;
-    private static final String PREVIEW_CACHE_DIR = ".previews";
 
     private static Path previewCacheDirectory() {
-        return getPanoramasDirectory().resolve(PREVIEW_CACHE_DIR);
+        return ClientAssetCache.get().directory().resolve("panoramas");
     }
 
     /**
@@ -540,7 +565,8 @@ public final class MenuPanoramaRegistry {
      * misses the cache instead of showing the old thumbnail forever.
      */
     private static Path previewCacheFile(String token, long stamp) {
-        return previewCacheDirectory().resolve(token + "_" + Long.toHexString(stamp) + ".png");
+        return previewCacheDirectory().resolve(token + "_" + ClientAssetCache.get().build()
+                + "_" + Long.toHexString(stamp) + ".png");
     }
 
     private static NativeImage readCachedPreview(Path cacheFile) {
@@ -570,6 +596,7 @@ public final class MenuPanoramaRegistry {
                         });
             }
             image.writeTo(cacheFile);
+            ClientAssetCache.get().trim();
         } catch (Throwable t) {
             // A cache that cannot be written is a performance problem,
             // never a correctness one - the caller already has the
@@ -683,6 +710,7 @@ public final class MenuPanoramaRegistry {
                     previewTextureId,
                     faceTextureIds
             );
+            descriptor.archiveStamp = archiveStamp(archivePath);
             descriptor.validateArchive();
             descriptor.reloadClientTextures(client);
             return descriptor;
@@ -790,7 +818,8 @@ public final class MenuPanoramaRegistry {
             // Reading a 256x256 PNG is not comparable to decoding a
             // multi-megabyte panorama face, and this runs on the
             // client thread once per panorama per launch.
-            String token = sanitizeTextureToken(stripZipExtension(archivePath.getFileName().toString()));
+            String token = sanitizeTextureToken(stripZipExtension(archivePath.getFileName().toString()))
+                    + "_" + Integer.toHexString(id.hashCode());
             Path cacheFile = previewCacheFile(token, archiveStamp);
             NativeImage cached = readCachedPreview(cacheFile);
             if (cached != null) {
@@ -835,21 +864,30 @@ public final class MenuPanoramaRegistry {
             if (facesLoaded || client == null || client.getTextureManager() == null) {
                 return;
             }
-
-            try (ZipFile zip = new ZipFile(archivePath.toFile())) {
-                NativeImageBackedTexture[] loadedTextures = new NativeImageBackedTexture[6];
-                for (int i = 0; i < 6; i++) {
-                    ZipEntry faceEntry = findEntryIgnoreCase(zip, "panorama_" + i + ".png");
-                    if (faceEntry == null) {
-                        throw new IOException("missing panorama_" + i + ".png");
-                    }
-                    try (InputStream input = zip.getInputStream(faceEntry)) {
-                        NativeImage face = NativeImage.read(input);
-                        loadedTextures[i] = new NativeImageBackedTexture(face);
-                        client.getTextureManager().registerTexture(faceTextureIds[i], loadedTextures[i]);
+            List<CompletableFuture<NativeImage>> decoded = new ArrayList<>(6);
+            for (int index = 0; index < 6; index++) {
+                int face = index;
+                decoded.add(CompletableFuture.supplyAsync(() -> decodeFace(face), FACE_DECODERS));
+            }
+            NativeImage[] images = new NativeImage[6];
+            try {
+                // Join every worker before handling failures: no abandoned native images.
+                Throwable decodeFailure = null;
+                for (int index = 0; index < 6; index++) {
+                    try {
+                        images[index] = decoded.get(index).join();
+                    } catch (CompletionException failure) {
+                        if (decodeFailure == null) decodeFailure = failure.getCause();
                     }
                 }
-                faceTextures = loadedTextures;
+                if (decodeFailure != null) throw new CompletionException(decodeFailure);
+                faceTextures = new NativeImageBackedTexture[6];
+                for (int index = 0; index < 6; index++) {
+                    // Decoding is parallel; texture creation and uploads stay on Minecraft's thread.
+                    faceTextures[index] = new NativeImageBackedTexture(images[index]);
+                    images[index] = null;
+                    client.getTextureManager().registerTexture(faceTextureIds[index], faceTextures[index]);
+                }
                 facesLoaded = true;
             } catch (Throwable t) {
                 if (faceTextures != null) {
@@ -867,6 +905,22 @@ public final class MenuPanoramaRegistry {
                     }
                 }
                 System.err.println("[Phaze] failed to load panorama faces " + archivePath.getFileName() + ": " + t);
+            } finally {
+                for (NativeImage image : images) {
+                    if (image != null) image.close();
+                }
+            }
+        }
+
+        private NativeImage decodeFace(int index) {
+            try (ZipFile zip = new ZipFile(archivePath.toFile())) {
+                ZipEntry entry = findEntryIgnoreCase(zip, "panorama_" + index + ".png");
+                if (entry == null) throw new IOException("missing panorama_" + index + ".png");
+                try (InputStream input = zip.getInputStream(entry)) {
+                    return NativeImage.read(input);
+                }
+            } catch (IOException failure) {
+                throw new CompletionException(failure);
             }
         }
     }
@@ -956,6 +1010,12 @@ public final class MenuPanoramaRegistry {
                 previewLoading.set(false);
                 return null;
             });
+        }
+
+        private void loadCachedPreview(MinecraftClient client) {
+            if (previewTexture != null) return;
+            NativeImage image = readCachedPreview(previewCacheFile(sanitizeTextureToken(id), 0L));
+            if (image != null) installPreview(client, image);
         }
 
         private void installPreview(MinecraftClient client, NativeImage image) {

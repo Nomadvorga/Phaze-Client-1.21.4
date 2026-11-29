@@ -96,6 +96,8 @@ public class MenuScreen extends Screen implements QuickImports {
     private float overlayRenderScale = 1.0F;
     private int overlayViewportWidth = -1;
     private int overlayViewportHeight = -1;
+    @Getter
+    private boolean startupWarmup;
 
     private final Animation horizontalGuideAnimation = new DecelerateAnimation().setMs(150).setValue(1);
     private final Animation verticalGuideAnimation = new DecelerateAnimation().setMs(150).setValue(1);
@@ -109,6 +111,22 @@ public class MenuScreen extends Screen implements QuickImports {
         INSTANCE.updateOverlayMetrics();
         INSTANCE.categoryContainerComponent.ensureCategoryComponentsInitialized();
         INSTANCE.prewarmUiIconAtlas();
+    }
+
+    /** Populate each category's layout, text and render resources without opening the screen. */
+    public void prewarmCategory(DrawContext context, ModuleCategory warmCategory) {
+        ModuleCategory previousCategory = category;
+        startupWarmup = true;
+        category = warmCategory;
+        animation.setDirectionAndFinish(FORWARDS);
+        try {
+            context.draw();
+            render(context, -10000, -10000, 0.0F);
+            context.draw();
+        } finally {
+            category = previousCategory;
+            startupWarmup = false;
+        }
     }
 
     public void initialize() {
@@ -345,6 +363,8 @@ public class MenuScreen extends Screen implements QuickImports {
         if (client != null) {
             client.setScreen(this);
         }
+        // Initialization and startup warmup must not consume the first opening animation.
+        animation.reset();
     }
 
     private void prewarmUiIconAtlas() {

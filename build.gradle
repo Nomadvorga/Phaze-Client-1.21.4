@@ -80,7 +80,32 @@ dependencies {
     }
 }
 
+// One deterministic stamp, generated only when sources/resources actually change.
+def startupFingerprintDir = layout.buildDirectory.dir('generated/startup-resources')
+tasks.register('generateStartupFingerprint') {
+    def sources = files(fileTree('src/main/java'), fileTree('src/main/resources'), 'build.gradle', 'gradle.properties')
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(startupFingerprintDir.map { it.file('phaze/startup-fingerprint.txt') })
+    doLast {
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        sources.files.findAll { it.isFile() }.sort { a, b -> project.relativePath(a) <=> project.relativePath(b) }.each { source ->
+            digest.update(project.relativePath(source).replace('\\', '/').getBytes('UTF-8'))
+            digest.update((byte) 0)
+            source.withInputStream { input ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+            }
+        }
+        def target = startupFingerprintDir.get().file('phaze/startup-fingerprint.txt').asFile
+        target.parentFile.mkdirs()
+        target.setText(digest.digest().encodeHex().toString() + '\n', 'UTF-8')
+    }
+}
+sourceSets.main.resources.srcDir(startupFingerprintDir)
+
 processResources {
+    dependsOn tasks.named('generateStartupFingerprint')
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "loader_version", project.loader_version
@@ -123,6 +148,8 @@ tasks.named('processTestResources') {
     def discordRpcOnly = project.hasProperty('discordRpcOnly')
     def hotbarSelectionOnly = project.hasProperty('hotbarSelectionOnly')
     def colorCorrectionOnly = project.hasProperty('colorCorrectionOnly')
+    def startupCacheOnly = project.hasProperty('startupCacheOnly')
+    inputs.property 'startupCacheOnly', startupCacheOnly
     inputs.property 'colorCorrectionOnly', colorCorrectionOnly
     inputs.property 'hotbarSelectionOnly', hotbarSelectionOnly
     inputs.property 'discordRpcOnly', discordRpcOnly
@@ -135,8 +162,9 @@ tasks.named('processTestResources') {
     inputs.property 'hudEditorOnly', hudEditorOnly
     inputs.property 'bossBarOnly', bossBarOnly
     inputs.property 'guiBenchOnly', guiBenchOnly
-    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly) {
-        def selected = colorCorrectionOnly ? ['ColorCorrectionClientTest', 'SettingsRowHeightClientTest']
+    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly) {
+        def selected = startupCacheOnly ? ['StartupCacheClientTest', 'TextureFilteringClientTest', 'LoadingOverlayClientTest']
+                : colorCorrectionOnly ? ['ColorCorrectionClientTest', 'SettingsRowHeightClientTest']
                 : hotbarSelectionOnly ? ['HotbarSelectionClientTest']
                 : discordRpcOnly ? ['DiscordRpcClientTest']
                 : fullLogsOnly ? ['FullLoggingClientTest']
@@ -149,7 +177,7 @@ tasks.named('processTestResources') {
                 : ['HudCachedReplayClientTest', 'RenderSafetyClientTest', 'HudBlurClientTest']
         filesMatching('fabric.mod.json') {
             filter { String line ->
-                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
+                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
                 if (line.contains('"vorga.')) {
                     if (!selected.any { line.contains(it) }) return null
                     if (line.contains(selected.last())) return line.replaceFirst(/,\s*$/, '')
@@ -209,6 +237,7 @@ tasks.register('verifyWaypoints', JavaExec) {
 tasks.named('check') { dependsOn 'verifyWaypoints' }
 
 [
+    verifyStartupCache: 'vorga.phazeclient.api.system.cache.StartupCacheChecks',
     verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
     verifyDiscordTemplates: 'vorga.phazeclient.api.system.discord.DiscordTemplateChecks',
     verifyDiscordPrivacy: 'vorga.phazeclient.api.system.discord.DiscordPrivacyChecks',
@@ -301,6 +330,13 @@ loom {
         }
     }
     runs {
+        startupCacheSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/startup-cache-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
         colorCorrectionSmoke {
             client()
             source sourceSets.test
