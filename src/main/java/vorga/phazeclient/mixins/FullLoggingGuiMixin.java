@@ -49,7 +49,6 @@ import vorga.phazeclient.api.system.logging.FullLogGui;
         "vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component.ColorEditorComponent",
         "vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component.ColorPresetComponent",
         "vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.GroupWindow",
-        "vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.WorldColorGroupWindow",
         "vorga.phazeclient.implement.menu.components.implement.window.implement.settings.itempicker.ItemPickerColorWindow"
 }, remap = false)
 public abstract class FullLoggingGuiMixin {

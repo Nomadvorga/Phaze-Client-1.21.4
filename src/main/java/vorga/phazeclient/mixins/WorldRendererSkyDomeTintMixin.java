@@ -5,7 +5,6 @@ import net.minecraft.client.render.SkyRendering;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
@@ -75,16 +74,10 @@ public abstract class WorldRendererSkyDomeTintMixin {
             working = module.applyToSky(working, skyBrightness);
         }
 
-        int corrected = WorldColorCorrectionController.applyToArgb(
-                WorldColorCorrectionController.Target.SKY,
-                ((clamp255(Math.round(alpha * 255.0F)) & 0xFF) << 24) | (working & 0x00FFFFFF)
-        );
-
-        float tr = ((corrected >> 16) & 0xFF) / 255.0F;
-        float tg = ((corrected >> 8) & 0xFF) / 255.0F;
-        float tb = (corrected & 0xFF) / 255.0F;
-        float ta = ((corrected >> 24) & 0xFF) / 255.0F;
-        RenderSystem.setShaderColor(tr, tg, tb, ta);
+        float tr = ((working >> 16) & 0xFF) / 255.0F;
+        float tg = ((working >> 8) & 0xFF) / 255.0F;
+        float tb = (working & 0xFF) / 255.0F;
+        RenderSystem.setShaderColor(tr, tg, tb, alpha);
     }
 
     private static int clamp255(int v) {

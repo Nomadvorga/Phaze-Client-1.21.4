@@ -64,7 +64,23 @@ public final class MenuLocalizationChecks {
             check(Lang.translate("Ruby").equals("Рубиновый"), "ruby preset is translated");
             check(mode.getRawName().equals("Mode") && mode.getSelected().equals("Turquoise"), "config keys/values remain English");
             check(mode.getRawDescription().equals("Glint color mode"), "raw description unchanged");
+            DiscordRpc discord = DiscordRpc.getInstance();
+            check(discord.settings().getFirst() == discord.generalSection
+                            && discord.generalSection.getRawName().equals("General"),
+                    "Discord template rows start with the native General section");
+            check(discord.generalSection.getName().equals("Общие"),
+                    "Discord General section follows the Russian locale");
+            check(discord.settings().subList(discord.settings().indexOf(discord.privacySection) + 1,
+                            discord.settings().indexOf(discord.timestampSection))
+                            .equals(List.of(discord.showServerName, discord.showWorldName, discord.showCoordinates)),
+                    "Discord Privacy contains exactly the three supported switches");
+            check(discord.showWorldName.getName().equals("Показывать название мира"),
+                    "world-name privacy has a Russian label");
+            check(discord.showWorldName.getRawName().equals("Show World Name"),
+                    "world-name privacy retains its existing config key");
             Lang.setActive(Lang.EN);
+            check(discord.showWorldName.getName().equals("Show World Name"),
+                    "world-name privacy keeps its English label in English");
             check(mode.getName().equals("Mode") && Lang.translate(mode.getSelected()).equals("Turquoise"), "English settings remain English");
             checkModuleGrouping();
             String lowHpDescription = "Warning vignette tint and intensity (alpha)";

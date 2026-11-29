@@ -58,6 +58,11 @@ public class Main implements ModInitializer {
         return instance;
     }
 
+    /** Access the current initializer without creating it during settings loading. */
+    public static Main getExistingInstance() {
+        return instance;
+    }
+
     @Override
     public void onInitialize() {
         HolyWorldFeatureControlService.getInstance().init();

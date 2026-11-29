@@ -5,6 +5,9 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "vorga.phazeclient.implement.features.modules.other.ColorCorrectionClientTest",
+      "vorga.phazeclient.implement.features.modules.other.HotbarSelectionClientTest",
+      "vorga.phazeclient.api.system.discord.DiscordRpcClientTest",
       "vorga.phazeclient.api.system.logging.FullLoggingClientTest",
       "vorga.phazeclient.implement.features.modules.other.PackPreviewClientTest",
       "vorga.phazeclient.implement.features.modules.other.GlintClientTest",

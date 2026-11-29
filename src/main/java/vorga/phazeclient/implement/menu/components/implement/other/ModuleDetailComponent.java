@@ -25,6 +25,7 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
+import vorga.phazeclient.implement.menu.components.implement.settings.TextComponent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         this.module = module;
+        clearTextFocus();
         this.scroll = 0.0;
         this.smoothedScroll = 0.0;
         this.lastMeasuredHeight = 0.0;
@@ -75,6 +77,7 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     public void closeDetail() {
+        clearTextFocus();
         module = null;
         scroll = 0.0;
         smoothedScroll = 0.0;
@@ -86,6 +89,12 @@ public class ModuleDetailComponent extends AbstractComponent {
             return false;
         }
         return module != null;
+    }
+
+    private void clearTextFocus() {
+        for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocus();
+        }
     }
 
     public float contentX() {
@@ -404,6 +413,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocusIfOutside(mouseX, mouseY);
+        }
+
+        for (AbstractSettingComponent component : settingComponents) {
             if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component) && component.isHover(mouseX, mouseY) && component.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
@@ -466,6 +479,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            for (AbstractSettingComponent component : settingComponents) {
+                if (component instanceof TextComponent && shouldRenderSetting(component.getSetting())
+                        && component.keyPressed(keyCode, scanCode, modifiers)) return true;
+            }
             return false;
         }
 

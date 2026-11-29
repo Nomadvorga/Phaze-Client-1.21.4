@@ -5,10 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import vorga.phazeclient.base.util.shader.ChunkAnimatorShaderPatcher;
-import vorga.phazeclient.base.util.shader.IrisEntityShaderPatcher;
-import vorga.phazeclient.base.util.shader.IrisFluidShaderPatcher;
 import vorga.phazeclient.base.util.shader.IrisSkyShaderPatcher;
-import vorga.phazeclient.base.util.shader.WorldColorChunkShaderPatcher;
 
 /**
  * Per-section ChunkAnimator support under Iris+shaders, GLSL half.
@@ -74,14 +71,12 @@ public abstract class IrisGlShaderChunkAnimatorMixin {
         // Same chunk patcher Sodium's ShaderParser hook uses.
         // Source sniffing inside catches non-chunk shaders and
         // unusual pipelines, returning them unchanged.
-        String patched = WorldColorChunkShaderPatcher.patch(ChunkAnimatorShaderPatcher.patch(source));
+        String patched = ChunkAnimatorShaderPatcher.patch(source);
 
         // Separate sky-pass patcher for the majority of Iris shader
         // packs that rebuild the sky procedurally and therefore
         // ignore vanilla's already-tinted sky dome.
         patched = IrisSkyShaderPatcher.patch(name, patched);
-        patched = IrisEntityShaderPatcher.patch(name, patched);
-        patched = IrisFluidShaderPatcher.patch(name, patched);
 
         args.set(2, patched);
     }

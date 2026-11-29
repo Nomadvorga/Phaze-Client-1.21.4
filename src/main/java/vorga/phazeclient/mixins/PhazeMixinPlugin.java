@@ -114,12 +114,9 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      * without it.
      */
     private static final Set<String> SODIUM_ONLY = Set.of(
-            "vorga.phazeclient.mixins.sodium.DefaultFluidRendererWorldColorMixin",
-            "vorga.phazeclient.mixins.sodium.SodiumGlProgramWorldColorMixin",
             "vorga.phazeclient.mixins.sodium.DefaultChunkRendererChunkAnimatorMixin",
             "vorga.phazeclient.mixins.sodium.ShaderParserChunkAnimatorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumGlShaderChunkAnimatorMixin",
-            "vorga.phazeclient.mixins.sodium.SodiumCloudRendererWorldColorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumFlatButtonCursorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumControlElementCursorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumSliderDragCursorMixin",
@@ -149,8 +146,7 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
     private static final Set<String> IRIS_ONLY = Set.of(
             "vorga.phazeclient.mixins.iris.IrisGlShaderChunkAnimatorMixin",
             "vorga.phazeclient.mixins.iris.IrisElementWidgetCursorMixin",
-            "vorga.phazeclient.mixins.iris.IrisSkyColorUniformMixin",
-            "vorga.phazeclient.mixins.iris.IrisProgramWorldColorMixin"
+            "vorga.phazeclient.mixins.iris.IrisSkyColorUniformMixin"
     );
 
     private static final Set<String> EXORDIUM_ONLY = Set.of(

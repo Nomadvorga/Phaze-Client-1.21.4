@@ -11,6 +11,10 @@ base {
     archivesName = project.archives_base_name
 }
 
+tasks.named('remapJar') {
+    archiveFileName.set("${project.archives_base_name}-v${project.version}.jar")
+}
+
 repositories {
     mavenCentral()
     maven { url 'https://jitpack.io' }
@@ -116,6 +120,13 @@ tasks.named('processTestResources') {
     def guiBenchWorld = project.hasProperty('guiBenchWorld')
     def paperDollOnly = project.hasProperty('paperDollOnly')
     def fullLogsOnly = project.hasProperty('fullLogsOnly')
+    def discordRpcOnly = project.hasProperty('discordRpcOnly')
+    def hotbarSelectionOnly = project.hasProperty('hotbarSelectionOnly')
+    def colorCorrectionOnly = project.hasProperty('colorCorrectionOnly')
+    inputs.property 'colorCorrectionOnly', colorCorrectionOnly
+    inputs.property 'hotbarSelectionOnly', hotbarSelectionOnly
+    inputs.property 'discordRpcOnly', discordRpcOnly
+    inputs.property 'discordRpcFixtureVersion', 1
     inputs.property 'fullLogsOnly', fullLogsOnly
     inputs.property 'guiBenchWorld', guiBenchWorld
     inputs.property 'paperDollOnly', paperDollOnly
@@ -124,8 +135,11 @@ tasks.named('processTestResources') {
     inputs.property 'hudEditorOnly', hudEditorOnly
     inputs.property 'bossBarOnly', bossBarOnly
     inputs.property 'guiBenchOnly', guiBenchOnly
-    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly) {
-        def selected = fullLogsOnly ? ['FullLoggingClientTest']
+    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly) {
+        def selected = colorCorrectionOnly ? ['ColorCorrectionClientTest', 'SettingsRowHeightClientTest']
+                : hotbarSelectionOnly ? ['HotbarSelectionClientTest']
+                : discordRpcOnly ? ['DiscordRpcClientTest']
+                : fullLogsOnly ? ['FullLoggingClientTest']
                 : guiBenchOnly ? [guiBenchWorld ? 'GuiWorldBenchmarkClientTest' : 'GuiRenderBenchmarkClientTest']
                 : paperDollOnly ? ['PaperDollClientTest']
                 : hudEditorOnly
@@ -135,6 +149,7 @@ tasks.named('processTestResources') {
                 : ['HudCachedReplayClientTest', 'RenderSafetyClientTest', 'HudBlurClientTest']
         filesMatching('fabric.mod.json') {
             filter { String line ->
+                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
                 if (line.contains('"vorga.')) {
                     if (!selected.any { line.contains(it) }) return null
                     if (line.contains(selected.last())) return line.replaceFirst(/,\s*$/, '')
@@ -195,6 +210,10 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
 
 [
     verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
+    verifyDiscordTemplates: 'vorga.phazeclient.api.system.discord.DiscordTemplateChecks',
+    verifyDiscordPrivacy: 'vorga.phazeclient.api.system.discord.DiscordPrivacyChecks',
+    verifyDiscordRpcLocalization: 'vorga.phazeclient.api.system.discord.DiscordRpcLocalizationChecks',
+    verifyHotbarSelection: 'vorga.phazeclient.implement.features.modules.other.HotbarSelectionChecks',
     verifyFullLogs: 'vorga.phazeclient.api.system.logging.FullLogChecks',
     verifyGlintSettings: 'vorga.phazeclient.implement.features.modules.other.GlintSettingsChecks',
     verifyHandAnimationTransforms: 'vorga.phazeclient.implement.features.modules.other.HandAnimationTransformChecks',
@@ -282,6 +301,27 @@ loom {
         }
     }
     runs {
+        colorCorrectionSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/color-correction-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
+        hotbarSelectionSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/hotbar-selection-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
+        discordRpcSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/discord-rpc-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
         fullLogsSmoke {
             client()
             source sourceSets.test

@@ -5,7 +5,6 @@ import net.caffeinemc.mods.sodium.client.gl.shader.ShaderParser;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.base.util.shader.ChunkAnimatorShaderPatcher;
-import vorga.phazeclient.base.util.shader.WorldColorChunkShaderPatcher;
 
 /**
  * Per-section ChunkAnimator support under Sodium - GLSL half.
@@ -67,6 +66,6 @@ public abstract class ShaderParserChunkAnimatorMixin {
             remap = false
     )
     private static String phaze$injectChunkAnim(String original) {
-        return WorldColorChunkShaderPatcher.patch(ChunkAnimatorShaderPatcher.patch(original));
+        return ChunkAnimatorShaderPatcher.patch(original);
     }
 }

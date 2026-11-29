@@ -67,8 +67,8 @@ public abstract class KeyboardMixin {
         AucHelper.getInstance().onBindPressed(key, action);
     }
 
-    /** AutoSwap: PRESS on the configured bind triggers a direct
-     *  swap and CANCELS the vanilla key dispatch so the bind key
+    /** AutoSwap: PRESS on the configured bind selects a hotbar slot
+     *  and CANCELS the vanilla key dispatch so the bind key
      *  doesn't double-fire its normal binding. */
     @Inject(method = "onKey", at = @At("HEAD"), cancellable = true)
     private void phaze$onKeyAutoSwap(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {

@@ -852,7 +852,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Hide Coordinates", "Скрыть координаты");
         SETTING_TRANSLATIONS.put("Hide HUD", "Скрыть HUD");
         SETTING_TRANSLATIONS.put("Hide in F1", "Скрывать в F1");
-        SETTING_TRANSLATIONS.put("Hide In Menus", "Скрывать в меню");
         SETTING_TRANSLATIONS.put("Hide Nicknames", "Скрыть никнеймы");
         SETTING_TRANSLATIONS.put("Hide Passwords", "Скрыть пароли");
         SETTING_TRANSLATIONS.put("Hide Player Names", "Скрыть имена игроков");
@@ -1351,6 +1350,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Show Self", "Показывать себя");
         SETTING_TRANSLATIONS.put("Show Self On Top", "Показывать себя сверху");
         SETTING_TRANSLATIONS.put("Show Server Name", "Показывать имя сервера");
+        SETTING_TRANSLATIONS.put("Show World Name", "Показывать название мира");
         SETTING_TRANSLATIONS.put("Show Session Deaths", "Показывать смерти за сессию");
         SETTING_TRANSLATIONS.put("Show Title", "Показывать заголовок");
         SETTING_TRANSLATIONS.put("Show TPS", "Показывать TPS");
@@ -1692,18 +1692,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Brightness", "Яркость");
         SETTING_TRANSLATIONS.put("Saturation", "Насыщенность");
         SETTING_TRANSLATIONS.put("Open", "Открыть");
-        SETTING_TRANSLATIONS.put("World color correction for blocks", "Цветокоррекция мира для блоков");
-        SETTING_TRANSLATIONS.put("World color correction for fluids", "Цветокоррекция мира для жидкостей");
-        SETTING_TRANSLATIONS.put("World color correction for empty sky", "Цветокоррекция пустого неба");
-        SETTING_TRANSLATIONS.put("World color correction for clouds", "Цветокоррекция облаков");
-        SETTING_TRANSLATIONS.put("World color correction for players", "Цветокоррекция игроков");
-        SETTING_TRANSLATIONS.put("World color correction for entities", "Цветокоррекция сущностей");
-        SETTING_TRANSLATIONS.put("Red multiplier", "Множитель красного");
-        SETTING_TRANSLATIONS.put("Green multiplier", "Множитель зелёного");
-        SETTING_TRANSLATIONS.put("Blue multiplier", "Множитель синего");
-        SETTING_TRANSLATIONS.put("Alpha multiplier", "Множитель прозрачности");
-        SETTING_TRANSLATIONS.put("Brightness offset", "Смещение яркости");
-        SETTING_TRANSLATIONS.put("Saturation multiplier", "Множитель насыщенности");
 
         // Settings and descriptions only: module titles bypass this dictionary.
         // Identifiers, selected values and config keys stay canonical English.
@@ -1783,6 +1771,31 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Orb XP", "Сфера опыта");
         SETTING_TRANSLATIONS.put("Level Up", "Повышение уровня");
         SETTING_TRANSLATIONS.put("Anvil", "Наковальня");
+
+        // Discord RPC controls and descriptions; template tokens and config keys stay English.
+        SETTING_TRANSLATIONS.put("Context", "Контекст");
+        SETTING_TRANSLATIONS.put("Menu", "Меню");
+        SETTING_TRANSLATIONS.put("Discord Rich Presence: separate menu, singleplayer and server templates",
+                "Discord Rich Presence: отдельные шаблоны для меню, одиночной игры и сервера");
+        SETTING_TRANSLATIONS.put("Choose which Discord status templates to edit.",
+                "Выберите шаблоны статуса Discord для редактирования.");
+        SETTING_TRANSLATIONS.put("Allow {server} and {server_name} to include server information. When OFF, their values are empty.",
+                "Разрешить {server} и {server_name} отображать сведения о сервере. Если выключено, их значения пусты.");
+        SETTING_TRANSLATIONS.put("Allow {world_name} to include your singleplayer save name.",
+                "Разрешить {world_name} отображать название сохранения одиночной игры.");
+        SETTING_TRANSLATIONS.put("Allow {x}, {y} and {z} to include your position.",
+                "Разрешить {x}, {y} и {z} отображать ваши координаты.");
+        SETTING_TRANSLATIONS.put("Session: time since the client launched. World: resets when you join a world. Off: no elapsed badge.",
+                "Сессия: время с запуска клиента. Мир: отсчёт сбрасывается при входе в мир. Выкл: не показывать прошедшее время.");
+        String discordTemplateTokens = "{activity}, {biome}, {client_version}, {dimension}, {fps}, "
+                + "{gamemode}, {health}, {mc_version}, {ping}, {player}, {players}, {server}, {server_name}, "
+                + "{session_time}, {world_name}, {world_time}, {x}, {y}, {z}";
+        SETTING_TRANSLATIONS.put("Tab inside {} - variables. Shift+Tab - previous. Available: "
+                        + discordTemplateTokens
+                        + ". Fallback: {ping|--}. World name and coordinates require the Privacy options.",
+                "Tab внутри {} - переменные. Shift+Tab - предыдущая. Доступны: "
+                        + discordTemplateTokens
+                        + ". Запасное значение: {ping|--}. Название мира и координаты требуют включения опций в разделе «Приватность».");
 
         SETTING_TRANSLATIONS.put("Auto Sprint", "Авто-спринт");
         SETTING_TRANSLATIONS.put("Auto Eat", "Авто-еда");

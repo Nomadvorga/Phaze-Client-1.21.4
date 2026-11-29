@@ -9,7 +9,6 @@ import net.minecraft.entity.effect.StatusEffects;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
@@ -95,15 +94,9 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
             working = module.applyToSky(incoming, brightness);
         }
 
-        int corrected = WorldColorCorrectionController.applyToArgb(
-                WorldColorCorrectionController.Target.SKY,
-                ((clamp255(Math.round(vanilla.w * 255.0F)) & 0xFF) << 24) | (working & 0x00FFFFFF)
-        );
-
-        vanilla.x = ((corrected >> 16) & 0xFF) / 255.0F;
-        vanilla.y = ((corrected >> 8) & 0xFF) / 255.0F;
-        vanilla.z = (corrected & 0xFF) / 255.0F;
-        vanilla.w = ((corrected >> 24) & 0xFF) / 255.0F;
+        vanilla.x = ((working >> 16) & 0xFF) / 255.0F;
+        vanilla.y = ((working >> 8) & 0xFF) / 255.0F;
+        vanilla.z = (working & 0xFF) / 255.0F;
         return vanilla;
     }
 

@@ -6,7 +6,6 @@ import net.minecraft.client.world.ClientWorld;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
@@ -75,15 +74,10 @@ public abstract class IrisSkyColorUniformMixin {
             working = module.applyToSky(incoming, brightness);
         }
 
-        int corrected = WorldColorCorrectionController.applyToArgb(
-                WorldColorCorrectionController.Target.SKY,
-                0xFF000000 | (working & 0x00FFFFFF)
-        );
-
         return new Vector3d(
-                ((corrected >> 16) & 0xFF) / 255.0,
-                ((corrected >> 8) & 0xFF) / 255.0,
-                (corrected & 0xFF) / 255.0
+                ((working >> 16) & 0xFF) / 255.0,
+                ((working >> 8) & 0xFF) / 255.0,
+                (working & 0xFF) / 255.0
         );
     }
 
