@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestVersion": 16,
+  "manifestVersion": 17,
   "clientVersion": "1.1",
   "modules": [
     {
@@ -277,11 +277,6 @@
       "id": "kill_sounds",
       "name": "Kill Sounds",
       "category": "OTHER"
-    },
-    {
-      "id": "killstreak_hud",
-      "name": "Killstreak",
-      "category": "HUD"
     },
     {
       "id": "lockslot",

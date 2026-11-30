@@ -351,9 +351,6 @@ public class Main implements ModInitializer {
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.getInstance());
         }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.KillStreakHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.KillStreakHud.getInstance());
-        }
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance());
         }
