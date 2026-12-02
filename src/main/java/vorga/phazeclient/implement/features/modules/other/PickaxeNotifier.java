@@ -13,6 +13,7 @@ import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
+import vorga.phazeclient.base.util.Lang;
 
 /**
  * Warns the player when their currently held pickaxe drops below a
@@ -116,20 +117,24 @@ public final class PickaxeNotifier extends Module {
         }
         warnedSignature = currentSignature;
 
-        sendLowDurabilityMessage(mc, remaining);
+        sendLowDurabilityMessage(mc, stack, remaining);
     }
 
     private boolean isTrackedPickaxe(ItemStack stack) {
         return stack != null && !stack.isEmpty() && stack.isDamageable() && stack.getItem() instanceof PickaxeItem;
     }
 
-    private void sendLowDurabilityMessage(MinecraftClient mc, int remaining) {
+    private void sendLowDurabilityMessage(MinecraftClient mc, ItemStack stack, int remaining) {
         if (mc.inGameHud == null || mc.inGameHud.getChatHud() == null) {
             return;
         }
-        MutableText line = Text.literal("[Phaze] ").formatted(Formatting.GOLD)
-                .append(Text.literal("Pickaxe durability low ").formatted(Formatting.RED))
-                .append(Text.literal("(" + remaining + " left)").formatted(Formatting.GOLD));
+        boolean russian = Lang.RU.equals(Lang.getActive());
+        MutableText line = Text.empty()
+                .append(Text.literal("[Phaze] ").formatted(Formatting.GOLD))
+                .append(Lang.itemName(stack))
+                .append(Text.literal(russian ? ": низкая прочность " : ": low durability ").formatted(Formatting.RED))
+                .append(Text.literal(russian ? "(осталось " + remaining + ")" : "(" + remaining + " left)")
+                        .formatted(Formatting.GOLD));
         mc.inGameHud.getChatHud().addMessage(line);
         if (playSound.isValue() && mc.getSoundManager() != null) {
             mc.getSoundManager().play(PositionedSoundInstance.master(

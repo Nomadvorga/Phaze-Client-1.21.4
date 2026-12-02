@@ -2,7 +2,6 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
-import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Rarity;
@@ -10,6 +9,7 @@ import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+import vorga.phazeclient.base.util.Lang;
 
 public final class ItemPickupLogger extends Module {
     private static final ItemPickupLogger INSTANCE = new ItemPickupLogger();
@@ -67,10 +67,10 @@ public final class ItemPickupLogger extends Module {
             return;
         }
 
-        MutableText itemName = stack.getName().copy();
-        Text message = Text.literal("[Pickup] ")
-                .formatted(Formatting.GOLD)
-                .append(itemName)
+        Text message = Text.empty()
+                .append(Text.literal(Lang.RU.equals(Lang.getActive()) ? "[Подобрано] " : "[Pickup] ")
+                        .formatted(Formatting.GOLD))
+                .append(Lang.itemName(stack))
                 .append(Text.literal(" x" + amount).formatted(Formatting.GRAY));
         mc.inGameHud.getChatHud().addMessage(message);
     }

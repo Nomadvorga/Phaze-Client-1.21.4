@@ -8,6 +8,7 @@
       "vorga.phazeclient.implement.menu.StartupCacheClientTest",
       "vorga.phazeclient.implement.features.modules.other.ColorCorrectionClientTest",
       "vorga.phazeclient.implement.features.modules.other.HotbarSelectionClientTest",
+      "vorga.phazeclient.implement.features.modules.other.NotificationLocalizationClientTest",
       "vorga.phazeclient.api.system.discord.DiscordRpcClientTest",
       "vorga.phazeclient.api.system.logging.FullLoggingClientTest",
       "vorga.phazeclient.implement.features.modules.other.PackPreviewClientTest",

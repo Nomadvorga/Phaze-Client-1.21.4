@@ -11,6 +11,7 @@ import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
+import vorga.phazeclient.base.util.Lang;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -208,7 +209,8 @@ public final class TotemTracker extends Module {
             // chat-message path so it doesn't leak to the server.
             MutableText line = Text.literal("[Phaze] ").formatted(Formatting.GOLD)
                     .append(Text.literal(name).formatted(Formatting.WHITE))
-                    .append(Text.literal(" lost a totem ").formatted(Formatting.GRAY))
+                    .append(Text.literal(Lang.RU.equals(Lang.getActive()) ? " потерял тотем " : " lost a totem ")
+                            .formatted(Formatting.GRAY))
                     .append(Text.literal("(-" + newCount + ")").formatted(Formatting.RED));
             client.execute(() -> {
                 if (client.inGameHud != null) {

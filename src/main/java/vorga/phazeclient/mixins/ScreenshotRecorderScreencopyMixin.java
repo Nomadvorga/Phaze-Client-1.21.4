@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.other.ChatHelper;
 
 import java.io.File;
@@ -60,7 +61,9 @@ public abstract class ScreenshotRecorderScreencopyMixin {
                 helper.copyImageToClipboardAsync(image, messageReceiver);
             } catch (Throwable t) {
                 if (messageReceiver != null) {
-                    messageReceiver.accept(Text.literal("Screencopy failed: " + t.getClass().getSimpleName()));
+                    messageReceiver.accept(Text.literal((Lang.RU.equals(Lang.getActive())
+                            ? "Screencopy: не удалось скопировать изображение: "
+                            : "Screencopy failed: ") + t.getClass().getSimpleName()));
                 }
             }
         }

@@ -1,5 +1,8 @@
 package vorga.phazeclient.base.util;
 
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.Text;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -26,7 +29,7 @@ public final class Lang {
     public static final String EN = "English";
     public static final String RU = "Русский";
 
-    /** Active locale key. Set by Theme on every change-listener tick. */
+    /** Active locale key. Updated by Settings when its language changes. */
     private static volatile String active = EN;
 
     public static void setActive(String locale) {
@@ -39,6 +42,16 @@ public final class Lang {
 
     public static String getActive() {
         return active;
+    }
+
+    /**
+     * Returns an unbracketed item name in Phaze's language, with vanilla
+     * rarity/name formatting. Custom names (including translatable component
+     * names and written-book titles) retain their native Text and styles.
+     * Append this Text directly; converting it to a String loses its colors.
+     */
+    public static Text itemName(ItemStack stack) {
+        return ItemNameLocalization.getName(stack, RU.equals(active));
     }
 
     public static String t(String key) {

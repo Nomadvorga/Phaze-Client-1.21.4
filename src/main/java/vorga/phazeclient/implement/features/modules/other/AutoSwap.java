@@ -9,6 +9,7 @@ import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.ServerUtil;
 
 import java.util.Locale;
@@ -62,7 +63,9 @@ public final class AutoSwap extends Module {
             // Vanilla synchronizes the selected hotbar slot. Inventory contents stay unchanged.
             mc.player.getInventory().selectedSlot = target;
         } else {
-            mc.player.sendMessage(Text.literal("[Phaze] Required item is not in another hotbar slot"), true);
+            mc.player.sendMessage(Text.literal("[Phaze] ").append(Text.literal(Lang.RU.equals(Lang.getActive())
+                    ? "Нужного предмета нет в другом слоте панели быстрого доступа"
+                    : "Required item is not in another hotbar slot")), true);
         }
     }
 

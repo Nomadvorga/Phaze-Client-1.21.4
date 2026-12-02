@@ -12,6 +12,7 @@ import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.ServerUtil;
 
 /** Manual hotbar selection only; this module never equips or moves armor. */
@@ -53,7 +54,9 @@ public final class ElytraUtility extends Module {
         if (target >= 0) {
             mc.player.getInventory().selectedSlot = target;
         } else {
-            mc.player.sendMessage(Text.literal("[Phaze] Required item is not in another hotbar slot"), true);
+            mc.player.sendMessage(Text.literal("[Phaze] ").append(Text.literal(Lang.RU.equals(Lang.getActive())
+                    ? "Нужного предмета нет в другом слоте панели быстрого доступа"
+                    : "Required item is not in another hotbar slot")), true);
         }
     }
 
