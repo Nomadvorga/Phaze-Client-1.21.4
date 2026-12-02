@@ -17,6 +17,9 @@ import vorga.phazeclient.implement.menu.loading.BootstrapLoadingRenderer;
 import vorga.phazeclient.implement.menu.loading.StartupPreloader;
 import vorga.phazeclient.implement.menu.MenuUiSettings;
 
+import java.util.Optional;
+import java.util.function.Consumer;
+
 /** Keeps vanilla reload ownership, but draws exclusively with our bootstrap shaders. */
 @Mixin(SplashOverlay.class)
 public abstract class SplashOverlayMixin {
@@ -26,6 +29,15 @@ public abstract class SplashOverlayMixin {
     @Shadow private long reloadCompleteTime;
     @Shadow private long reloadStartTime;
     @Unique private boolean phaze$completingVanilla;
+    @Unique private boolean phaze$startupOverlay;
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void phaze$captureInitialLoad(MinecraftClient client, ResourceReload reload,
+                                          Consumer<Optional<Throwable>> exceptionHandler,
+                                          boolean reloading, CallbackInfo ci) {
+        // Capture the constructor flag: other mods may change vanilla's reloading field later.
+        phaze$startupOverlay = !reloading && !StartupPreloader.isComplete();
+    }
 
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V",
             at = @At("HEAD"), cancellable = true, require = 1)
@@ -33,7 +45,7 @@ public abstract class SplashOverlayMixin {
         boolean custom = MenuUiSettings.isCustomLoadingScreenEnabled();
         if (!custom) {
             // Preserve vanilla rendering/ownership when disabled, preparing before its completion callback.
-            if (reloadCompleteTime == -1L && reload.isComplete()) {
+            if (phaze$startupOverlay && reloadCompleteTime == -1L && reload.isComplete()) {
                 try { reload.throwException(); }
                 catch (Throwable failure) { return; }
                 while (!StartupPreloader.advance(client, context)) { }
@@ -49,7 +61,7 @@ public abstract class SplashOverlayMixin {
             } catch (Throwable throwable) {
                 failed = true;
             }
-            if (!failed && !StartupPreloader.advance(client, context)) {
+            if (!failed && phaze$startupOverlay && !StartupPreloader.advance(client, context)) {
                 ci.cancel();
                 progress = Math.max(progress, 0.8F + 0.2F * StartupPreloader.progress());
                 context.draw();
@@ -80,15 +92,14 @@ public abstract class SplashOverlayMixin {
             }
             progress = 1.0F;
         } else {
-            float target = 0.8F * MathHelper.clamp(reload.getProgress(), 0.0F, 1.0F);
+            float target = (phaze$startupOverlay ? 0.8F : 1.0F) * MathHelper.clamp(reload.getProgress(), 0.0F, 1.0F);
             progress = Math.max(progress, MathHelper.lerp(0.15F, progress, target));
         }
 
         // No ResourceManager / Minecraft ShaderLoader / vanilla text or fills.
         // Bundled atlases and our own programs are available even at progress 0.
         context.draw();
-        BootstrapLoadingRenderer.render(client.getWindow().getFramebufferWidth(),
-                client.getWindow().getFramebufferHeight(), progress, alpha,
+        phaze$drawLoadingScreen(progress, alpha,
                 reloadCompleteTime != -1L ? "Ready" : progress < 0.01F ? "Starting Phaze Client" : "Resource Loading");
     }
 
@@ -99,7 +110,17 @@ public abstract class SplashOverlayMixin {
         // A reload failure may have installed its own recovery overlay.
         if (client.getOverlay() != (Object) this) return;
         context.draw();
-        BootstrapLoadingRenderer.render(client.getWindow().getFramebufferWidth(),
-                client.getWindow().getFramebufferHeight(), 1.0F, 1.0F, "Ready");
+        phaze$drawLoadingScreen(1.0F, 1.0F, "Ready");
+    }
+
+    @Unique
+    private void phaze$drawLoadingScreen(float progress, float alpha, String startupStatus) {
+        int width = client.getWindow().getFramebufferWidth();
+        int height = client.getWindow().getFramebufferHeight();
+        if (phaze$startupOverlay) {
+            BootstrapLoadingRenderer.render(width, height, progress, alpha, startupStatus);
+        } else {
+            BootstrapLoadingRenderer.renderReload(width, height, progress, alpha);
+        }
     }
 }

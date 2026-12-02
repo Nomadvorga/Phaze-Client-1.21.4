@@ -350,7 +350,20 @@ public final class BossBarClientTest implements FabricClientGameTest {
             check(BossBarProbe.renders == 1 && BossBarProbe.foreignRenders == 1 && BossBarProbe.textDraws == visible,
                     "disabled module still executes the original renderer and foreign hooks");
             resetBossBar();
-            MODULE.renderText.setValue(true);
+            check(MODULE.renderText.isValue(), "Render Text is enabled by default");
+            MODULE.setHudPosition(40, 70, client.getWindow().getWidth(), client.getWindow().getHeight());
+            MODULE.setStateSilent(false);
+            boolean[] savedAutomatic = {false};
+            Module.setGlobalStateChangeListener(module -> {
+                if (module == MODULE && module.isEnabled()) savedAutomatic[0] = MODULE.isHudPositionAutomatic();
+            });
+            try {
+                MODULE.setState(true);
+            } finally {
+                Module.setGlobalStateChangeListener(null);
+            }
+            check(MODULE.isHudPositionAutomatic(), "enabling returns a previously moved Boss Bar to its vanilla anchor");
+            check(savedAutomatic[0], "the enabled state is saved after restoring the vanilla anchor");
             MODULE.fillColor.setColor(FILL);
         });
         Path custom = screenshot(context, "custom-live-bars");
@@ -381,6 +394,23 @@ public final class BossBarClientTest implements FabricClientGameTest {
         for (int guiScale : new int[]{1, 2, 3}) {
             context.runOnClient(client -> client.options.getGuiScale().setValue(guiScale));
             context.getInput().resizeWindow(1280, 720);
+            context.runOnClient(client -> {
+                resetBossBar();
+                MODULE.setHudPosition(40, 70, client.getWindow().getWidth(), client.getWindow().getHeight());
+                MODULE.setStateSilent(false);
+                MODULE.setState(true);
+            });
+            render(context, 2);
+            context.runOnClient(client -> {
+                var background = BossBarProbe.quads.stream().filter(BossBarProbe.Quad::background).findFirst().orElseThrow();
+                close(background.x1(), client.getWindow().getScaledWidth() / 2 - 91,
+                        "enabling centers the bar exactly like vanilla at GUI scale " + guiScale);
+                close(background.y1(), 12, "enabling keeps the vanilla top offset at GUI scale " + guiScale);
+                check(MODULE.renderText.isValue(), "default names remain visible at GUI scale " + guiScale);
+                MODULE.setHudPosition(40, 70, client.getWindow().getWidth(), client.getWindow().getHeight());
+                MODULE.setState(true);
+                check(!MODULE.isHudPositionAutomatic(), "already enabled state does not override manual dragging");
+            });
             for (float scale : new float[]{0.5F, 1, 2, 3}) {
                 context.runOnClient(client -> {
                     MODULE.renderHealth.setValue(true);
@@ -628,6 +658,8 @@ public final class BossBarClientTest implements FabricClientGameTest {
             render(context, 2);
             context.runOnClient(client -> {
                 check(!interaction("RECT_DRAGGING"), "release ends the drag");
+                // Keep the fixed-pointer resize fixture at the native 182-pixel bar width.
+                MODULE.renderText.setValue(false);
                 MODULE.setHudPosition(80, 80, 1600, 900);
             });
             render(context, 2);

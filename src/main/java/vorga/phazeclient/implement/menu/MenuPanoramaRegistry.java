@@ -409,14 +409,6 @@ public final class MenuPanoramaRegistry {
         }
     }
 
-    public static synchronized void onResourcesReloaded() {
-        if (!loaded) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
-            panorama.reloadClientTextures(client);
-        }
-    }
-
     /** Local assets only: startup never waits for a panorama download or a network preview. */
     public static synchronized List<Runnable> startupTextureTasks() {
         maybeRefresh();
@@ -426,7 +418,11 @@ public final class MenuPanoramaRegistry {
             tasks.add(() -> preset.getRenderer().prepareTextures(client));
         }
         for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
-            tasks.add(() -> panorama.getRenderer().prepareTextures(client));
+            tasks.add(() -> {
+                // The registry can be constructed before TextureManager exists during bootstrap.
+                if (panorama.previewTexture == null) panorama.loadPreviewTexture(client);
+                panorama.getRenderer().prepareTextures(client);
+            });
         }
         for (RemotePanoramaDescriptor remote : REMOTE_PANORAMAS.values()) {
             tasks.add(() -> remote.loadCachedPreview(client));
@@ -824,7 +820,7 @@ public final class MenuPanoramaRegistry {
             NativeImage cached = readCachedPreview(cacheFile);
             if (cached != null) {
                 previewTextureSize = Math.max(1, cached.getWidth());
-                previewTexture = new NativeImageBackedTexture(cached);
+                previewTexture = new PanoramaTexture(cached);
                 client.getTextureManager().registerTexture(previewTextureId, previewTexture);
                 return;
             }
@@ -851,7 +847,7 @@ public final class MenuPanoramaRegistry {
                     // the texture, so the next launch skips all of this.
                     writeCachedPreview(cacheFile, preview, token);
                     previewTextureSize = Math.max(1, preview.getWidth());
-                    previewTexture = new NativeImageBackedTexture(preview);
+                    previewTexture = new PanoramaTexture(preview);
                     client.getTextureManager().registerTexture(previewTextureId, previewTexture);
                 }
             } catch (Throwable t) {
@@ -884,7 +880,7 @@ public final class MenuPanoramaRegistry {
                 faceTextures = new NativeImageBackedTexture[6];
                 for (int index = 0; index < 6; index++) {
                     // Decoding is parallel; texture creation and uploads stay on Minecraft's thread.
-                    faceTextures[index] = new NativeImageBackedTexture(images[index]);
+                    faceTextures[index] = new PanoramaTexture(images[index]);
                     images[index] = null;
                     client.getTextureManager().registerTexture(faceTextureIds[index], faceTextures[index]);
                 }
@@ -1022,7 +1018,7 @@ public final class MenuPanoramaRegistry {
             client.execute(() -> {
                 try {
                     if (previewTexture == null) {
-                        previewTexture = new NativeImageBackedTexture(image);
+                        previewTexture = new PanoramaTexture(image);
                         client.getTextureManager().registerTexture(previewTextureId, previewTexture);
                     } else {
                         image.close();

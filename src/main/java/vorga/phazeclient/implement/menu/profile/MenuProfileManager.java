@@ -9,6 +9,7 @@ import lombok.Getter;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
+import vorga.phazeclient.api.system.logging.FullLog;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
@@ -57,25 +58,25 @@ public final class MenuProfileManager implements QuickImports {
         loadProfilesFromDisk();
         loadActiveProfile();
         
-        System.out.println("[MenuProfileManager] Loaded profiles: " + profiles);
-        System.out.println("[MenuProfileManager] Active profile before check: " + activeProfile);
+        FullLog.event("PROFILE", "Loaded profiles: " + profiles);
+        FullLog.event("PROFILE", "Active profile before check: " + activeProfile);
         
         if (profiles.isEmpty()) {
             profiles.add(DEFAULT_PROFILE_NAME);
             activeProfile = DEFAULT_PROFILE_NAME;
             saveProfile(DEFAULT_PROFILE_NAME);
-            System.out.println("[MenuProfileManager] No profiles found, created DEFAULT");
+            FullLog.event("PROFILE", "No profiles found, created DEFAULT");
         } else {
             sortProfiles();
             activeProfile = findExistingProfile(activeProfile);
-            System.out.println("[MenuProfileManager] Active profile after findExisting: " + activeProfile);
+            FullLog.event("PROFILE", "Active profile after findExisting: " + activeProfile);
             if (activeProfile == null) {
                 activeProfile = profiles.getFirst();
-                System.out.println("[MenuProfileManager] Active profile not found, using first: " + activeProfile);
+                FullLog.event("PROFILE", "Active profile not found, using first: " + activeProfile);
             }
         }
 
-        System.out.println("[MenuProfileManager] Loading profile settings: " + activeProfile);
+        FullLog.event("PROFILE", "Loading profile settings: " + activeProfile);
         loadProfile(activeProfile);
         Main.getInstance().getConfigManager().setCurrentConfigName(activeProfile);
 
@@ -86,16 +87,16 @@ public final class MenuProfileManager implements QuickImports {
         try {
             if (Files.exists(activeProfileFile)) {
                 String content = Files.readString(activeProfileFile, StandardCharsets.UTF_8);
-                System.out.println("[MenuProfileManager] Loaded active profile from file: " + content);
+                FullLog.event("PROFILE", "Loaded active profile from file: " + content);
                 if (content != null && !content.trim().isEmpty()) {
                     activeProfile = sanitizeProfileName(content.trim());
-                    System.out.println("[MenuProfileManager] Sanitized active profile: " + activeProfile);
+                    FullLog.event("PROFILE", "Sanitized active profile: " + activeProfile);
                 }
             } else {
-                System.out.println("[MenuProfileManager] Active profile file does not exist: " + activeProfileFile);
+                FullLog.event("PROFILE", "Active profile file does not exist: " + activeProfileFile);
             }
         } catch (IOException e) {
-            System.out.println("[MenuProfileManager] Error loading active profile: " + e.getMessage());
+            System.err.println("[Phaze] Error loading active profile: " + e.getMessage());
         }
     }
 

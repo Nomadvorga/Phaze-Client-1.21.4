@@ -53,22 +53,15 @@ dependencies {
     // (see PhazeMixinPlugin), so users without Sodium are unaffected.
     modCompileOnly "maven.modrinth:sodium:mc1.21.4-0.6.13-fabric"
 
-    // Iris 1.8.8+mc1.21.4 - compile-only via local jar in
-    // libs-compileonly/. Modrinth's maven version slug for Iris is
-    // unstable across uploads, so the local file is the most
-    // reliable way to satisfy loom's @Mixin(targets = "...") class
-    // existence check at compile time. The jar is NEVER bundled
-    // into the output (compileOnly, not implementation, and the
-    // libImpl bundling fileTree below excludes this directory).
-    // At runtime the iris.* mixin is gated by
-    // FabricLoader.isModLoaded("iris") via PhazeMixinPlugin, so
-    // users without Iris are unaffected.
-    compileOnly fileTree(dir: 'libs-compileonly', include: ['*.jar'])
+    // Immutable Modrinth version IDs; optional compatibility code only, never bundled.
+    compileOnly('maven.modrinth:iris:Ca054sTe') { transitive = false }
+    compileOnly('maven.modrinth:reeses-sodium-options:KoUrx3jJ') { transitive = false }
 
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
-    libImpl fileTree(dir: 'libs', include: ['*.jar'])
+    libImpl('io.github.imurx:arboard:1.1.2') { transitive = false }
+    libImpl('com.github.ramanrajarathinam:native-utils:1.0.0') { transitive = false }
 
     configurations.libImpl.dependencies.each {
         implementation(it)
@@ -428,22 +421,95 @@ java {
     if (JavaVersion.current() < javaVersion) {
         toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
     }
-    withSourcesJar()
 }
 
+// Keep desktop Windows/macOS and Linux x86-64/aarch64 natives byte-for-byte.
+// These are the explicitly unsupported JNA native targets, not Java API classes.
+def excludedJnaPlatforms = [
+    'aix-ppc', 'aix-ppc64', 'sunos-sparc', 'sunos-sparcv9', 'sunos-x86', 'sunos-x86-64',
+    'freebsd-x86', 'freebsd-x86-64', 'freebsd-aarch64', 'openbsd-x86', 'openbsd-x86-64',
+    'dragonflybsd-x86-64', 'linux-mips64el', 'linux-s390x', 'linux-ppc', 'linux-ppc64le',
+    'linux-arm', 'linux-armel', 'linux-loongarch64', 'linux-riscv64', 'linux-x86'
+]
 
 jar {
     from("LICENSE") {
         rename { "${it}_${project.archivesBaseName}"}
     }
+    from('THIRD_PARTY_LICENSES.md')
     from {
         configurations.libImpl.collect { it.isDirectory() ? it : zipTree(it) }
     }
     from {
-        configurations.runtimeClasspath.findAll { it.name.startsWith('vlcj') || it.name.startsWith('jna') }.collect { it.isDirectory() ? it : zipTree(it) }
+        configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') }.collect { it.isDirectory() ? it : zipTree(it) }
     }
+    exclude excludedJnaPlatforms.collect { "com/sun/jna/${it}/**" }
     duplicatesStrategy(DuplicatesStrategy.EXCLUDE)
 }
+
+tasks.register('verifyReleaseArtifact') {
+    group = 'verification'
+    description = 'Checks the actual remapped release JAR and retained desktop natives.'
+    dependsOn tasks.named('remapJar')
+    def artifact = tasks.named('remapJar').flatMap { it.archiveFile }
+    inputs.file(artifact)
+    doLast {
+        new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { archive ->
+            def readEntry = { String name ->
+                def entry = archive.getEntry(name)
+                if (entry == null) throw new GradleException("Missing release entry: ${name}")
+                archive.getInputStream(entry).withCloseable { it.bytes }
+            }
+            def metadata = new groovy.json.JsonSlurper().parse(readEntry('fabric.mod.json'))
+            if (metadata.environment != 'client' || metadata.depends.java != '>=21'
+                    || metadata.contact.sources != 'https://github.com/Nomadvorga/Phaze-Client-1.21.4') {
+                throw new GradleException('Release metadata is incomplete.')
+            }
+            def icon = javax.imageio.ImageIO.read(new ByteArrayInputStream(readEntry('assets/phaze/phaze.png')))
+            if (icon == null || icon.width != 256 || icon.height != 256) {
+                throw new GradleException('Release icon must be 256x256.')
+            }
+            if (!Arrays.equals(readEntry('THIRD_PARTY_LICENSES.md'), file('THIRD_PARTY_LICENSES.md').bytes)) {
+                throw new GradleException('Third-party notices differ from the source document.')
+            }
+            ['arboard/LICENSE-APACHE', 'arboard/LICENSE-MIT', 'native-utils/LICENSE',
+             'jna/LICENSE', 'jna/AL2.0', 'jna/LGPL2.1'].each {
+                readEntry("META-INF/licenses/${it}")
+            }
+            ['phaze.mixins.json', 'phaze.accesswidener', 'phaze/module-manifest.json',
+             'phaze/module-manifest.sig', 'io/github/imurx/arboard/Clipboard.class',
+              'com/nativeutils/NativeUtils.class'].each { readEntry(it) }
+            archive.entries().each { entry ->
+                def name = entry.name
+                if (name ==~ /(?i).+\.(java|jfr|hprof|log|ps1|gradle|key)/
+                        || name.startsWith('Phaze/') || name.contains('/src/test/')
+                        || (name.startsWith('vorga/phazeclient/') && name ==~ /.*(?:ClientTest|Checks|Probe)\$?.*\.class/)
+                        || excludedJnaPlatforms.any { name.startsWith("com/sun/jna/${it}/") }) {
+                    throw new GradleException("Unexpected release entry: ${name}")
+                }
+            }
+            // Verify retained natives against the exact runtime JNA dependency, not an allowlist alone.
+            int checkedNatives = 0
+            configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') }.each { dependency ->
+                new java.util.zip.ZipFile(dependency).withCloseable { original ->
+                    original.entries().each { entry ->
+                        if (entry.name ==~ /com\/sun\/jna\/[^\/]+\/[^\/]+\.(?:dll|so|jnilib|a)/
+                                && !excludedJnaPlatforms.any { entry.name.startsWith("com/sun/jna/${it}/") }) {
+                            def bytes = original.getInputStream(entry).withCloseable { it.bytes }
+                            if (!Arrays.equals(readEntry(entry.name), bytes)) {
+                                throw new GradleException("Desktop native changed: ${entry.name}")
+                            }
+                            checkedNatives++
+                        }
+                    }
+                }
+            }
+            if (checkedNatives != 7) throw new GradleException("Expected 7 retained desktop JNA natives, got ${checkedNatives}.")
+            logger.lifecycle("Release artifact verified: 256x256 icon, licenses, clean contents, ${checkedNatives} unchanged JNA natives.")
+        }
+    }
+}
+tasks.named('check') { dependsOn tasks.named('verifyReleaseArtifact') }
 
 // configure the maven publication
 publishing {

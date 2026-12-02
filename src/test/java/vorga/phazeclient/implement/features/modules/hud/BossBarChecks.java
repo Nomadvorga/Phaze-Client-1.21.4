@@ -41,7 +41,7 @@ public final class BossBarChecks {
         check(module.mainSection.isFullWidth() && module.colorOptions.isFullWidth(), "section dividers span both columns");
         check(!module.renderHealth.isFullWidth() && !module.renderText.isFullWidth(), "health and text share one row");
         check(Boolean.TRUE.equals(module.renderHealth.getDefaultValue())
-                && Boolean.FALSE.equals(module.renderText.getDefaultValue()), "health on, text off by default");
+                && Boolean.TRUE.equals(module.renderText.getDefaultValue()), "health and text on by default");
         check(module.colorMode.getList().equals(List.of("Custom", "Rainbow"))
                 && module.colorMode.isSelected("Custom"), "arrow selector defaults to Custom");
         check(module.fillColor.getDefaultColor() == 0xFFAA55FF && module.fillColor.isPopupRow()
