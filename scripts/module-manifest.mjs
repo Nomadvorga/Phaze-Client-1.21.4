@@ -163,7 +163,7 @@ function signManifest() {
     const clientVersion =
         process.env.PHAZE_CLIENT_VERSION ??
         process.argv[3] ??
-        "1.1";
+        "1.3";
     const requestedManifestVersion = Number.parseInt(
         process.env.PHAZE_MANIFEST_VERSION ?? process.argv[4] ?? "",
         10

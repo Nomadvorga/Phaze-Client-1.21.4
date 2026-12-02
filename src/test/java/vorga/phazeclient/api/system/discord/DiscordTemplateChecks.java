@@ -89,7 +89,7 @@ public final class DiscordTemplateChecks {
             equal(render(token, menu, OPTED_IN), "", "menu suppresses stale world value " + token);
         }
         equal(render("{fps} {mc_version} {client_version} {session_time}", menu, PUBLIC),
-                "144 1.21.4 1.2 02:30", "global values safe in menus");
+                "144 1.21.4 1.3 02:30", "global values safe in menus");
         var singleplayer = new DiscordPresenceRenderer.Context(Mode.SINGLEPLAYER, values());
         equal(render("{activity} / {server} / {server_name|no server}", singleplayer, OPTED_IN),
                 "Singleplayer / Singleplayer / no server", "singleplayer ignores stale multiplayer identity");
@@ -214,7 +214,7 @@ public final class DiscordTemplateChecks {
         return Map.ofEntries(Map.entry("server", "play.example.test"), Map.entry("server_name", "Friends server"),
                 Map.entry("dimension", "overworld"), Map.entry("player", "Alex"), Map.entry("gamemode", "survival"),
                 Map.entry("health", "19"), Map.entry("fps", "144"), Map.entry("ping", "35"), Map.entry("biome", "plains"),
-                Map.entry("players", "7"), Map.entry("mc_version", "1.21.4"), Map.entry("client_version", "1.2"),
+                Map.entry("players", "7"), Map.entry("mc_version", "1.21.4"), Map.entry("client_version", "1.3"),
                 Map.entry("session_time", "02:30"), Map.entry("world_time", "01:15"), Map.entry("world_name", "Private world"),
                 Map.entry("x", "-123"), Map.entry("y", "64"), Map.entry("z", "456"));
     }
