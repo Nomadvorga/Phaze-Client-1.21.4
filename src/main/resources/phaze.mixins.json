@@ -120,7 +120,15 @@
     "TntEntityRendererMixin",
     "ModelPartAccessor",
     "ModelPartCuboidAccessor",
-    "PlayerSkinTextureDownloaderMixin"
+    "PlayerSkinTextureDownloaderMixin",
+    "PlayerEntityModelArmsAccessor",
+    "ThreeDSkinsRenderLayerAccessor",
+    "ThreeDSkinsRenderLayerParametersAccessor",
+    "ThreeDSkinsTextureAccessor",
+    "ThreeDSkinsFirstPersonMixin",
+    "ThreeDSkinsHeadMixin",
+    "ThreeDSkinsHeadItemAccessor",
+    "ThreeDSkinsHeadItemMixin"
   ],
   "injectors": {
     "defaultRequire": 0

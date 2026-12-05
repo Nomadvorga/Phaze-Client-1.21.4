@@ -143,6 +143,10 @@ tasks.named('processTestResources') {
     def colorCorrectionOnly = project.hasProperty('colorCorrectionOnly')
     def startupCacheOnly = project.hasProperty('startupCacheOnly')
     def notificationLocalizationOnly = project.hasProperty('notificationLocalizationOnly')
+    def cosmeticsPageOnly = project.hasProperty('cosmeticsPageOnly')
+    def threeDSkinsGpuOnly = project.hasProperty('threeDSkinsGpuOnly')
+    inputs.property 'cosmeticsPageOnly', cosmeticsPageOnly
+    inputs.property 'threeDSkinsGpuOnly', threeDSkinsGpuOnly
     inputs.property 'notificationLocalizationOnly', notificationLocalizationOnly
     inputs.property 'startupCacheOnly', startupCacheOnly
     inputs.property 'colorCorrectionOnly', colorCorrectionOnly
@@ -157,8 +161,10 @@ tasks.named('processTestResources') {
     inputs.property 'hudEditorOnly', hudEditorOnly
     inputs.property 'bossBarOnly', bossBarOnly
     inputs.property 'guiBenchOnly', guiBenchOnly
-    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly) {
-        def selected = notificationLocalizationOnly ? ['NotificationLocalizationClientTest']
+    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || threeDSkinsGpuOnly) {
+        def selected = threeDSkinsGpuOnly ? ['ThreeDSkinsGpuClientTest']
+                : cosmeticsPageOnly ? ['CosmeticsPageClientTest']
+                : notificationLocalizationOnly ? ['NotificationLocalizationClientTest']
                 : startupCacheOnly ? ['StartupCacheClientTest', 'TextureFilteringClientTest', 'LoadingOverlayClientTest']
                 : colorCorrectionOnly ? ['ColorCorrectionClientTest', 'SettingsRowHeightClientTest']
                 : hotbarSelectionOnly ? ['HotbarSelectionClientTest']
@@ -173,7 +179,7 @@ tasks.named('processTestResources') {
                 : ['HudCachedReplayClientTest', 'RenderSafetyClientTest', 'HudBlurClientTest']
         filesMatching('fabric.mod.json') {
             filter { String line ->
-                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
+                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || threeDSkinsGpuOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
                 if (line.contains('"vorga.')) {
                     if (!selected.any { line.contains(it) }) return null
                     if (line.contains(selected.last())) return line.replaceFirst(/,\s*$/, '')
@@ -182,9 +188,11 @@ tasks.named('processTestResources') {
             }
         }
     } else {
-        // Benchmarks only run through -PguiBenchOnly; they are listed before the last entry.
+        // Dedicated benchmarks/GPU controls are listed before the last entry.
         filesMatching('fabric.mod.json') {
-            filter { String line -> line.contains('BenchmarkClientTest') ? null : line }
+            filter { String line ->
+                line.contains('BenchmarkClientTest') || line.contains('ThreeDSkinsGpuClientTest') ? null : line
+            }
         }
     }
 }
@@ -204,6 +212,16 @@ tasks.register('verifyMenuLocalization', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.features.modules.other.MenuLocalizationChecks'
 }
+
+tasks.register('verifyThreeDSkinsGeometry', JavaExec) {
+    group = 'verification'
+    description = 'Checks 3D skin alpha geometry and native vertex replay without starting a game'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
+    args 'vorga.phazeclient.implement.features.modules.other.ThreeDSkinsGeometryChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyThreeDSkinsGeometry') }
 
 tasks.register('verifyMessenger', JavaExec) {
     group = 'verification'
@@ -400,6 +418,21 @@ loom {
             client()
             source sourceSets.test
             runDir 'build/notification-localization-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
+        cosmeticsPageSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/cosmetics-page-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.cosmetics.performance=true'
+        }
+        threeDSkinsGpuSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/three-d-skins-gpu-client-test'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
         }

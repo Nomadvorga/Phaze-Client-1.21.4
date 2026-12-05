@@ -190,10 +190,12 @@ public class MenuScreen extends Screen implements QuickImports {
         float guiScale = vorga.phazeclient.implement.menu.MenuUiSettings.getInstance().getGuiScale();
         float menuCenterX = x + width / 2.0F;
         float menuCenterY = y + height / 2.0F;
+        // Convert overlay coordinates before scaling around their center.
+        // Input applies the inverse in this order as well.
+        context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
         context.getMatrices().translate(menuCenterX, menuCenterY, 0.0F);
         context.getMatrices().scale(guiScale, guiScale, 1.0F);
         context.getMatrices().translate(-menuCenterX, -menuCenterY, 0.0F);
-        context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
         float scaleAnimation = getScaleAnimation();
         float alphaAnimation = getAlphaAnimation();
 

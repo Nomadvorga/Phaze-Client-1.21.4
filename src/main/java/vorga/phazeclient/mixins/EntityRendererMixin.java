@@ -79,10 +79,15 @@ public abstract class EntityRendererMixin {
 
     @Inject(method = "hasLabel(Lnet/minecraft/entity/Entity;D)Z", at = @At("HEAD"), cancellable = true)
     private void phaze$allowOwnNametagInFirstPerson(Entity entity, double squaredDistanceToCamera, CallbackInfoReturnable<Boolean> cir) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (CosmeticsRenderer.isRenderingPreview() && client != null && client.player == entity) {
+            cir.setReturnValue(true);
+            return;
+        }
+
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled()) return;
 
-        MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.options == null || client.player == null) return;
 
         if (module.hideInF1.isValue() && client.options.hudHidden) {
@@ -151,15 +156,17 @@ public abstract class EntityRendererMixin {
     )
     private int phaze$drawNametagWithSettings(TextRenderer textRenderer, Text text, float x, float y, int color, boolean shadow, Matrix4f matrix, VertexConsumerProvider vertexConsumers, TextRenderer.TextLayerType layerType, int backgroundColor, int light) {
         NametagHud module = NametagHud.getInstance();
-        int resolvedBackground = phaze$drawBlurBackgroundIfNeeded(
-                phaze$getCachedTextWidth(textRenderer, text),
-                matrix,
-                x,
-                y,
-                vertexConsumers,
-                layerType,
-                backgroundColor
-        );
+        int resolvedBackground = CosmeticsRenderer.isRenderingPreview()
+                ? phaze$resolvedBackgroundColor(backgroundColor)
+                : phaze$drawBlurBackgroundIfNeeded(
+                        phaze$getCachedTextWidth(textRenderer, text),
+                        matrix,
+                        x,
+                        y,
+                        vertexConsumers,
+                        layerType,
+                        backgroundColor
+                );
         int result = textRenderer.draw(
                 text,
                 x,
@@ -190,15 +197,17 @@ public abstract class EntityRendererMixin {
     )
     private int phaze$drawOrderedNametagWithSettings(TextRenderer textRenderer, OrderedText text, float x, float y, int color, boolean shadow, Matrix4f matrix, VertexConsumerProvider vertexConsumers, TextRenderer.TextLayerType layerType, int backgroundColor, int light) {
         NametagHud module = NametagHud.getInstance();
-        int resolvedBackground = phaze$drawBlurBackgroundIfNeeded(
-                phaze$getCachedTextWidth(textRenderer, text),
-                matrix,
-                x,
-                y,
-                vertexConsumers,
-                layerType,
-                backgroundColor
-        );
+        int resolvedBackground = CosmeticsRenderer.isRenderingPreview()
+                ? phaze$resolvedBackgroundColor(backgroundColor)
+                : phaze$drawBlurBackgroundIfNeeded(
+                        phaze$getCachedTextWidth(textRenderer, text),
+                        matrix,
+                        x,
+                        y,
+                        vertexConsumers,
+                        layerType,
+                        backgroundColor
+                );
         int result = textRenderer.draw(
                 text,
                 x,

@@ -6,6 +6,8 @@
   "entrypoints": {
     "fabric-client-gametest": [
       "vorga.phazeclient.implement.menu.StartupCacheClientTest",
+      "vorga.phazeclient.implement.menu.CosmeticsPageClientTest",
+      "vorga.phazeclient.implement.features.modules.other.ThreeDSkinsGpuClientTest",
       "vorga.phazeclient.implement.features.modules.other.ColorCorrectionClientTest",
       "vorga.phazeclient.implement.features.modules.other.HotbarSelectionClientTest",
       "vorga.phazeclient.implement.features.modules.other.NotificationLocalizationClientTest",
