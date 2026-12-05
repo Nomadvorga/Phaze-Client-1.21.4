@@ -224,7 +224,8 @@ public final class CosmeticsState {
                 if (Files.isRegularFile(model)) {
                     entries.add(new CosmeticEntry(
                             definition.id(), model, "", definition.type(),
-                            definition.category(), definition.attachmentGroup()
+                            definition.category(), definition.attachmentGroup(),
+                            definition.attachmentDepthAdjustment()
                     ));
                 }
             }
@@ -456,11 +457,12 @@ public final class CosmeticsState {
             String textureVariant,
             CosmeticType type,
             CosmeticsCatalog.Category category,
-            String attachmentGroup
+            String attachmentGroup,
+            float attachmentDepthAdjustment
     ) {
         /** Legacy constructor defaults to wing metadata; catalog entries use explicit metadata. */
         public CosmeticEntry(String name, Path file, String textureVariant) {
-            this(name, file, textureVariant, CosmeticType.WING, CosmeticsCatalog.Category.WINGS, "");
+            this(name, file, textureVariant, CosmeticType.WING, CosmeticsCatalog.Category.WINGS, "", 0.0F);
         }
     }
 

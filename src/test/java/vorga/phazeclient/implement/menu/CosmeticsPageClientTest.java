@@ -56,6 +56,10 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);
                 MenuScreen.INSTANCE.openCosmeticsView();
             });
+            if ("red-dragon-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
+                captureRedDragonFit(context);
+                return;
+            }
             context.waitTicks(40);
             if (!"before".equals(System.getProperty("phaze.cosmetics.capture"))) {
                 context.runOnClient(client -> check(!(boolean) read(page(), "livePlayerPreview"),
@@ -330,6 +334,44 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         context.waitTicks(2);
         Path screenshot = context.takeScreenshot(name);
         System.out.println("Cosmetic rendered on player: " + screenshot);
+    }
+
+    /** Dedicated front/profile views: a rear-only capture cannot validate chest straps. */
+    private static void captureRedDragonFit(ClientGameTestContext context) {
+        resize(context, 1280, 720);
+        context.runOnClient(client -> {
+            CosmeticsState state = CosmeticsState.getInstance();
+            var dragon = state.resolveEntry("red_dragon_wings");
+            check(dragon != null && dragon.attachmentDepthAdjustment() < 0.0F,
+                    "Red Dragon's harness is moved toward the front of the torso");
+            check(state.getCatalog().stream().filter(entry -> !entry.name().equals("red_dragon_wings"))
+                            .allMatch(entry -> entry.attachmentDepthAdjustment() == 0.0F),
+                    "Red Dragon fitting leaves all other cosmetic attachment depths unchanged");
+            state.setEquipped(state.getSelectedWing(), false);
+            state.setEquipped(state.getSelectedHat(), false);
+            state.setSelected(dragon.name());
+            state.setEquipped(dragon.name(), true);
+            write(page(), "previewSelection", dragon.name());
+        });
+        for (int yaw : new int[]{0, 45, 90, 180}) {
+            context.runOnClient(client -> write(page(), "previewYaw", (float) yaw));
+            context.waitTicks(10);
+            screenshot(context, "red-dragon-fit-menu-" + yaw);
+        }
+        context.runOnClient(client -> {
+            MenuScreen.INSTANCE.closeCosmeticsView();
+            client.setScreen(null);
+            client.player.setYaw(0.0F);
+            client.player.setHeadYaw(0.0F);
+            client.player.setBodyYaw(0.0F);
+            client.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
+        });
+        context.waitTicks(20);
+        worldScreenshot(context, "red-dragon-fit-world-front");
+        context.runOnClient(client -> client.options.setPerspective(Perspective.THIRD_PERSON_BACK));
+        context.waitTicks(5);
+        worldScreenshot(context, "red-dragon-fit-world-back");
+        System.out.println("Red Dragon fitting client checks passed: " + checks);
     }
 
     private static List<String> equipment() {

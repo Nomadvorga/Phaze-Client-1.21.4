@@ -14,8 +14,10 @@ public final class CosmeticsCatalog {
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition("demon_wings", "demon_wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
+            // This model includes a wraparound harness. The generic wing pivot
+            // puts its chest straps inside the torso; move them just past its front.
             new Definition("red_dragon_wings", "Red_Dragon_Wings.bbmodel",
-                    CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
+                    CosmeticsState.CosmeticType.WING, Category.WINGS, "", -0.28F),
             new Definition("skeleton_wings", "skeleton_wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition("small_angel_wings", "small_angel_wings.bbmodel",
@@ -80,8 +82,14 @@ public final class CosmeticsCatalog {
             String fileName,
             CosmeticsState.CosmeticType type,
             Category category,
-            String attachmentGroup
-    ) { }
+            String attachmentGroup,
+            float attachmentDepthAdjustment
+    ) {
+        public Definition(String id, String fileName, CosmeticsState.CosmeticType type,
+                          Category category, String attachmentGroup) {
+            this(id, fileName, type, category, attachmentGroup, 0.0F);
+        }
+    }
 
     public enum Category {
         WINGS,

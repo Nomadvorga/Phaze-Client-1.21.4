@@ -126,7 +126,8 @@ public final class CosmeticsRenderer {
             // the upper back: wing packs differ in how far their feathers
             // extend above/below their hinge.
             model.transformToAttachment(matrices, 0.0F,
-                    model.attachmentYForVisualCenter(0.20F), 0.14F,
+                    model.attachmentYForVisualCenter(0.20F),
+                    0.14F + entry.attachmentDepthAdjustment(),
                     1.0F, true, 0.0F);
             model.rotateAroundRootX(matrices, physics.rootPitch());
             model.rotateAroundRootY(matrices, physics.rootYaw());
