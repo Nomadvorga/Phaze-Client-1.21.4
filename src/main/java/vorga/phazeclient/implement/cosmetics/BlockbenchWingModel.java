@@ -63,6 +63,7 @@ final class BlockbenchWingModel {
     private double animationTime;
     private final Map<Transform, GroupPose> groupPoses = new java.util.IdentityHashMap<>();
     private final List<CatalogBuffer> catalogBuffers = new ArrayList<>();
+    private final Map<String, List<MarkedBatch>> markerBatches;
     private int poseStamp;
 
     private BlockbenchWingModel(List<Cube> cubes, List<Texture> textures,
@@ -89,6 +90,31 @@ final class BlockbenchWingModel {
         for (Cube cube : cubes) {
             for (Transform transform : cube.parents) groupPoses.computeIfAbsent(transform, GroupPose::new);
         }
+        this.markerBatches = buildMarkerBatches(this.markerPaths.keySet(), this.textures, this.staticBatchesByTexture);
+    }
+
+    private record MarkedBatch(Texture texture, GeometryBatch batch) {}
+
+    private static Map<String, List<MarkedBatch>> buildMarkerBatches(
+            java.util.Set<String> markers, List<Texture> textures, List<List<GeometryBatch>> batchesByTexture) {
+        if (markers.isEmpty()) return Map.of();
+        Map<String, List<MarkedBatch>> map = new java.util.HashMap<>(markers.size() * 2);
+        for (String marker : markers) {
+            List<MarkedBatch> list = new ArrayList<>();
+            for (int ti = 0; ti < batchesByTexture.size(); ti++) {
+                Texture tex = textures.get(ti);
+                for (GeometryBatch batch : batchesByTexture.get(ti)) {
+                    for (int p = 0, pn = batch.parents.size(); p < pn; p++) {
+                        if (batch.parents.get(p).name.equals(marker)) {
+                            list.add(new MarkedBatch(tex, batch));
+                            break;
+                        }
+                    }
+                }
+            }
+            map.put(marker, List.copyOf(list));
+        }
+        return Map.copyOf(map);
     }
 
     static BlockbenchWingModel load(Path file) throws IOException {
@@ -544,66 +570,95 @@ final class BlockbenchWingModel {
                                 int light, CosmeticsPhysics.Pose physics,
                                 int targetTexture, boolean flattenHierarchy, String marker) {
         poseStamp++;
+        if (marker != null && targetTexture < 0 && flattenHierarchy) {
+            List<MarkedBatch> marked = markerBatches.get(marker);
+            if (marked == null || marked.isEmpty()) return;
+            for (int i = 0, n = marked.size(); i < n; i++) {
+                MarkedBatch entry = marked.get(i);
+                if (entry.texture.id == null) continue;
+                renderSingleBatch(entry.batch, entry.texture, matrices, consumers, light, physics);
+            }
+            return;
+        }
         List<List<GeometryBatch>> batchesByTexture = flattenHierarchy
                 ? staticBatchesByTexture : animatedBatchesByTexture;
         for (int textureIndex = 0; textureIndex < batchesByTexture.size(); textureIndex++) {
             if (targetTexture >= 0 && targetTexture != textureIndex) continue;
             Texture texture = textures.get(textureIndex);
             if (texture.id == null) continue;
-            for (GeometryBatch batch : batchesByTexture.get(textureIndex)) {
-                if (marker != null && batch.parents.stream().noneMatch(parent -> parent.name.equals(marker))) continue;
-                Matrix4f chain = batch.parents.isEmpty()
-                        ? null : groupChain(batch.parents, physics);
-                boolean pushed = chain != null;
-                if (pushed) {
-                    matrices.push();
-                    multiplyPose(matrices.peek(), chain);
-                }
-                try {
-                    int tint = 0xFFFFFFFF;
-                    if (texture.emissive) {
-                        int phase = batch.parents.isEmpty() ? 0 : batch.parents.get(batch.parents.size() - 1).name.hashCode();
-                        double period = animation == null ? 3 : Math.max(.001, animation.length());
-                        double wave = 0.5 + 0.5 * Math.sin((animationTime % period) / period * Math.PI * 2 + (phase & 15) * Math.PI / 8);
-                        int brightness = (int) (175 + 80 * wave);
-                        tint = 0xFF000000 | brightness << 16 | brightness << 8 | brightness;
+            List<GeometryBatch> batches = batchesByTexture.get(textureIndex);
+            for (int i = 0, n = batches.size(); i < n; i++) {
+                GeometryBatch batch = batches.get(i);
+                if (marker != null) {
+                    boolean matched = false;
+                    for (int p = 0, pn = batch.parents.size(); p < pn; p++) {
+                        if (batch.parents.get(p).name.equals(marker)) {
+                            matched = true;
+                            break;
+                        }
                     }
-                    tint = ((int) (255 * CosmeticsRenderer.previewAlpha()) << 24) | (tint & 0x00FFFFFF);
-                    emitBatch(batch, texture, matrices.peek(), consumers,
-                            texture.emissive ? 0x00F000F0 : light, tint);
-                } finally {
-                    if (pushed) matrices.pop();
+                    if (!matched) continue;
                 }
+                renderSingleBatch(batch, texture, matrices, consumers, light, physics);
             }
         }
     }
 
-    private static void emitBatch(GeometryBatch batch, Texture texture,
-                                   MatrixStack.Entry position, VertexConsumerProvider consumers,
-                                   int light, int color) {
-        VertexConsumer out = consumers.getBuffer(texture.layer);
-        float[] data = batch.vertices;
-        for (int offset = 0; offset < data.length; offset += BAKED_QUAD_STRIDE) {
-            position.transformNormal(data[offset + 20], data[offset + 21],
-                    data[offset + 22], NORMAL_VECTOR_SCRATCH).normalize();
-            float nx = NORMAL_VECTOR_SCRATCH.x;
-            float ny = NORMAL_VECTOR_SCRATCH.y;
-            float nz = NORMAL_VECTOR_SCRATCH.z;
-            emitVertex(out, position, data, offset, light, color, nx, ny, nz);
-            emitVertex(out, position, data, offset + 5, light, color, nx, ny, nz);
-            emitVertex(out, position, data, offset + 10, light, color, nx, ny, nz);
-            emitVertex(out, position, data, offset + 15, light, color, nx, ny, nz);
+    private void renderSingleBatch(GeometryBatch batch, Texture texture, MatrixStack matrices,
+                                   VertexConsumerProvider consumers, int light, CosmeticsPhysics.Pose physics) {
+        Matrix4f chain = batch.parents.isEmpty() ? null : groupChain(batch.parents, physics);
+        boolean pushed = chain != null;
+        if (pushed) {
+            matrices.push();
+            multiplyPose(matrices.peek(), chain);
+        }
+        try {
+            int tint = 0xFFFFFFFF;
+            if (texture.emissive) {
+                int phase = batch.parents.isEmpty() ? 0 : batch.parents.get(batch.parents.size() - 1).name.hashCode();
+                double period = animation == null ? 3 : Math.max(.001, animation.length());
+                double wave = 0.5 + 0.5 * Math.sin((animationTime % period) / period * Math.PI * 2 + (phase & 15) * Math.PI / 8);
+                int brightness = (int) (175 + 80 * wave);
+                tint = 0xFF000000 | brightness << 16 | brightness << 8 | brightness;
+            }
+            tint = ((int) (255 * CosmeticsRenderer.previewAlpha()) << 24) | (tint & 0x00FFFFFF);
+            emitBatch(batch, texture, matrices.peek(), consumers,
+                    texture.emissive ? 0x00F000F0 : light, tint);
+        } finally {
+            if (pushed) matrices.pop();
         }
     }
 
-    private static void emitVertex(VertexConsumer out, MatrixStack.Entry position,
-                                    float[] data, int offset, int light, int color,
+    private static void emitBatch(GeometryBatch batch, Texture texture,
+                                  MatrixStack.Entry position, VertexConsumerProvider consumers,
+                                  int light, int color) {
+        VertexConsumer out = consumers.getBuffer(texture.layer);
+        Matrix4f posMat = position.getPositionMatrix();
+        float[] data = batch.vertices;
+        for (int offset = 0; offset < data.length; offset += BAKED_QUAD_STRIDE) {
+            position.transformNormal(data[offset + 20], data[offset + 21],
+                    data[offset + 22], NORMAL_VECTOR_SCRATCH);
+            float nx = NORMAL_VECTOR_SCRATCH.x;
+            float ny = NORMAL_VECTOR_SCRATCH.y;
+            float nz = NORMAL_VECTOR_SCRATCH.z;
+            float lenSq = nx * nx + ny * ny + nz * nz;
+            if (Math.abs(lenSq - 1.0F) > 1.0E-3F && lenSq > 1.0E-10F) {
+                float inv = (float) (1.0 / Math.sqrt(lenSq));
+                nx *= inv;
+                ny *= inv;
+                nz *= inv;
+            }
+            emitVertex(out, posMat, data, offset, light, color, nx, ny, nz);
+            emitVertex(out, posMat, data, offset + 5, light, color, nx, ny, nz);
+            emitVertex(out, posMat, data, offset + 10, light, color, nx, ny, nz);
+            emitVertex(out, posMat, data, offset + 15, light, color, nx, ny, nz);
+        }
+    }
+
+    private static void emitVertex(VertexConsumer out, Matrix4f posMat,
+                                   float[] data, int offset, int light, int color,
                                    float nx, float ny, float nz) {
-        // Same position transform as VertexConsumer.vertex(matrix, xyz), but
-        // without allocating a temporary vector per vertex. The bulk overload
-        // also lets BufferBuilder write the entity vertex in a single pass;
-        // wrapper consumers still receive the standard fallback attributes.
-        position.getPositionMatrix().transformPosition(
+        posMat.transformPosition(
                 data[offset], data[offset + 1], data[offset + 2], POSITION_VECTOR_SCRATCH);
         out.vertex(POSITION_VECTOR_SCRATCH.x, POSITION_VECTOR_SCRATCH.y, POSITION_VECTOR_SCRATCH.z,
                 color, data[offset + 3], data[offset + 4], OverlayTexture.DEFAULT_UV,
@@ -777,7 +832,7 @@ final class BlockbenchWingModel {
             texture.image = null;
             client.getTextureManager().registerTexture(id, new NativeImageBackedTexture(image));
             texture.id = id;
-            texture.layer = RenderLayer.getEntityTranslucent(id);
+            texture.layer = texture.emissive ? RenderLayer.getEntityTranslucent(id) : RenderLayer.getEntityCutoutNoCull(id);
         }
         buildCatalogBuffers();
     }
