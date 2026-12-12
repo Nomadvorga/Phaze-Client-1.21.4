@@ -37,6 +37,7 @@ import java.util.Map;
 /** Loads the embedded-PNG, cube-and-group subset used by the bundled bbmodels. */
 final class BlockbenchWingModel {
     private static final float PIXEL = 1.0F / 16.0F;
+    private static final float HEADWEAR_INFLATION_PIXELS = 0.01F;
     private static final Matrix3f NORMAL_SCRATCH = new Matrix3f();
     // Rendering is client-thread confined; reuse this per-quad normal scratch without allocation.
     private static final Vector3f NORMAL_VECTOR_SCRATCH = new Vector3f();
@@ -57,6 +58,9 @@ final class BlockbenchWingModel {
     private final Bounds bounds;
     private final Map<String, List<Transform>> markerPaths;
     private final Vector3f attachmentPivot;
+    private final BlockbenchAnimation animations;
+    private BlockbenchAnimation.Clip animation;
+    private double animationTime;
     private final Map<Transform, GroupPose> groupPoses = new java.util.IdentityHashMap<>();
     private final List<CatalogBuffer> catalogBuffers = new ArrayList<>();
     private int poseStamp;
@@ -64,20 +68,27 @@ final class BlockbenchWingModel {
     private BlockbenchWingModel(List<Cube> cubes, List<Texture> textures,
                                 Map<String, List<Transform>> markerPaths,
                                 String attachmentGroup,
-                                CosmeticsState.CosmeticType type) {
+                                CosmeticsState.CosmeticType type,
+                                BlockbenchAnimation animations) {
         this.textures = List.copyOf(textures);
+        this.animations = animations;
+        this.animation = animations.select("idle");
         this.markerPaths = Map.copyOf(markerPaths);
         this.bounds = calculateBounds(cubes);
         this.attachmentPivot = findAttachmentPivot(
                 markerPaths, attachmentGroup, type, bounds, cubes
         );
-        this.animatedBatchesByTexture = buildGeometryBatches(cubes, textures, false);
+        float inflation = type == CosmeticsState.CosmeticType.HAT ? HEADWEAR_INFLATION_PIXELS : 0.0F;
+        this.animatedBatchesByTexture = buildGeometryBatches(cubes, textures, false, animations, inflation);
         boolean hasAnimatedGroups = cubes.stream()
                 .flatMap(cube -> cube.parents.stream())
                 .anyMatch(transform -> transform.depthFlex() != 0.0F);
         this.staticBatchesByTexture = hasAnimatedGroups
-                ? buildGeometryBatches(cubes, textures, true)
+                ? buildGeometryBatches(cubes, textures, true, animations, inflation)
                 : animatedBatchesByTexture;
+        for (Cube cube : cubes) {
+            for (Transform transform : cube.parents) groupPoses.computeIfAbsent(transform, GroupPose::new);
+        }
     }
 
     static BlockbenchWingModel load(Path file) throws IOException {
@@ -100,6 +111,11 @@ final class BlockbenchWingModel {
             throw new IOException("Cosmetics must be Blockbench .bbmodel files");
         }
         JsonObject source = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        BlockbenchAnimation animations = BlockbenchAnimation.read(source);
+        for (String warning : animations.warnings()) {
+            org.slf4j.LoggerFactory.getLogger("PhazeCosmetics").warn(
+                    "Unsupported Blockbench animation in {}: {}", file.getFileName(), warning);
+        }
         List<Texture> textures = readTextures(source.getAsJsonArray("textures"));
         if (textures.isEmpty()) {
             throw new IOException("Blockbench model has no embedded PNG texture");
@@ -141,7 +157,7 @@ final class BlockbenchWingModel {
             }
         }
         return new BlockbenchWingModel(cubes, textures, markerPaths,
-                attachmentGroup, type);
+                attachmentGroup, type, animations);
     }
 
     private static List<Texture> readTextures(JsonArray source) throws IOException {
@@ -162,10 +178,15 @@ final class BlockbenchWingModel {
                     throw new IOException("Invalid embedded Blockbench PNG", malformed);
                 }
                 NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
+                String renderMode = string(object, "render_mode");
+                boolean emissive = string(object, "name").endsWith("_emissive.png")
+                        || "emissive".equalsIgnoreCase(renderMode)
+                        || "additive".equalsIgnoreCase(renderMode);
                 result.add(new Texture(
                         integer(object, "id", fallbackId++), uuid,
                         integer(object, "width", image.getWidth()),
-                        integer(object, "height", image.getHeight()), image
+                        integer(object, "height", image.getHeight()), image,
+                        emissive
                 ));
             }
             return result;
@@ -356,6 +377,21 @@ final class BlockbenchWingModel {
         return bounds;
     }
 
+    /** Bounds after the same attachment transform used on the vanilla head. */
+    Bounds headAttachedBounds() {
+        return attachedBounds(-0.5F, 0.0F);
+    }
+
+    /** Bounds in the standing player's model space, shared by catalog fitting and attachments. */
+    Bounds attachedBounds(float targetY, float targetZ) {
+        float pivotX = attachmentPivot.x * PIXEL;
+        float pivotY = attachmentPivot.y * PIXEL;
+        float pivotZ = attachmentPivot.z * PIXEL;
+        return new Bounds(bounds.minX - pivotX, targetY - bounds.maxY + pivotY,
+                targetZ + bounds.minZ - pivotZ, bounds.maxX - pivotX,
+                targetY - bounds.minY + pivotY, targetZ + bounds.maxZ - pivotZ);
+    }
+
     /**
      * Keeps wings with differently authored root pivots centered on the same
      * upper-back point. Without this adjustment, bottom-heavy meshes can hang
@@ -408,15 +444,105 @@ final class BlockbenchWingModel {
         renderInternal(matrices, consumers, light, physics, -1, flattenHierarchy);
     }
 
+    /** Called once per cosmetic draw; outline reuses the exact same animation time. */
+    void animate(String clip, double elapsedSeconds) {
+        animation = animations.select(clip);
+        animationTime = elapsedSeconds;
+    }
+
     void renderCatalog(MatrixStack matrices, VertexConsumerProvider consumers, int light,
                        MatrixStack.Entry stableLightingEntry) {
         renderInternal(matrices, consumers, light, CosmeticsRenderer.STATIC_POSE,
                 -1, true);
     }
 
+    /** Render only the authored subtree attached to this live vanilla limb. */
+    void renderLimb(String marker, MatrixStack matrices, VertexConsumerProvider consumers, int light,
+                    boolean slimArm) {
+        List<Transform> path = markerPaths.get(marker);
+        if (path == null || path.isEmpty()) return;
+        Vector3f pivot = groupPivotInModelSpace(path);
+        matrices.push();
+        try {
+            // Blockbench +X is anatomical right; vanilla's right limb uses -X.
+            if (slimArm) matrices.translate(marker.startsWith("right") ? PIXEL * 0.25F : -PIXEL * 0.25F, 0, 0);
+            matrices.scale(slimArm ? -0.75F : -1.0F, -1.0F, 1.0F);
+            matrices.translate(-pivot.x * PIXEL, -pivot.y * PIXEL, -pivot.z * PIXEL);
+            renderInternal(matrices, consumers, light, CosmeticsRenderer.STATIC_POSE,
+                    -1, true, marker);
+        } finally {
+            matrices.pop();
+        }
+    }
+
+    /** Render only the authored subtree attached to the vanilla torso without limb X-mirroring. */
+    void renderBodyAttachment(String marker, MatrixStack matrices, VertexConsumerProvider consumers, int light) {
+        List<Transform> path = markerPaths.get(marker);
+        if (path == null || path.isEmpty()) return;
+        Vector3f pivot = groupPivotInModelSpace(path);
+        matrices.push();
+        try {
+            matrices.scale(1.0F, -1.0F, 1.0F);
+            matrices.translate(-pivot.x * PIXEL, -pivot.y * PIXEL, -pivot.z * PIXEL);
+            renderInternal(matrices, consumers, light, CosmeticsRenderer.STATIC_POSE,
+                    -1, true, marker);
+        } finally {
+            matrices.pop();
+        }
+    }
+
+    /** Preview-only geometry edges, using the same pose chains as the textured cosmetic. */
+    void renderOutline(MatrixStack matrices, VertexConsumerProvider consumers,
+                       CosmeticsPhysics.Pose physics, int color) {
+        poseStamp++;
+        VertexConsumer lines = consumers.getBuffer(RenderLayer.getLines());
+        List<List<GeometryBatch>> batches = physics == CosmeticsRenderer.STATIC_POSE
+                ? staticBatchesByTexture : animatedBatchesByTexture;
+        for (List<GeometryBatch> textureBatches : batches) {
+            for (GeometryBatch batch : textureBatches) {
+                Matrix4f chain = batch.parents.isEmpty() ? null : groupChain(batch.parents, physics);
+                if (chain != null) {
+                    matrices.push();
+                    multiplyPose(matrices.peek(), chain);
+                }
+                try {
+                    float[] vertices = batch.vertices;
+                    for (int quad = 0; quad < vertices.length; quad += BAKED_QUAD_STRIDE) {
+                        for (int edge = 0; edge < 4; edge++) {
+                            int from = quad + edge * 5;
+                            int to = quad + ((edge + 1) & 3) * 5;
+                            float dx = vertices[to] - vertices[from];
+                            float dy = vertices[to + 1] - vertices[from + 1];
+                            float dz = vertices[to + 2] - vertices[from + 2];
+                            float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            if (length < 0.00001F) continue;
+                            MatrixStack.Entry position = matrices.peek();
+                            position.getPositionMatrix().transformDirection(dx, dy, dz, NORMAL_VECTOR_SCRATCH).normalize();
+                            float nx = NORMAL_VECTOR_SCRATCH.x;
+                            float ny = NORMAL_VECTOR_SCRATCH.y;
+                            float nz = NORMAL_VECTOR_SCRATCH.z;
+                            lines.vertex(position, vertices[from], vertices[from + 1], vertices[from + 2])
+                                    .color(color).normal(nx, ny, nz);
+                            lines.vertex(position, vertices[to], vertices[to + 1], vertices[to + 2])
+                                    .color(color).normal(nx, ny, nz);
+                        }
+                    }
+                } finally {
+                    if (chain != null) matrices.pop();
+                }
+            }
+        }
+    }
+
+    private void renderInternal(MatrixStack matrices, VertexConsumerProvider consumers,
+                                 int light, CosmeticsPhysics.Pose physics,
+                                 int targetTexture, boolean flattenHierarchy) {
+        renderInternal(matrices, consumers, light, physics, targetTexture, flattenHierarchy, null);
+    }
+
     private void renderInternal(MatrixStack matrices, VertexConsumerProvider consumers,
                                 int light, CosmeticsPhysics.Pose physics,
-                                int targetTexture, boolean flattenHierarchy) {
+                                int targetTexture, boolean flattenHierarchy, String marker) {
         poseStamp++;
         List<List<GeometryBatch>> batchesByTexture = flattenHierarchy
                 ? staticBatchesByTexture : animatedBatchesByTexture;
@@ -425,16 +551,26 @@ final class BlockbenchWingModel {
             Texture texture = textures.get(textureIndex);
             if (texture.id == null) continue;
             for (GeometryBatch batch : batchesByTexture.get(textureIndex)) {
+                if (marker != null && batch.parents.stream().noneMatch(parent -> parent.name.equals(marker))) continue;
                 Matrix4f chain = batch.parents.isEmpty()
                         ? null : groupChain(batch.parents, physics);
                 boolean pushed = chain != null;
                 if (pushed) {
                     matrices.push();
-                    multiplyRigid(matrices.peek(), chain);
+                    multiplyPose(matrices.peek(), chain);
                 }
                 try {
+                    int tint = 0xFFFFFFFF;
+                    if (texture.emissive) {
+                        int phase = batch.parents.isEmpty() ? 0 : batch.parents.get(batch.parents.size() - 1).name.hashCode();
+                        double period = animation == null ? 3 : Math.max(.001, animation.length());
+                        double wave = 0.5 + 0.5 * Math.sin((animationTime % period) / period * Math.PI * 2 + (phase & 15) * Math.PI / 8);
+                        int brightness = (int) (175 + 80 * wave);
+                        tint = 0xFF000000 | brightness << 16 | brightness << 8 | brightness;
+                    }
+                    tint = ((int) (255 * CosmeticsRenderer.previewAlpha()) << 24) | (tint & 0x00FFFFFF);
                     emitBatch(batch, texture, matrices.peek(), consumers,
-                            light);
+                            texture.emissive ? 0x00F000F0 : light, tint);
                 } finally {
                     if (pushed) matrices.pop();
                 }
@@ -443,25 +579,25 @@ final class BlockbenchWingModel {
     }
 
     private static void emitBatch(GeometryBatch batch, Texture texture,
-                                  MatrixStack.Entry position, VertexConsumerProvider consumers,
-                                  int light) {
+                                   MatrixStack.Entry position, VertexConsumerProvider consumers,
+                                   int light, int color) {
         VertexConsumer out = consumers.getBuffer(texture.layer);
         float[] data = batch.vertices;
         for (int offset = 0; offset < data.length; offset += BAKED_QUAD_STRIDE) {
             position.transformNormal(data[offset + 20], data[offset + 21],
-                    data[offset + 22], NORMAL_VECTOR_SCRATCH);
+                    data[offset + 22], NORMAL_VECTOR_SCRATCH).normalize();
             float nx = NORMAL_VECTOR_SCRATCH.x;
             float ny = NORMAL_VECTOR_SCRATCH.y;
             float nz = NORMAL_VECTOR_SCRATCH.z;
-            emitVertex(out, position, data, offset, light, nx, ny, nz);
-            emitVertex(out, position, data, offset + 5, light, nx, ny, nz);
-            emitVertex(out, position, data, offset + 10, light, nx, ny, nz);
-            emitVertex(out, position, data, offset + 15, light, nx, ny, nz);
+            emitVertex(out, position, data, offset, light, color, nx, ny, nz);
+            emitVertex(out, position, data, offset + 5, light, color, nx, ny, nz);
+            emitVertex(out, position, data, offset + 10, light, color, nx, ny, nz);
+            emitVertex(out, position, data, offset + 15, light, color, nx, ny, nz);
         }
     }
 
     private static void emitVertex(VertexConsumer out, MatrixStack.Entry position,
-                                   float[] data, int offset, int light,
+                                    float[] data, int offset, int light, int color,
                                    float nx, float ny, float nz) {
         // Same position transform as VertexConsumer.vertex(matrix, xyz), but
         // without allocating a temporary vector per vertex. The bulk overload
@@ -470,13 +606,14 @@ final class BlockbenchWingModel {
         position.getPositionMatrix().transformPosition(
                 data[offset], data[offset + 1], data[offset + 2], POSITION_VECTOR_SCRATCH);
         out.vertex(POSITION_VECTOR_SCRATCH.x, POSITION_VECTOR_SCRATCH.y, POSITION_VECTOR_SCRATCH.z,
-                0xFFFFFFFF, data[offset + 3], data[offset + 4], OverlayTexture.DEFAULT_UV,
+                color, data[offset + 3], data[offset + 4], OverlayTexture.DEFAULT_UV,
                 light, nx, ny, nz);
     }
 
     /** Bakes cube transforms, face vertices, normals and UVs into texture/pose-chain batches. */
     private static List<List<GeometryBatch>> buildGeometryBatches(
-            List<Cube> cubes, List<Texture> textures, boolean flattenHierarchy) {
+            List<Cube> cubes, List<Texture> textures, boolean flattenHierarchy,
+            BlockbenchAnimation animations, float inflation) {
         List<Map<List<Transform>, FloatBuilder>> buildersByTexture = new ArrayList<>(textures.size());
         for (int index = 0; index < textures.size(); index++) {
             buildersByTexture.add(new LinkedHashMap<>());
@@ -487,7 +624,10 @@ final class BlockbenchWingModel {
         for (Cube cube : cubes) {
             boolean hasDynamicParent = cube.parents.stream()
                     .anyMatch(transform -> transform.depthFlex() != 0.0F);
-            List<Transform> runtimeParents = flattenHierarchy || !hasDynamicParent
+            boolean hasAuthoredAnimation = cube.parents.stream()
+                     .anyMatch(transform -> animations.animates(transform.uuid));
+            boolean limbAttachment = cube.parents.stream().anyMatch(transform -> transform.name.endsWith("_attachment"));
+            List<Transform> runtimeParents = !limbAttachment && !hasAuthoredAnimation && (flattenHierarchy || !hasDynamicParent)
                     ? List.of() : cube.parents;
             Matrix4f local = new Matrix4f();
             if (runtimeParents.isEmpty()) {
@@ -515,9 +655,9 @@ final class BlockbenchWingModel {
 
                 for (int vertexIndex = 0; vertexIndex < 4; vertexIndex++) {
                     int coordinates = vertexIndex * 3;
-                    vertex.set((spec.vertices[coordinates] == 0.0F ? cube.x1 : cube.x2) * PIXEL,
-                            (spec.vertices[coordinates + 1] == 0.0F ? cube.y1 : cube.y2) * PIXEL,
-                            (spec.vertices[coordinates + 2] == 0.0F ? cube.z1 : cube.z2) * PIXEL);
+                    vertex.set((spec.vertices[coordinates] == 0.0F ? cube.x1 - inflation : cube.x2 + inflation) * PIXEL,
+                            (spec.vertices[coordinates + 1] == 0.0F ? cube.y1 - inflation : cube.y2 + inflation) * PIXEL,
+                            (spec.vertices[coordinates + 2] == 0.0F ? cube.z1 - inflation : cube.z2 + inflation) * PIXEL);
                     local.transformPosition(vertex);
                     int uvIndex = (vertexIndex - uvShift) & 3;
                     builder.add(vertex.x);
@@ -552,14 +692,23 @@ final class BlockbenchWingModel {
     private Matrix4f groupChain(List<Transform> parents, CosmeticsPhysics.Pose physics) {
         Matrix4f previous = null;
         for (Transform transform : parents) {
-            GroupPose pose = groupPoses.computeIfAbsent(transform, GroupPose::new);
+            GroupPose pose = groupPoses.get(transform);
             if (pose.stamp != poseStamp) {
-                if (previous == null) pose.chain.set(pose.pivotRotation);
-                else pose.chain.set(previous).mul(pose.pivotRotation);
                 float flex = transform.depthFlex();
-                if (flex != 0.0F) {
-                    pose.chain.rotateY((float) Math.toRadians(physics.segmentYaw() * flex * pose.side));
-                    pose.chain.rotateX((float) Math.toRadians(physics.segmentPitch() * flex));
+                if (animation != null && animation.bones().containsKey(transform.uuid)) {
+                    animation.sample(transform.uuid, animationTime, pose.animationValues);
+                    if (previous == null) pose.chain.identity();
+                    else pose.chain.set(previous);
+                    BlockbenchAnimation.apply(pose.chain, transform.ox, transform.oy, transform.oz,
+                            transform.rx, transform.ry, transform.rz, pose.animationValues,
+                            physics.segmentYaw() * flex * pose.side, physics.segmentPitch() * flex);
+                } else {
+                    if (previous == null) pose.chain.set(pose.pivotRotation);
+                    else pose.chain.set(previous).mul(pose.pivotRotation);
+                    if (flex != 0.0F) {
+                        pose.chain.rotateY((float) Math.toRadians(physics.segmentYaw() * flex * pose.side));
+                        pose.chain.rotateX((float) Math.toRadians(physics.segmentPitch() * flex));
+                    }
                 }
                 pose.chain.translate(-transform.ox * PIXEL, -transform.oy * PIXEL, -transform.oz * PIXEL);
                 pose.stamp = poseStamp;
@@ -569,14 +718,16 @@ final class BlockbenchWingModel {
         return previous;
     }
 
-    private static void multiplyRigid(MatrixStack.Entry entry, Matrix4f transform) {
+    private static void multiplyPose(MatrixStack.Entry entry, Matrix4f transform) {
         entry.getPositionMatrix().mul(transform);
-        entry.getNormalMatrix().mul(transform.get3x3(NORMAL_SCRATCH));
+        // Authored scale can be nonuniform (frog blinks); normals need inverse transpose.
+        entry.getNormalMatrix().mul(transform.normal(NORMAL_SCRATCH));
     }
 
     private static final class GroupPose {
         private final Matrix4f pivotRotation = new Matrix4f();
         private final Matrix4f chain = new Matrix4f();
+        private final float[] animationValues = new float[9];
         private final float side;
         private int stamp = Integer.MIN_VALUE;
 
@@ -633,6 +784,9 @@ final class BlockbenchWingModel {
 
     private void buildCatalogBuffers() {
         closeCatalogBuffers();
+        // A static VBO would freeze authored curves. Dynamic cards still use the existing
+        // texture/pose batches and the UI's 15 FPS snapshot cache, with no geometry rebuild.
+        if (!animations.isEmpty()) return;
         for (int textureIndex = 0; textureIndex < textures.size(); textureIndex++) {
             Texture texture = textures.get(textureIndex);
             if (texture.id == null) continue;
@@ -685,16 +839,18 @@ final class BlockbenchWingModel {
         private final String uuid;
         private final int width;
         private final int height;
+        private final boolean emissive;
         private NativeImage image;
         private Identifier id;
         private RenderLayer layer;
 
-        private Texture(int fileId, String uuid, int width, int height, NativeImage image) {
+        private Texture(int fileId, String uuid, int width, int height, NativeImage image, boolean emissive) {
             this.fileId = fileId;
             this.uuid = uuid;
             this.width = width;
             this.height = height;
             this.image = image;
+            this.emissive = emissive;
         }
     }
 

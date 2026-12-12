@@ -38,12 +38,15 @@ public final class CosmeticsState {
     private String selectedCape = NONE;
     private String selectedHat = NONE;
     private String selectedPet = NONE;
+    private final java.util.EnumMap<CosmeticType, String> limbSelections = new java.util.EnumMap<>(CosmeticType.class);
+    private final java.util.EnumSet<CosmeticType> equippedLimbs = java.util.EnumSet.noneOf(CosmeticType.class);
     private boolean wingEquipped = true;
     private boolean capeEquipped;
     private boolean hatEquipped;
     private boolean petEquipped;
     private boolean hideElytra = true;
     private float wingMotion = 5.5F;
+    private Visibility visibility = Visibility.EVERYONE;
     private float petFollowIntensity = 0.75F;
     private List<CosmeticEntry> catalog = List.of();
     private final java.util.Map<Path, Boolean> fileExists = new java.util.HashMap<>();
@@ -74,8 +77,11 @@ public final class CosmeticsState {
         if (entry == null) return;
         if (entry.type() == CosmeticType.WING) {
             setSelectedWing(entry.name());
-        } else {
+        } else if (entry.type() == CosmeticType.HAT) {
             setSelectedHat(entry.name());
+        } else {
+            limbSelections.put(entry.type(), entry.name());
+            save();
         }
     }
 
@@ -103,7 +109,7 @@ public final class CosmeticsState {
     }
 
     public synchronized boolean isEquipped() {
-        return isWingEquipped() || isHatEquipped();
+        return isWingEquipped() || isHatEquipped() || !equippedLimbs.isEmpty();
     }
 
     public synchronized void setEquipped(boolean equipped) {
@@ -124,10 +130,16 @@ public final class CosmeticsState {
         return selectedHat;
     }
 
+    public synchronized String equippedSelection(CosmeticType type) {
+        if (type == CosmeticType.WING) return isWingEquipped() ? selectedWing : null;
+        if (type == CosmeticType.HAT) return isHatEquipped() ? selectedHat : null;
+        return equippedLimbs.contains(type) ? limbSelections.get(type) : null;
+    }
+
     /** Deprecated wire slot retained for the unchanged cosmetics sync payload. */
     @Deprecated
     public synchronized String getSelectedPet() {
-        return NONE;
+        return limbSelections.getOrDefault(CosmeticType.PET, NONE);
     }
 
     public synchronized boolean isWingEquipped() {
@@ -144,19 +156,17 @@ public final class CosmeticsState {
         return hatEquipped && !NONE.equalsIgnoreCase(selectedHat);
     }
 
-    /** Deprecated compatibility method; the curated catalog has no pets. */
-    @Deprecated
+    /** Shares the existing pet wire slot; extra wearable slots remain local. */
     public synchronized boolean isPetEquipped() {
-        return false;
+        return equippedLimbs.contains(CosmeticType.PET);
     }
 
     public synchronized boolean isEquipped(String cosmetic) {
         if (cosmetic == null) return false;
         CosmeticEntry entry = resolveEntry(cosmetic);
         if (entry == null) return false;
-        return entry.type() == CosmeticType.WING
-                ? isWingEquipped() && selectedWing.equalsIgnoreCase(entry.name())
-                : isHatEquipped() && selectedHat.equalsIgnoreCase(entry.name());
+        String selected = equippedSelection(entry.type());
+        return selected != null && selected.equalsIgnoreCase(entry.name());
     }
 
     public synchronized void setEquipped(String cosmetic, boolean equipped) {
@@ -166,9 +176,15 @@ public final class CosmeticsState {
         if (entry.type() == CosmeticType.WING) {
             if (wingEquipped == equipped) return;
             wingEquipped = equipped;
-        } else {
+        } else if (entry.type() == CosmeticType.HAT) {
             if (hatEquipped == equipped) return;
             hatEquipped = equipped;
+        } else {
+            limbSelections.put(entry.type(), entry.name());
+            if (equipped) equippedLimbs.add(entry.type());
+            else equippedLimbs.remove(entry.type());
+            save();
+            return;
         }
         save();
         CosmeticsSyncService.getInstance().publishLocalState();
@@ -192,14 +208,23 @@ public final class CosmeticsState {
         save();
     }
 
-    /** Retained for compatibility; no pet entry is part of the catalog. */
-    @Deprecated
+    /** Local display preference; it does not change the cosmetics sync payload. */
+    public synchronized Visibility getVisibility() {
+        return visibility;
+    }
+
+    public synchronized void setVisibility(Visibility visibility) {
+        if (visibility == null || this.visibility == visibility) return;
+        this.visibility = visibility;
+        save();
+    }
+
+    /** Controls how quickly the companion catches up with the player. */
     public synchronized float getPetFollowIntensity() {
         return petFollowIntensity;
     }
 
-    /** Retained for compatibility; no pet entry is part of the catalog. */
-    @Deprecated
+    /** Controls how quickly the companion catches up with the player. */
     public synchronized void setPetFollowIntensity(float intensity) {
         petFollowIntensity = Math.max(0.0F, Math.min(1.0F, intensity));
         save();
@@ -273,19 +298,32 @@ public final class CosmeticsState {
         return runDirectory.resolve("Phaze").resolve("cosmetics");
     }
 
-    /** Installs the 24 bundled models without replacing user-provided same-name files. */
+    /** Upgrades only byte-identical previous bundles; edited local models are preserved. */
     private void installBundledModels() {
         Path directory = cosmeticsDirectory();
+        JsonObject previousHashes = new JsonObject();
+        try (InputStream input = CosmeticsState.class.getResourceAsStream("/assets/phaze/cosmetics/models/previous-bundled-hashes.json")) {
+            if (input != null) previousHashes = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Exception ignored) { }
         // The curated catalog ignores legacy files. Do not delete files from
         // the player's directory: a same-name model might be their own work.
         for (CosmeticsCatalog.Definition definition : CosmeticsCatalog.entries()) {
             Path target = directory.resolve(definition.fileName());
-            if (Files.isRegularFile(target)) continue;
+            if (Files.isRegularFile(target)) {
+                try {
+                    String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(target)));
+                    boolean oldBundle = false;
+                    if (previousHashes.has(definition.fileName())) {
+                        for (var oldHash : previousHashes.getAsJsonArray(definition.fileName())) if (hash.equals(oldHash.getAsString())) oldBundle = true;
+                    }
+                    if (!oldBundle) continue;
+                } catch (Exception ignored) { continue; }
+            }
             String resource = "/assets/phaze/cosmetics/models/" + definition.fileName();
             try (InputStream input = CosmeticsState.class.getResourceAsStream(resource)) {
                 if (input == null) continue;
                 Files.createDirectories(directory);
-                Files.copy(input, target);
+                Files.copy(input, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } catch (Throwable ignored) {
                 // Preserve usability when resources are missing or the directory is read-only.
             }
@@ -335,10 +373,20 @@ public final class CosmeticsState {
             }
 
             selectedCape = NONE;
+            for (CosmeticType type : CosmeticType.values()) {
+                if (type == CosmeticType.WING || type == CosmeticType.HAT) continue;
+                String key = type.name().toLowerCase(Locale.ROOT);
+                String selection = stringValue(object, "selected_" + key, NONE);
+                if (validSelection(selection, type)) {
+                    limbSelections.put(type, canonicalId(selection));
+                    if (booleanValue(object, "equipped_" + key, false)) equippedLimbs.add(type);
+                }
+            }
             selectedPet = NONE;
             capeEquipped = false;
             petEquipped = false;
             hideElytra = booleanValue(object, "hideElytra", true);
+            visibility = Visibility.fromStoredValue(stringValue(object, "visibility", "everyone"));
             wingMotion = Math.max(0.0F, Math.min(16.0F, floatValue(object, "wingMotion", 5.5F)));
             petFollowIntensity = Math.max(0.0F, Math.min(1.0F,
                     floatValue(object, "petFollowIntensity", 0.75F)));
@@ -394,11 +442,17 @@ public final class CosmeticsState {
             object.addProperty("selectedCape", NONE);
             object.addProperty("selectedHat", selectedHat);
             object.addProperty("selectedPet", NONE);
+            for (CosmeticType type : limbSelections.keySet()) {
+                String key = type.name().toLowerCase(Locale.ROOT);
+                object.addProperty("selected_" + key, limbSelections.get(type));
+                object.addProperty("equipped_" + key, equippedLimbs.contains(type));
+            }
             object.addProperty("wingEquipped", wingEquipped);
             object.addProperty("capeEquipped", false);
             object.addProperty("hatEquipped", hatEquipped);
             object.addProperty("petEquipped", false);
             object.addProperty("hideElytra", hideElytra);
+            object.addProperty("visibility", visibility.name().toLowerCase(Locale.ROOT));
             object.addProperty("wingMotion", wingMotion);
             object.addProperty("petFollowIntensity", petFollowIntensity);
             Files.writeString(file, GSON.toJson(object), StandardCharsets.UTF_8);
@@ -420,7 +474,7 @@ public final class CosmeticsState {
     }
 
     public static boolean isPet(String cosmetic) {
-        return false;
+        return typeOf(cosmetic) == CosmeticType.PET;
     }
 
     /** Unknown and unavailable ids safely retain the historical wing fallback. */
@@ -466,9 +520,35 @@ public final class CosmeticsState {
         }
     }
 
+    public enum Visibility {
+        EVERYONE,
+        MINE,
+        FRIENDS;
+
+        public static Visibility fromStoredValue(String value) {
+            if (value == null) return EVERYONE;
+            try {
+                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return EVERYONE;
+            }
+        }
+    }
+
     public enum CosmeticType {
         WING,
-        HAT
+        HAT,
+        GLOVES,
+        HAND_EFFECT,
+        BOOTS,
+        HALO,
+        BACK,
+        PET,
+        TAIL,
+        TRAIL,
+        NECK,
+        AURA,
+        JACKET
     }
 
 }

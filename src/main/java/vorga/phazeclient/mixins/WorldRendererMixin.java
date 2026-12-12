@@ -168,6 +168,13 @@ public abstract class WorldRendererMixin {
     // HitRange (self-circle) — ported from uku's hitrange mod (MIT).
     // ---------------------------------------------------------------
 
+    @Inject(method = "renderEntities", at = @At("TAIL"))
+    private void phaze$renderCompanions(MatrixStack matrices, VertexConsumerProvider.Immediate immediate,
+                                       Camera camera, RenderTickCounter tickCounter, List<Entity> entities, CallbackInfo ci) {
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.renderWorldCosmetics(
+                matrices, immediate, camera, tickCounter.getTickDelta(false));
+    }
+
     @Inject(method = "renderEntities", at = @At("HEAD"))
     private void phaze$prepareNametagBlurFrame(
             MatrixStack matrices,

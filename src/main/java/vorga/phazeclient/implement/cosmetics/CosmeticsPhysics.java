@@ -80,14 +80,11 @@ final class CosmeticsPhysics {
         float vertical = simulation.verticalInput.value;
         float turnLag = simulation.turnInput.value;
 
-        float airbornePitch = 0.0F;
         float airborneFlex = 0.0F;
         if (!player.isOnGround()) {
             if (vertical > 0.0F) {
-                airbornePitch = -MathHelper.clamp(vertical * 22.0F, 2.0F, 10.0F);
                 airborneFlex = -MathHelper.clamp(vertical * 13.0F, 1.0F, 6.0F);
             } else {
-                airbornePitch = MathHelper.clamp(-vertical * 18.0F, 2.0F, 11.0F);
                 airborneFlex = MathHelper.clamp(-vertical * 12.0F, 1.0F, 7.0F);
             }
         }
@@ -97,7 +94,9 @@ final class CosmeticsPhysics {
         float stepPulse = MathHelper.sin(age * 0.72F) * movement * 1.8F;
         float idle = MathHelper.sin(age * 0.12F) * idleAmplitude;
 
-        simulation.rootPitch.update(-movement * 2.2F - sprint * 6.8F + airbornePitch, dt, 82.0F, 13.0F);
+        // Keep the root mount flush with the back while running/jumping; negative rootPitch tilts
+        // upper wings, gears, and harnesses forward (-Z) into the player's torso.
+        simulation.rootPitch.update(0.0F, dt, 82.0F, 13.0F);
         simulation.rootYaw.update(turnLag, dt, 95.0F, 14.0F);
         simulation.segmentPitch.update(
                 idle + movement * 2.4F + sprint * 4.5F + airborneFlex + stepPulse,

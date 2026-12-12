@@ -14,10 +14,8 @@ public final class CosmeticsCatalog {
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition("demon_wings", "demon_wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
-            // This model includes a wraparound harness. The generic wing pivot
-            // puts its chest straps inside the torso; move them just past its front.
             new Definition("red_dragon_wings", "Red_Dragon_Wings.bbmodel",
-                    CosmeticsState.CosmeticType.WING, Category.WINGS, "", -0.28F),
+                    CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition("skeleton_wings", "skeleton_wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition("small_angel_wings", "small_angel_wings.bbmodel",
@@ -59,7 +57,47 @@ public final class CosmeticsCatalog {
             new Definition("cat_headphones", "cat_headphones.bbmodel",
                     CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
             new Definition("devil", "devil.bbmodel",
-                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, "")
+                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
+            new Definition("dark_flame", "dark_flame.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+            new Definition("void_rings", "void_rings.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+            new Definition("spectral_mist", "spectral_mist.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+
+            // 27 Custom 64x64 Animated Cosmetics
+            new Definition("clockwork_brass_wings", "clockwork_brass_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
+            new Definition("origami_paper_wings", "origami_paper_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
+            new Definition("abyssal_jellyfish_wings", "abyssal_jellyfish_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
+
+            new Definition("kitsune_nine_tails", "kitsune_nine_tails.bbmodel", CosmeticsState.CosmeticType.TAIL, Category.TAILS, "tail_attachment"),
+            new Definition("mecha_scorpion_tail", "mecha_scorpion_tail.bbmodel", CosmeticsState.CosmeticType.TAIL, Category.TAILS, "tail_attachment"),
+            new Definition("koi_ribbon_tail", "koi_ribbon_tail.bbmodel", CosmeticsState.CosmeticType.TAIL, Category.TAILS, "tail_attachment"),
+
+            new Definition("runic_wrist_rings", "runic_wrist_rings.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+            new Definition("frost_crystal_aura", "frost_crystal_aura.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+            new Definition("shadow_flame_wisps", "shadow_flame_wisps.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
+
+            new Definition("dragon_claw_gauntlets", "dragon_claw_gauntlets.bbmodel", CosmeticsState.CosmeticType.GLOVES, Category.GLOVES, ""),
+            new Definition("bear_paw_mittens", "bear_paw_mittens.bbmodel", CosmeticsState.CosmeticType.GLOVES, Category.GLOVES, ""),
+            new Definition("tesla_alchemist_gloves", "tesla_alchemist_gloves.bbmodel", CosmeticsState.CosmeticType.GLOVES, Category.GLOVES, ""),
+
+            new Definition("winged_hermes_boots", "winged_hermes_boots.bbmodel", CosmeticsState.CosmeticType.BOOTS, Category.BOOTS, ""),
+            new Definition("rocket_thruster_boots", "rocket_thruster_boots.bbmodel", CosmeticsState.CosmeticType.BOOTS, Category.BOOTS, ""),
+            new Definition("mossy_mushroom_boots", "mossy_mushroom_boots.bbmodel", CosmeticsState.CosmeticType.BOOTS, Category.BOOTS, ""),
+
+            new Definition("planetary_orrery_aura", "planetary_orrery_aura.bbmodel", CosmeticsState.CosmeticType.AURA, Category.AURAS, "body_attachment"),
+            new Definition("spirit_lanterns_aura", "spirit_lanterns_aura.bbmodel", CosmeticsState.CosmeticType.AURA, Category.AURAS, "body_attachment"),
+            new Definition("firefly_vortex_aura", "firefly_vortex_aura.bbmodel", CosmeticsState.CosmeticType.AURA, Category.AURAS, "body_attachment"),
+
+            new Definition("brass_diving_helmet", "brass_diving_helmet.bbmodel", CosmeticsState.CosmeticType.HAT, Category.HATS, "head_attachment"),
+            new Definition("giant_toadstool_hat", "giant_toadstool_hat.bbmodel", CosmeticsState.CosmeticType.HAT, Category.HATS, "head_attachment"),
+            new Definition("samurai_kabuto_helmet", "samurai_kabuto_helmet.bbmodel", CosmeticsState.CosmeticType.HAT, Category.HATS, "head_attachment"),
+
+            new Definition("neko_bell_collar", "neko_bell_collar.bbmodel", CosmeticsState.CosmeticType.NECK, Category.ACCESSORIES, "body_attachment"),
+            new Definition("shoulder_owl_pet", "shoulder_owl_pet.bbmodel", CosmeticsState.CosmeticType.NECK, Category.PETS, "body_attachment"),
+            new Definition("potion_bandolier", "potion_bandolier.bbmodel", CosmeticsState.CosmeticType.NECK, Category.ACCESSORIES, "body_attachment"),
+
+            new Definition("cyberpunk_tech_jacket", "cyberpunk_tech_jacket.bbmodel", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
+            new Definition("oversized_cozy_hoodie", "oversized_cozy_hoodie.bbmodel", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
+            new Definition("captain_coat_cape", "captain_coat_cape.bbmodel", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment")
     );
 
     private CosmeticsCatalog() {
@@ -94,6 +132,16 @@ public final class CosmeticsCatalog {
     public enum Category {
         WINGS,
         HATS,
-        ACCESSORIES
+        ACCESSORIES,
+        GLOVES,
+        HAND_EFFECTS,
+        BOOTS,
+        HALOS,
+        BACK_WINGS,
+        PETS,
+        TAILS,
+        TRAILS,
+        AURAS,
+        JACKETS
     }
 }

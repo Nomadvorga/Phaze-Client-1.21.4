@@ -8,6 +8,9 @@ import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gl.ShaderProgramKeys;
+import net.minecraft.client.gl.ShaderProgramKey;
+import net.minecraft.client.gl.Defines;
+import net.minecraft.util.Identifier;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.Tessellator;
@@ -103,6 +106,8 @@ import java.util.Map;
  * </ul>
  */
 public final class CardSnapshotCache {
+    private static final ShaderProgramKey SATURATION_SHADER = new ShaderProgramKey(
+            Identifier.of("phaze", "core/snapshot_saturation"), VertexFormats.POSITION_TEXTURE_COLOR, Defines.EMPTY);
     private static final Rectangle RECTANGLE = new Rectangle();
     /**
      * Identity map - cards are referenced by the {@code ModuleComponent}
@@ -465,6 +470,17 @@ public final class CardSnapshotCache {
      * right-side up to the user.
      */
     public static void blit(DrawContext context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
+        blitSaturation(context, snapshot, x, y, widthGui, heightGui, alpha, -1.0F);
+    }
+
+    /** Negative saturation keeps the standard blit path; 0..1 blends grey into original color. */
+    public static void blitSaturation(DrawContext context, Snapshot snapshot, float x, float y,
+                                     float widthGui, float heightGui, float alpha, float saturation) {
+        blitSaturation(context, snapshot, x, y, widthGui, heightGui, alpha, saturation, 0.0F);
+    }
+
+    public static void blitSaturation(DrawContext context, Snapshot snapshot, float x, float y,
+                                     float widthGui, float heightGui, float alpha, float saturation, float cornerRadius) {
         if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
             return;
         }
@@ -486,7 +502,14 @@ public final class CardSnapshotCache {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderTexture(0, snapshot.fbo.getColorAttachment());
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        if (saturation < 0) {
+            RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        } else {
+            var shader = RenderSystem.setShader(SATURATION_SHADER);
+            if (shader == null) return;
+            shader.getUniformOrDefault("Saturation").set(saturation);
+            shader.getUniformOrDefault("CornerRadius").set(cornerRadius);
+        }
 
         BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
         // Standard GUI quad winding (TL, BL, BR, TR), with v flipped

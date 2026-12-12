@@ -20,6 +20,18 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 @Mixin(PlayerEntityRenderer.class)
 public abstract class PlayerEntityRendererCapeStateMixin {
     @Inject(
+            method = "renderArm(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/util/Identifier;Lnet/minecraft/client/model/ModelPart;Z)V",
+            at = @At("TAIL")
+    )
+    private void phaze$renderArmCosmetics(net.minecraft.client.util.math.MatrixStack matrices,
+                                          net.minecraft.client.render.VertexConsumerProvider consumers,
+                                          int light, Identifier skin, net.minecraft.client.model.ModelPart arm,
+                                          boolean sleeveVisible, CallbackInfo ci) {
+        var model = ((PlayerEntityRenderer) (Object) this).getModel();
+        CosmeticsRenderer.renderFirstPersonArm(matrices, consumers, light, arm, arm == model.rightArm);
+    }
+
+    @Inject(
             method = "updateRenderState(Lnet/minecraft/client/network/AbstractClientPlayerEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V",
             at = @At("RETURN")
     )
@@ -57,6 +69,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
             float tickDelta,
             CallbackInfo ci
     ) {
+        if (CosmeticsRenderer.applyPreviewRenderState(player, state)) return;
         if (vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
             if (state.mainArm == net.minecraft.util.Arm.RIGHT) {
                 state.rightArmPose = net.minecraft.client.render.entity.model.BipedEntityModel.ArmPose.BLOCK;

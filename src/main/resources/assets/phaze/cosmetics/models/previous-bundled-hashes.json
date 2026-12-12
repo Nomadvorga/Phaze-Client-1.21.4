@@ -1,0 +1,118 @@
+{
+  "dark_flame.bbmodel": [
+    "09c9537e8895fe9e0e907f3c8be71a0b78091f2fade6e0660c0caff2d4c76a42",
+    "b67012497b6443af9e1c68c59f9910907c63035d0f89f6edb9e7d5b8e84ca184"
+  ],
+  "void_rings.bbmodel": [
+    "097acf5fe3f89163636288b3c3fc7ef19d24df3cb8c91ba710b0f6dfbb885968",
+    "c9c2077092c4a3671c7107f00db9e8b02ed242b824757b4a1fa256af08652bb0"
+  ],
+  "spectral_mist.bbmodel": [
+    "05b0de40bb188af3dd1fa782553ca8991731a560a29108c4074f06f9e47c8867",
+    "57053817edcf32992646224b21dd1745a25534137cc7217e231e8b04e51281ed"
+  ],
+  "clockwork_brass_wings.bbmodel": [
+    "12d96edf14383de5360774e2dd032f6396b5db3cf57a81caf206ec4ef2e807fa",
+    "d6b68f0ff43756bd3482ebfbf423156ccb6ddabc06d3ee15c89a8241a5aa148d",
+    "655c1e8fe6f39d71f38e8811aa54df8595cc9f2b4d160ae708888493d0c46319"
+  ],
+  "origami_paper_wings.bbmodel": [
+    "96aab5de70c635e48689f6ffbd1c3889173edff5be700042ca247a577ff65962",
+    "44525ae64f9fc97279dbfc1df8db3e0c6024d2b20e81e2bd60f8ff8d7fd3a387"
+  ],
+  "abyssal_jellyfish_wings.bbmodel": [
+    "ca1ff5d0cc982b8f98da917896e14f5bac2cec56be6f72ac43860e2a83770dea",
+    "5ad8c19bcd4b7a604c37e8b73079a2f86ce924789eb94ac65265ae48a294ab83",
+    "2bc4702e0c13c061a335f20d4ed07842bf7e2b93e204c2aa65d839a67baa753d"
+  ],
+  "kitsune_nine_tails.bbmodel": [
+    "904278d26d52524164e54fed3f8308224a6b00dcd09b9151473c1a315ac4d644",
+    "ffe711f1c819bae4bdf89803eddfed331297212879997f09b03444c9b3e089f8"
+  ],
+  "mecha_scorpion_tail.bbmodel": [
+    "ea74acec7eb52170170cf32b98998acec995938bf2976244b5c714d8f4ac8b58",
+    "f227564c0e50da18476da4f4674c1219ab98f476012a3e518ce2f7e854820462",
+    "f323ed537ed009a25cb50476936e777cca0c5166a88c32df17f053fd08e75091"
+  ],
+  "koi_ribbon_tail.bbmodel": [
+    "86f45962ecc6995c5d6355c579cf00a6177ab450a622975286d2d0cc8b9f8ae3",
+    "de8f949babb972a3563abd98a770d2d7f952e7defcae816e0b02152f751bfbce"
+  ],
+  "runic_wrist_rings.bbmodel": [
+    "061acc41c0587bffa3eed0e79e23ef129a17edf4adbc603f4cea299eb2ff4fe0"
+  ],
+  "frost_crystal_aura.bbmodel": [
+    "405c78eb6859d0e51c95fa3b6de7626dbd25fa9cc24a56a3b013946ef1fe263d"
+  ],
+  "shadow_flame_wisps.bbmodel": [
+    "2c4ac330046e94d9efe7ad9a2dc73d75a50c9ca05bd251ccf9c816637c1f3fa8"
+  ],
+  "dragon_claw_gauntlets.bbmodel": [
+    "09c1b703b4b805cd7cf1441d689ec1b356a3f7c5865f8180fee63b145d9f6324",
+    "f7d5fd1c14dbfca3362d6bee0af8174f793f557bb6316eeaf24e4284bda2216a"
+  ],
+  "bear_paw_mittens.bbmodel": [
+    "c7737d3cdeae82dd3f1fe30a3fd70534ab46dc837732bc4d8bad6e7141579b27"
+  ],
+  "tesla_alchemist_gloves.bbmodel": [
+    "825549321f51616725a35281bfe7924ae2dbf2d31a58c37e449385df47a44706",
+    "62b6ebd664b9c100b48b600875568cd1e5604babc7495c613681063d98366187"
+  ],
+  "winged_hermes_boots.bbmodel": [
+    "287c9c2ff47fbd29a814a2169920dca258d0c87b8c52e1846201e7c9fc2fe88a",
+    "94e9ca9bf6162612ea3ba57f00a52e8799b7710249a661ff18f2971a849f9c1a",
+    "38e19c308eccc251404971d0b014da32ea1f9315e2ff28f1da1b8fb93fab54b0"
+  ],
+  "rocket_thruster_boots.bbmodel": [
+    "ff6f0a694bb7535fc63d92732aa6aac408096bf471492ee0705db2f8a647584a",
+    "154526c47fb452ed6e94752f7ddba9171f3309da79b0bfa518374e8484fac81f",
+    "5d25afc66e62c9d2113b9d17c8313151c607e1547d6afa128e31986031667df9"
+  ],
+  "mossy_mushroom_boots.bbmodel": [
+    "1ebcfa5567e5232b2f7f41bd72f7436767349483baabc692733e28d0ff9007f7",
+    "a7a95b750f0edd89426db714f85b2c228616cff3f0a88803235c1c12926f6357",
+    "373003e8cbb2ab04487a20eeafcb28ff12df4872d0158e6904a2bab06c5ad5ae"
+  ],
+  "planetary_orrery_aura.bbmodel": [
+    "d63f2844e89d43709923865d4b1b653d3b7c694e2079356836bcfe9865df1a1f"
+  ],
+  "spirit_lanterns_aura.bbmodel": [
+    "5d1d61df471320a5c34ffdfde97adb0a9dad1676d4877739920d7870ee90af3e"
+  ],
+  "firefly_vortex_aura.bbmodel": [
+    "ba44faa0ea1f9cd86cb1c2761283c1038ccb07199f6d9293229fca6765a70c1e"
+  ],
+  "brass_diving_helmet.bbmodel": [
+    "40445006928d356571d6b78a42eb5a1a98f2653921a10824a7d3bba336a44683"
+  ],
+  "giant_toadstool_hat.bbmodel": [
+    "0eca1dd8cb971a217afb3b15a927fcb1e02350fcb83cd26473517a7f7622bf50"
+  ],
+  "samurai_kabuto_helmet.bbmodel": [
+    "d7cf9ce27ebfe5f31280a5f6205e819106956d90992de13c1eb1245044f76a60"
+  ],
+  "neko_bell_collar.bbmodel": [
+    "b3f0a90475c4b594e146bd3d9d22aae8d67f87838bd0041eded9f33d9b4a8d42",
+    "93cb794a07ae8ea4f9d4ad6cf447de3008af6220ce415e65300c4aa8dafecb7c",
+    "087b5ebb8a44d3406efa557cf1c7be4c50e856519520989be1bf62806b8bfce5"
+  ],
+  "shoulder_owl_pet.bbmodel": [
+    "ba0e4769d064804db3dc12e702b3ab20cd27122b88eb292270af62236cff801c"
+  ],
+  "potion_bandolier.bbmodel": [
+    "db51491352b89d05d7d5de2f48a2af68e0dfb1016dcb09adfc6c025857ae692f"
+  ],
+  "cyberpunk_tech_jacket.bbmodel": [
+    "40a6d727d6f05a8a0c422f17267745c3d9cd5cd969bc60778caf6d6eecabf8c7"
+  ],
+  "oversized_cozy_hoodie.bbmodel": [
+    "38196ac2011c588735fc3744556deb1d12593150ddb91c1d69d39510fca22a0a"
+  ],
+  "captain_coat_cape.bbmodel": [
+    "da34b7ec578e9eba68d772f1e7dc3b54f54d5c098ab8452c8f761bf54e51493e",
+    "8a842fd313852bb6f926d8c4cc9a4aad2c2c21bf16d23d2e6cf3d9405943756b"
+  ],
+  "Red_Dragon_Wings.bbmodel": [
+    "50852eeb03c0ab8908d176b5eee6944b525049a69c6ca82fa48ce1a8b64b8280"
+  ]
+}

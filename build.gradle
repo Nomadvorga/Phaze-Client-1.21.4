@@ -282,6 +282,8 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
     verifyHudEditorCache: 'vorga.phazeclient.api.system.hud.HudEditorCacheChecks',
     verifyHotbarPerformance: 'vorga.phazeclient.api.system.hud.HotbarPerformanceChecks',
     verifyHitRangeGeometry: 'vorga.phazeclient.implement.hitrange.HitRangeGeometryChecks',
+    verifyCosmeticsAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchAnimationChecks',
+    verifyCosmeticsModelAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchModelAnimationChecks',
     verifyBadges: 'vorga.phazeclient.base.util.BadgeChecks',
     verifyTabEditor: 'vorga.phazeclient.implement.features.modules.hud.TabEditorChecks'
 ].each { taskName, testMain ->
@@ -427,7 +429,8 @@ loom {
             runDir 'build/cosmetics-page-client-test'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
-            vmArg '-Dphaze.cosmetics.performance=true'
+            vmArg "-Dphaze.cosmetics.performance=${project.findProperty('cosmeticsPerformance') ?: 'true'}"
+            if (project.hasProperty('cosmeticsCapture')) vmArg "-Dphaze.cosmetics.capture=${project.property('cosmeticsCapture')}"
         }
         threeDSkinsGpuSmoke {
             client()

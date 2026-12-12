@@ -232,6 +232,8 @@ public abstract class LivingEntityRendererMixin<
                         stableLightingEntry
                 );
                 matrices.pop();
+
+                CosmeticsRenderer.renderLimbCosmetics(matrices, vertexConsumers, playerState, playerModel, light);
             } else {
                 CosmeticsRenderer.renderLocalPlayer(
                         matrices, vertexConsumers, playerState, light,
