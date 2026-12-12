@@ -49,6 +49,7 @@ public final class CosmeticsState {
     private Visibility visibility = Visibility.EVERYONE;
     private float petFollowIntensity = 0.75F;
     private List<CosmeticEntry> catalog = List.of();
+    private volatile java.util.Map<String, CosmeticEntry> fastLookup = java.util.Map.of();
     private final java.util.Map<Path, Boolean> fileExists = new java.util.HashMap<>();
     private long fileExistsCheckedMs = Long.MIN_VALUE / 2;
 
@@ -230,8 +231,8 @@ public final class CosmeticsState {
         save();
     }
 
-    public synchronized boolean isAvailable(String cosmetic) {
-        return resolveEntry(cosmetic) != null;
+    public boolean isAvailable(String cosmetic) {
+        return cosmetic != null && fastLookup.containsKey(cosmetic.toLowerCase(Locale.ROOT));
     }
 
     public synchronized List<CosmeticEntry> getCatalog() {
@@ -261,6 +262,11 @@ public final class CosmeticsState {
                 .thenComparing(CosmeticEntry::name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(CosmeticEntry::name));
         catalog = List.copyOf(entries);
+        java.util.Map<String, CosmeticEntry> lookup = new java.util.HashMap<>(entries.size() * 2);
+        for (CosmeticEntry entry : entries) {
+            lookup.put(entry.name().toLowerCase(Locale.ROOT), entry);
+        }
+        fastLookup = java.util.Map.copyOf(lookup);
         fileExists.clear();
         fileExistsCheckedMs = Long.MIN_VALUE / 2;
     }

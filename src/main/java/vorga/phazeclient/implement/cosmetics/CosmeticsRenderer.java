@@ -193,9 +193,13 @@ public final class CosmeticsRenderer {
         BlockbenchWingModel model = model(entry);
         if (model == null) return;
 
-        CosmeticsPhysics.Pose physics = CosmeticsPhysics.getInstance().sample(
-                player, state, preview, CosmeticsState.getInstance().getWingMotion());
-        model.animate("idle", playerAnimationTime(player));
+        MinecraftClient client = MinecraftClient.getInstance();
+        double distSq = (client.player == null || player == null || player.getId() == client.player.getId())
+                ? 0.0D : player.squaredDistanceTo(client.player);
+        CosmeticsPhysics.Pose physics = distSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ
+                ? CosmeticsPhysics.getInstance().sample(player, state, preview, CosmeticsState.getInstance().getWingMotion())
+                : STATIC_POSE;
+        model.animate("idle", distSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ ? animationTime() : effectiveAnimationTime(distSq, animationTime()));
         matrices.push();
         try {
             // Normalize the authored vertical bounds around the same point on
@@ -210,7 +214,7 @@ public final class CosmeticsRenderer {
             long started = PROFILE_RENDER_COSTS ? System.nanoTime() : 0L;
             try {
                 model.render(matrices, consumers, light, physics, stableLightingEntry);
-                if (isPreviewHighlighted(selection)) {
+                if (preview && isPreviewHighlighted(selection)) {
                     model.renderOutline(matrices, consumers, physics, 0xFF66EE87);
                 }
             } finally {
