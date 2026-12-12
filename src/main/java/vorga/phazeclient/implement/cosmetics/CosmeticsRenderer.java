@@ -47,9 +47,16 @@ public final class CosmeticsRenderer {
     private static final Map<String, CosmeticsState.CosmeticEntry> ENTRIES = new ConcurrentHashMap<>();
     private static final double REMOTE_CUTOFF_DISTANCE_SQ = 64.0D * 64.0D;
     private static final double ANIMATION_LOD_NEAR_DISTANCE_SQ = 16.0D * 16.0D;
+    private static final double DETAIL_LOD_DISTANCE_SQ = 28.0D * 28.0D;
     private static final double ANIMATION_LOD_FAR_DISTANCE_SQ = 32.0D * 32.0D;
+    private static final double BASE_FOV_PROJ_M11 = 1.428148D; // 1 / tan(35 deg) at 70 deg FOV
     private static final ThreadLocal<Float> TRAIL_ALPHA_OVERRIDE = new ThreadLocal<>();
     private static final net.minecraft.util.math.BlockPos.Mutable TRAIL_LIGHT_POS = new net.minecraft.util.math.BlockPos.Mutable();
+    private static int cachedEntityId = Integer.MIN_VALUE;
+    private static long cachedFrameEpochMs = Long.MIN_VALUE;
+    private static PlayerEntity cachedPlayer;
+    private static double cachedEffectiveDistSq;
+    private static boolean cachedRemoteAllowed;
     private static final CosmeticsState.CosmeticType[] LIMB_COSMETIC_TYPES = {
             CosmeticsState.CosmeticType.GLOVES,
             CosmeticsState.CosmeticType.HAND_EFFECT,
@@ -89,19 +96,58 @@ public final class CosmeticsRenderer {
 
     private CosmeticsRenderer() { }
 
+    static double currentZoomScale() {
+        if (!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) return 1.0D;
+        float m11 = com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix().m11();
+        if (!(m11 > 0.0F) || !Float.isFinite(m11)) return 1.0D;
+        return Math.max(1.0D, m11 / BASE_FOV_PROJ_M11);
+    }
+
+    static double effectiveDistanceSq(double rawDistSq) {
+        double zoom = currentZoomScale();
+        return zoom <= 1.0D ? rawDistSq : rawDistSq / (zoom * zoom);
+    }
+
+    private static PlayerEntity resolvePlayerCached(MinecraftClient client, int entityId) {
+        long nowMs = Util.getMeasuringTimeMs();
+        if (cachedEntityId == entityId && cachedFrameEpochMs == nowMs && cachedPlayer != null
+                && !cachedPlayer.isRemoved()) {
+            return cachedPlayer;
+        }
+        Entity entity = client.world.getEntityById(entityId);
+        if (!(entity instanceof PlayerEntity player)) {
+            cachedEntityId = Integer.MIN_VALUE;
+            cachedPlayer = null;
+            return null;
+        }
+        cachedEntityId = entityId;
+        cachedFrameEpochMs = nowMs;
+        cachedPlayer = player;
+        ClientPlayerEntity self = client.player;
+        if (self != null && player.getId() != self.getId()) {
+            cachedEffectiveDistSq = effectiveDistanceSq(player.squaredDistanceTo(self));
+            cachedRemoteAllowed = cachedEffectiveDistSq <= REMOTE_CUTOFF_DISTANCE_SQ
+                    && shouldRenderRemoteCosmeticsInternal(player);
+        } else {
+            cachedEffectiveDistSq = 0.0D;
+            cachedRemoteAllowed = true;
+        }
+        return player;
+    }
+
     public static void renderLocalPlayer(MatrixStack matrices, VertexConsumerProvider consumers,
                                          PlayerEntityRenderState state, int light,
                                          MatrixStack.Entry stableLightingEntry) {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity self = client.player;
         if (self == null || client.world == null) return;
-        Entity entity = client.world.getEntityById(state.id);
-        if (!(entity instanceof PlayerEntity player)) return;
+        PlayerEntity player = resolvePlayerCached(client, state.id);
+        if (player == null) return;
         boolean local = player.getId() == self.getId();
         PreviewOptions preview = PREVIEW.get();
         if (preview != null) {
             if (local) renderBodySelection(matrices, consumers, state, light,
-                    stableLightingEntry, player, previewSelection(CosmeticsState.CosmeticType.WING), true);
+                    stableLightingEntry, player, previewSelection(CosmeticsState.CosmeticType.WING), true, 0.0D);
             return;
         }
         if (local) {
@@ -109,13 +155,13 @@ public final class CosmeticsRenderer {
             CosmeticsState settings = CosmeticsState.getInstance();
             if (settings.isWingEquipped()) {
                 renderBodySelection(matrices, consumers, state, light,
-                        stableLightingEntry, player, settings.getSelectedWing(), false);
+                        stableLightingEntry, player, settings.getSelectedWing(), false, 0.0D);
             }
-        } else if (shouldRenderRemoteCosmetics(player)) {
+        } else if (cachedRemoteAllowed) {
             String selection = CosmeticsSyncService.getInstance().wingSelectionFor(player.getUuid());
             if (selection != null) {
                 renderBodySelection(matrices, consumers, state, light,
-                        stableLightingEntry, player, selection, false);
+                        stableLightingEntry, player, selection, false, cachedEffectiveDistSq);
             }
         }
     }
@@ -126,23 +172,27 @@ public final class CosmeticsRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity self = client.player;
         if (self == null || client.world == null) return;
-        Entity entity = client.world.getEntityById(state.id);
-        if (!(entity instanceof PlayerEntity player)) return;
+        PlayerEntity player = resolvePlayerCached(client, state.id);
+        if (player == null) return;
         boolean local = player.getId() == self.getId();
         String selection;
         PreviewOptions preview = PREVIEW.get();
+        double effectiveDistSq = 0.0D;
+        boolean allowPreview = false;
         if (preview != null) {
             if (!local) return;
             selection = previewSelection(CosmeticsState.CosmeticType.HAT);
+            allowPreview = true;
         } else if (local) {
             CosmeticsState settings = CosmeticsState.getInstance();
             if (!settings.isHatEquipped() || client.options.getPerspective().isFirstPerson()) return;
             selection = settings.getSelectedHat();
         } else {
-            if (!shouldRenderRemoteCosmetics(player)) return;
+            if (!cachedRemoteAllowed) return;
             selection = CosmeticsSyncService.getInstance().hatSelectionFor(player.getUuid());
+            effectiveDistSq = cachedEffectiveDistSq;
         }
-        renderHeadSelection(matrices, consumers, light, stableLightingEntry, selection);
+        renderHeadSelection(matrices, consumers, light, stableLightingEntry, selection, allowPreview, effectiveDistSq);
     }
 
     /** Shares the visibility gate with vanilla equipment features so hidden wings cannot hide elytra. */
@@ -150,9 +200,15 @@ public final class CosmeticsRenderer {
         if (player == null || !vorga.phazeclient.implement.features.modules.client.Theme.getInstance()
                 .renderOtherPlayerCosmetics.isValue()) return false;
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && player.squaredDistanceTo(client.player) > REMOTE_CUTOFF_DISTANCE_SQ) {
+        if (client.player != null && effectiveDistanceSq(player.squaredDistanceTo(client.player)) > REMOTE_CUTOFF_DISTANCE_SQ) {
             return false;
         }
+        return shouldRenderRemoteCosmeticsInternal(player);
+    }
+
+    private static boolean shouldRenderRemoteCosmeticsInternal(PlayerEntity player) {
+        if (player == null || !vorga.phazeclient.implement.features.modules.client.Theme.getInstance()
+                .renderOtherPlayerCosmetics.isValue()) return false;
         CosmeticsState.Visibility visibility = CosmeticsState.getInstance().getVisibility();
         if (visibility == CosmeticsState.Visibility.EVERYONE) return true;
         if (visibility == CosmeticsState.Visibility.MINE) return false;
@@ -187,19 +243,18 @@ public final class CosmeticsRenderer {
                                             PlayerEntityRenderState state, int light,
                                             MatrixStack.Entry stableLightingEntry,
                                             PlayerEntity player, String selection,
-                                            boolean preview) {
+                                            boolean preview, double effectiveDistSq) {
         CosmeticsState.CosmeticEntry entry = resolve(selection);
         if (entry == null || entry.type() != CosmeticsState.CosmeticType.WING) return;
         BlockbenchWingModel model = model(entry);
         if (model == null) return;
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        double distSq = (client.player == null || player == null || player.getId() == client.player.getId())
-                ? 0.0D : player.squaredDistanceTo(client.player);
-        CosmeticsPhysics.Pose physics = distSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ
+        boolean nearLod = preview || effectiveDistSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ;
+        boolean includeDetail = preview || effectiveDistSq <= DETAIL_LOD_DISTANCE_SQ;
+        CosmeticsPhysics.Pose physics = nearLod
                 ? CosmeticsPhysics.getInstance().sample(player, state, preview, CosmeticsState.getInstance().getWingMotion())
                 : STATIC_POSE;
-        model.animate("idle", distSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ ? animationTime() : effectiveAnimationTime(distSq, animationTime()));
+        model.animate("idle", nearLod ? animationTime() : effectiveAnimationTime(effectiveDistSq, animationTime()));
         matrices.push();
         try {
             // Normalize the authored vertical bounds around the same point on
@@ -213,7 +268,7 @@ public final class CosmeticsRenderer {
             model.rotateAroundRootY(matrices, physics.rootYaw());
             long started = PROFILE_RENDER_COSTS ? System.nanoTime() : 0L;
             try {
-                model.render(matrices, consumers, light, physics, stableLightingEntry);
+                model.render(matrices, consumers, light, physics, stableLightingEntry, includeDetail);
                 if (preview && isPreviewHighlighted(selection)) {
                     model.renderOutline(matrices, consumers, physics, 0xFF66EE87);
                 }
@@ -227,12 +282,13 @@ public final class CosmeticsRenderer {
 
     private static void renderHeadSelection(MatrixStack matrices, VertexConsumerProvider consumers,
                                             int light, MatrixStack.Entry stableLightingEntry,
-                                            String selection) {
+                                            String selection, boolean preview, double effectiveDistSq) {
         CosmeticsState.CosmeticEntry entry = resolve(selection);
         if (entry == null || entry.type() != CosmeticsState.CosmeticType.HAT) return;
         BlockbenchWingModel model = model(entry);
         if (model == null) return;
-        model.animate("idle", animationTime());
+        boolean includeDetail = preview || effectiveDistSq <= DETAIL_LOD_DISTANCE_SQ;
+        model.animate("idle", effectiveAnimationTime(effectiveDistSq, animationTime()));
         matrices.push();
         try {
             // Blockbench cosmetics use either a player-rig base near Y=30 or an
@@ -243,8 +299,8 @@ public final class CosmeticsRenderer {
                     1.0F, true, 0.0F);
             long started = PROFILE_RENDER_COSTS ? System.nanoTime() : 0L;
             try {
-                model.render(matrices, consumers, light, STATIC_POSE, stableLightingEntry);
-                if (isPreviewHighlighted(selection)) {
+                model.render(matrices, consumers, light, STATIC_POSE, stableLightingEntry, includeDetail);
+                if (preview && isPreviewHighlighted(selection)) {
                     model.renderOutline(matrices, consumers, STATIC_POSE, 0xFF66EE87);
                 }
             } finally {
