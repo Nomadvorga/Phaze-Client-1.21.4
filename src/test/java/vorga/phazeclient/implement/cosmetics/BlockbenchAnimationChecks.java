@@ -82,7 +82,7 @@ public final class BlockbenchAnimationChecks {
                 }
             }
         }
-        require(models == 135 && animated == models && clips >= 150 && keyframes > 4209, "complete bundled catalog coverage");
+        require(models == 239 && animated == models && clips >= 150 && keyframes > 4209, "complete bundled catalog coverage");
     }
 
     private static void collectGroups(JsonElement element, Set<String> groups) {

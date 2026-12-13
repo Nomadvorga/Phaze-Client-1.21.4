@@ -29,8 +29,8 @@ public final class BlockbenchModelAnimationChecks {
         enclosedFaces();
         immutableBatchSharing();
         var catalog = CosmeticsCatalog.entries();
-        require(catalog.size() == 135 && catalog.stream().map(CosmeticsCatalog.Definition::id).distinct().count() == 135,
-                "all 135 cosmetics have distinct IDs");
+        require(catalog.size() == 239 && catalog.stream().map(CosmeticsCatalog.Definition::id).distinct().count() == catalog.size(),
+                "all 239 cosmetics have distinct IDs");
         require(catalog.stream().map(CosmeticsCatalog.Definition::fileName).distinct().count() == catalog.size(),
                 "catalog entries use distinct model files");
         for (var definition : catalog) require(Files.isRegularFile(MODELS.resolve(definition.fileName())),
@@ -46,7 +46,8 @@ public final class BlockbenchModelAnimationChecks {
                 fixedMounts(model, path);
                 if (animations.clips().containsKey("walk")) movementBlend(model, animations, path);
                 if (animations.clips().containsKey("tuck")) {
-                    if (animations.clips().containsKey("walk")) jacketHem(model, animations);
+                    if (catalog.stream().anyMatch(d -> d.fileName().equals(path.getFileName().toString())
+                            && d.type() == CosmeticsState.CosmeticType.JACKET)) jacketHem(model, animations);
                     else backpackHinge(geometry(source, animations, CosmeticsState.CosmeticType.BACK));
                 }
                 for (var clip : animations.clips().values()) {
@@ -60,7 +61,7 @@ public final class BlockbenchModelAnimationChecks {
                 if (path.getFileName().toString().equals("angel.bbmodel")) haloMoves(model);
                 if (path.getFileName().toString().equals("frog.bbmodel")) blinkScales(model);
                 if (path.getFileName().toString().equals("angel_wings.bbmodel")) wingClipsMove(model);
-                if (source.has("phaze")) limbLoops(model, source, animations);
+                if (source.has("phaze")) limbLoops(model, source, animations, path);
                 if (List.of("frog.bbmodel", "gold_crown.bbmodel", "angel.bbmodel").contains(path.getFileName().toString())) {
                     headwearClearance(model, geometry(source, animations, CosmeticsState.CosmeticType.HAT));
                 }
@@ -249,7 +250,7 @@ public final class BlockbenchModelAnimationChecks {
     }
 
     private static void limbLoops(BlockbenchWingModel model, JsonObject source,
-                                  BlockbenchAnimation animations) throws Exception {
+                                   BlockbenchAnimation animations, Path file) throws Exception {
         var clip = animations.select("idle");
         require(clip.length() > 0 && Double.isFinite(clip.length()), "finite decorative animation period");
         Map<?, ?> markers = (Map<?, ?>) field(model, "markerPaths");
@@ -295,7 +296,7 @@ public final class BlockbenchModelAnimationChecks {
                 Matrix4f start = new Matrix4f(pose(model, parents, "idle", .1875));
                 require(start.equals(pose(model, parents, "idle", 1000 * clip.length() + .1875), .00001F), "no drift after thousand loops");
                 require(new Matrix4f(pose(model, parents, "idle", 0)).equals(
-                        pose(model, parents, "idle", clip.length() - 0.000001), .001F), "pose closes at the loop seam");
+                        pose(model, parents, "idle", clip.length() - 0.000001), .001F), file + ": pose closes at the loop seam for " + field(parents.getLast(), "name"));
             }
         }
     }

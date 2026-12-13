@@ -58,6 +58,8 @@ final class BlockbenchWingModel {
     private final List<List<GeometryBatch>> staticBatchesByTexture;
     private final Bounds bounds;
     private final Map<String, List<Transform>> markerPaths;
+    private final List<Transform> bubbles;
+    private final boolean trail;
     private final Vector3f attachmentPivot;
     private final BlockbenchAnimation animations;
     private final BlockbenchAnimation.Clip walk, tuck;
@@ -94,6 +96,10 @@ final class BlockbenchWingModel {
         this.tuck = animations.clips().get("tuck");
         this.animation = animations.select("idle");
         this.markerPaths = Map.copyOf(markerPaths);
+        this.trail = type == CosmeticsState.CosmeticType.TRAIL;
+        this.bubbles = trail ? markerPaths.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith("bubble_"))
+                .map(entry -> entry.getValue().getLast()).toList() : List.of();
         this.bounds = calculateBounds(cubes);
         this.attachmentPivot = findAttachmentPivot(
                 markerPaths, attachmentGroup, type, bounds, cubes
@@ -187,7 +193,7 @@ final class BlockbenchWingModel {
             org.slf4j.LoggerFactory.getLogger("PhazeCosmetics").warn(
                     "Unsupported Blockbench animation in {}: {}", file.getFileName(), warning);
         }
-        List<Texture> textures = readTextures(source.getAsJsonArray("textures"));
+        List<Texture> textures = readTextures(source.getAsJsonArray("textures"), type == CosmeticsState.CosmeticType.TRAIL);
         if (textures.isEmpty()) {
             throw new IOException("Blockbench model has no embedded PNG texture");
         }
@@ -231,7 +237,7 @@ final class BlockbenchWingModel {
                 attachmentGroup, type, animations);
     }
 
-    private static List<Texture> readTextures(JsonArray source) throws IOException {
+    private static List<Texture> readTextures(JsonArray source, boolean trail) throws IOException {
         List<Texture> result = new ArrayList<>();
         if (source == null) return result;
         int fallbackId = 0;
@@ -258,7 +264,7 @@ final class BlockbenchWingModel {
                         integer(object, "id", fallbackId++), uuid,
                         integer(object, "width", image.getWidth()),
                         integer(object, "height", image.getHeight()), image,
-                        emissive, textureName.endsWith("_translucent.png")
+                        emissive, trail || textureName.endsWith("_translucent.png")
                 ));
             }
             return result;
@@ -486,6 +492,18 @@ final class BlockbenchWingModel {
         matrices.scale(scale, flipY ? -scale : scale, scale);
         matrices.translate(-attachmentPivot.x * PIXEL,
                 -attachmentPivot.y * PIXEL, -attachmentPivot.z * PIXEL);
+    }
+
+    void renderTrailStamp(MatrixStack matrices, VertexConsumerProvider consumers, int light, int variant) {
+        // Only the soap model stores several independent variants in one file.
+        if (bubbles.isEmpty()) {
+            render(matrices, consumers, light, CosmeticsRenderer.STATIC_POSE, matrices.peek());
+            return;
+        }
+        Transform bubble = bubbles.get(Math.floorMod(variant, bubbles.size()));
+        matrices.translate((attachmentPivot.x - bubble.ox) * PIXEL, (attachmentPivot.y - bubble.oy) * PIXEL,
+                (attachmentPivot.z - bubble.oz) * PIXEL);
+        renderInternal(matrices, consumers, light, CosmeticsRenderer.STATIC_POSE, -1, true, bubble.name);
     }
 
     void translateAttachmentTo(MatrixStack matrices, float targetX, float targetY, float targetZ) {
@@ -1187,7 +1205,9 @@ final class BlockbenchWingModel {
             texture.image = null;
             client.getTextureManager().registerTexture(id, new NativeImageBackedTexture(image));
             texture.id = id;
-            texture.layer = texture.translucent ? RenderLayer.getEntityTranslucent(id) : RenderLayer.getEntityCutoutNoCull(id);
+            // Fading films must depth-test against the world without writing depth over buffered skins.
+            if (trail) texture.layer = RenderLayer.getEntityTranslucentEmissive(id, false);
+            else texture.layer = texture.translucent ? RenderLayer.getEntityTranslucent(id) : RenderLayer.getEntityCutoutNoCull(id);
         }
         buildCatalogBuffers();
     }

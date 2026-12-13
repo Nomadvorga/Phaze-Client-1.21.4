@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.cosmetics;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -14,6 +15,7 @@ import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.DefaultSkinHelper;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -50,7 +52,44 @@ public final class CosmeticsRenderer {
     private static final double ANIMATION_LOD_NEAR_DISTANCE_SQ = 16.0D * 16.0D;
     private static final float PET_SIDE = .85F, PET_BEHIND = .45F;
     private static final double PET_RADIUS = Math.hypot(PET_SIDE, PET_BEHIND);
-    private static final float TRAIL_BEHIND = .18F, TRAIL_SCALE = .71F;
+    private static final float TRAIL_BEHIND = .18F;
+    private static boolean leftStep;
+    private static BufferAllocator trailAllocator;
+    private static VertexConsumerProvider.Immediate trailBuffers;
+
+    private enum TrailMotion {
+        BUBBLE(.70F, 1.05, .28, .10, .21, .88),
+        RIBBON(.85F, .56, .21, .048, 0, 0),
+        RISE(.84F, .96, .39, .14, .13, .62),
+        FALL(.84F, .82, .37, .12, .12, -.43),
+        FLASH(.86F, .42, .28, .07, .04, .05),
+        STEP(.90F, 1.15, .48, .13, 0, 0);
+
+        final float scale;
+        final double lifetime, spacing, interval, spread, lift;
+
+        TrailMotion(float scale, double lifetime, double spacing, double interval, double spread, double lift) {
+            this.scale = scale;
+            this.lifetime = lifetime;
+            this.spacing = spacing;
+            this.interval = interval;
+            this.spread = spread;
+            this.lift = lift;
+        }
+
+        float height() { return this == STEP ? .015F : .68F; }
+
+        static TrailMotion of(CosmeticsState.CosmeticEntry entry) {
+            return switch (entry.name()) {
+                case "iridescent_soap_bubbles_trail" -> BUBBLE;
+                case "easter_eggs_and_confetti_trail", "rose_petals_and_pink_ribbon_trail", "rainbow_prism_ribbon_trail" -> RIBBON;
+                case "digital_matrix_code_trail", "clover_and_gold_coin_trail", "red_firecrackers_and_sparks_trail" -> FALL;
+                case "electric_cyan_lightning_trail", "pixel_glitch_squares_trail" -> FLASH;
+                case "glowing_arcane_runes_trail" -> STEP;
+                default -> RISE;
+            };
+        }
+    }
     private static final ThreadLocal<Float> TRAIL_ALPHA_OVERRIDE = new ThreadLocal<>();
     private static final net.minecraft.util.math.BlockPos.Mutable TRAIL_LIGHT_POS = new net.minecraft.util.math.BlockPos.Mutable();
     private static final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<PlayerRenderContext> PLAYER_CONTEXTS =
@@ -149,6 +188,9 @@ public final class CosmeticsRenderer {
 
     public static void releaseRenderBuffers() {
         CosmeticsWorldBatch.clear();
+        if (trailAllocator != null) trailAllocator.close();
+        trailAllocator = null;
+        trailBuffers = null;
         PLAYER_CONTEXTS.clear();
         contextWorld = null;
         companionWorld = null;
@@ -470,7 +512,7 @@ public final class CosmeticsRenderer {
     private static double companionTime;
     private static CosmeticsState.CosmeticEntry activeTrail;
     private static final java.util.ArrayDeque<TrailStamp> TRAIL_STAMPS = new java.util.ArrayDeque<>();
-    private record TrailStamp(Vec3d position, float yaw, double born) { }
+    private record TrailStamp(Vec3d position, float yaw, double born, int variant) { }
 
     private static final class PetMotion {
         private Vec3d position;
@@ -555,12 +597,9 @@ public final class CosmeticsRenderer {
             case "tiny_fluffy_cloud_dragon_pet" -> .95F;
             case "blooming_cactus_pot_pet" -> .40F;
             case "pumpkin_spice_cup_pet" -> .60F;
+            case "sheet_ghost_with_lantern_pet" -> .55F;
             default -> 0;
         };
-    }
-
-    private static float trailHeight(CosmeticsState.CosmeticEntry entry) {
-        return "iridescent_soap_bubbles_trail".equals(entry.name()) ? .68F : .63F;
     }
 
     private static void previewWorldAttachment(MatrixStack matrices, CosmeticsState.CosmeticEntry entry,
@@ -568,7 +607,8 @@ public final class CosmeticsRenderer {
         if (entry.type() == CosmeticsState.CosmeticType.PET) {
             model.transformToAttachment(matrices, PET_SIDE, 1.47F - hoverHeight(entry), PET_BEHIND, 1, true, 0);
         } else {
-            model.transformToAttachment(matrices, 0, 1.5F - trailHeight(entry), TRAIL_BEHIND, TRAIL_SCALE, true, 0);
+            TrailMotion motion = TrailMotion.of(entry);
+            model.transformToAttachment(matrices, 0, 1.5F - motion.height(), TRAIL_BEHIND, motion.scale, true, 0);
         }
     }
 
@@ -621,39 +661,75 @@ public final class CosmeticsRenderer {
         if (trail == null) return;
         var pos = player.getLerpedPos(tickDelta);
         float yaw = player.getYaw(tickDelta);
-        boolean bubbles = "iridescent_soap_bubbles_trail".equals(trail.name());
-        double duration = bubbles ? 1.05 : .68;
+        TrailMotion motion = TrailMotion.of(trail);
+        boolean footsteps = motion == TrailMotion.STEP;
         if (lastTrailPosition == null || lastTrailPosition.squaredDistanceTo(pos) > 64) {
             TRAIL_STAMPS.clear(); lastTrailPosition = pos;
         }
-        if (!client.isPaused() && lastTrailPosition.squaredDistanceTo(pos) > .0324) {
+        if (!client.isPaused() && (!footsteps || player.isOnGround())
+                && lastTrailPosition.squaredDistanceTo(pos) >= motion.spacing * motion.spacing
+                && (TRAIL_STAMPS.isEmpty() || time - TRAIL_STAMPS.getLast().born >= motion.interval)) {
             // Spawn behind the stride, including while strafing or walking backwards.
             double dx = pos.x - lastTrailPosition.x, dz = pos.z - lastTrailPosition.z;
             if (dx * dx + dz * dz > .0025) yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             double heading = Math.toRadians(yaw);
-            double height = trailHeight(trail) - (player.isInSneakingPose() ? .1 : 0);
-            TRAIL_STAMPS.addLast(new TrailStamp(pos.add(Math.sin(heading) * TRAIL_BEHIND, height,
-                    -Math.cos(heading) * TRAIL_BEHIND), yaw, time));
+            // Sample once in the stride's frame so existing stamps never jump on turns.
+            var random = java.util.concurrent.ThreadLocalRandom.current();
+            double side = motion.spread == 0 ? 0 : random.nextDouble(-motion.spread, motion.spread);
+            double height = motion.height();
+            if (footsteps) {
+                leftStep = !leftStep;
+                side = leftStep ? -.12 : .12;
+            } else {
+                if (player.isInSneakingPose()) height -= .1;
+                if (motion.spread > 0) height += random.nextDouble(-.07, .07);
+            }
+            double sin = Math.sin(heading), cos = Math.cos(heading);
+            TRAIL_STAMPS.addLast(new TrailStamp(pos.add(sin * TRAIL_BEHIND + cos * side, height,
+                    -cos * TRAIL_BEHIND + sin * side), yaw, time, random.nextInt()));
             lastTrailPosition = pos;
         }
-        while (!TRAIL_STAMPS.isEmpty() && (time - TRAIL_STAMPS.getFirst().born >= duration || TRAIL_STAMPS.size() > 10)) TRAIL_STAMPS.removeFirst();
+        while (!TRAIL_STAMPS.isEmpty() && TRAIL_STAMPS.getFirst().born <= time - motion.lifetime) TRAIL_STAMPS.removeFirst();
+    }
+
+    // Iris may queue even opaque player skins until the end of the entity pass.
+    // Blend after those buffers have reached the framebuffer, with depth testing still on.
+    public static void drawTrails(WorldRenderContext context) {
+        var trail = activeTrail;
+        var matrices = context.matrixStack();
+        if (trail == null || TRAIL_STAMPS.isEmpty() || matrices == null || context.world() != companionWorld) return;
+        if (trailBuffers == null) {
+            trailAllocator = new BufferAllocator(65536);
+            trailBuffers = VertexConsumerProvider.immediate(trailAllocator);
+        }
+        TrailMotion motion = TrailMotion.of(trail);
+        double time = companionTime;
         for (TrailStamp stamp : TRAIL_STAMPS) {
-            float age = (float) ((time - stamp.born) / duration);
+            float age = (float) ((time - stamp.born) / motion.lifetime);
             float fade = 1 - age * age * (3 - 2 * age);
-            double dy = bubbles ? age * .88 : -.46 * age * age;
+            double dy = motion.lift * (motion == TrailMotion.FALL ? age * age : age);
+            float scale = motion.scale * (motion.spread == 0 ? 1 : .62F + .38F * fade);
             TRAIL_ALPHA_OVERRIDE.set(fade);
             try {
-                renderWorldSelection(matrices, consumers, camera, trail, stamp.position.add(0, dy, 0), stamp.yaw,
-                        .48F + fade * (TRAIL_SCALE - .48F), 0, time + stamp.born * .53, 0);
+                renderWorldSelection(matrices, trailBuffers, context.camera(), trail, stamp.position.add(0, dy, 0), stamp.yaw,
+                        scale, 0, time + stamp.born * .53, 0, stamp.variant);
             }
             finally { TRAIL_ALPHA_OVERRIDE.remove(); }
         }
+        trailBuffers.draw();
     }
 
     private static void renderWorldSelection(MatrixStack matrices, VertexConsumerProvider consumers,
                                               net.minecraft.client.render.Camera camera, CosmeticsState.CosmeticEntry entry,
                                               Vec3d position, float yaw, float scale, float movement,
                                               double time, float detailThreshold) {
+        renderWorldSelection(matrices, consumers, camera, entry, position, yaw, scale, movement, time, detailThreshold, 0);
+    }
+
+    private static void renderWorldSelection(MatrixStack matrices, VertexConsumerProvider consumers,
+                                              net.minecraft.client.render.Camera camera, CosmeticsState.CosmeticEntry entry,
+                                              Vec3d position, float yaw, float scale, float movement,
+                                              double time, float detailThreshold, int variant) {
         BlockbenchWingModel cosmetic = model(entry);
         if (cosmetic == null) return;
         var cameraPosition = camera.getPos();
@@ -666,7 +742,8 @@ public final class CosmeticsRenderer {
             TRAIL_LIGHT_POS.set(position.x, position.y, position.z);
             int light = net.minecraft.client.render.WorldRenderer.getLightmapCoordinates(MinecraftClient.getInstance().world,
                     TRAIL_LIGHT_POS);
-            cosmetic.render(matrices, consumers, light, STATIC_POSE, matrices.peek(), detailThreshold);
+            if (entry.type() == CosmeticsState.CosmeticType.TRAIL) cosmetic.renderTrailStamp(matrices, consumers, light, variant);
+            else cosmetic.render(matrices, consumers, light, STATIC_POSE, matrices.peek(), detailThreshold);
         } finally {
             matrices.pop();
             if (PROFILE_RENDER_COSTS) recordRenderCost(entry.name(), started);
@@ -1060,8 +1137,12 @@ public final class CosmeticsRenderer {
                     -0.50F, 0.50F, -0.40F, 1.40F, -0.30F, 0.30F, -8.0F, 22.0F, 0.92F, 0.22F, 0.15F);
             case PET -> unionWithBounds(cosmetic.attachedBounds(PET_SIDE, 1.47F - hoverHeight(entry), PET_BEHIND, 1),
                     -0.50F, 0.50F, -0.50F, 1.50F, -0.30F, 0.30F, -8, 152, .92F, 1.47F - hoverHeight(entry), PET_BEHIND);
-            case TRAIL -> unionWithBounds(cosmetic.attachedBounds(0, 1.5F - trailHeight(entry), TRAIL_BEHIND, TRAIL_SCALE),
-                    -0.50F, 0.50F, -0.50F, 1.50F, -0.30F, 0.30F, -8, 35, .92F, 1.5F - trailHeight(entry), TRAIL_BEHIND);
+            case TRAIL -> {
+                TrailMotion motion = TrailMotion.of(entry);
+                float y = 1.5F - motion.height();
+                yield unionWithBounds(cosmetic.attachedBounds(0, y, TRAIL_BEHIND, motion.scale),
+                        -0.50F, 0.50F, -0.50F, 1.50F, -0.30F, 0.30F, -8, 35, .92F, y, TRAIL_BEHIND);
+            }
         };
     }
 
