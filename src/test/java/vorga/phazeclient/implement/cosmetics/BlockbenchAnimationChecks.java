@@ -74,12 +74,15 @@ public final class BlockbenchAnimationChecks {
                         for (int frame = 0; frame < 61; frame++) {
                             clip.sample(entry.getKey(), clip.length() * frame / 60.0, value);
                             for (float component : value) require(Float.isFinite(component), "finite sampled pose");
+                            float bound = animations.maximumScale(entry.getKey());
+                            for (int axis = 6; axis < 9; axis++) require(Math.abs(value[axis]) <= bound + .00001F,
+                                    "LOD scale bound covers actual animated scale and spline overshoot");
                         }
                     }
                 }
             }
         }
-        require(models == 54 && animated == 49 && clips >= 64 && keyframes > 800, "complete bundled catalog coverage");
+        require(models == 135 && animated == models && clips >= 150 && keyframes > 4209, "complete bundled catalog coverage");
     }
 
     private static void collectGroups(JsonElement element, Set<String> groups) {
@@ -123,7 +126,7 @@ public final class BlockbenchAnimationChecks {
         frog.sample(eye, 1.48, value);
         near(0.1F, value[7], "authored fully closed blink");
         JsonObject frogSource = JsonParser.parseString(Files.readString(MODELS.resolve("frog.bbmodel"))).getAsJsonObject();
-        JsonObject eyeGroup = findGroup(frogSource.get("outliner"), eye);
+        JsonObject eyeGroup = findGroup(frogSource.has("groups") ? frogSource.get("groups") : frogSource.get("outliner"), eye);
         require(eyeGroup != null, "frog eye has authored pivot");
         var origin = eyeGroup.getAsJsonArray("origin");
         float ox = origin.get(0).getAsFloat(), oy = origin.get(1).getAsFloat(), oz = origin.get(2).getAsFloat();
@@ -146,8 +149,8 @@ public final class BlockbenchAnimationChecks {
 
         BlockbenchAnimation.Clip fold = load("angel_wings.bbmodel").select("fold");
         fold.sample("34f6c83e-07de-4ee1-a17b-3f04a3f1f782", 10, value);
-        near(-50, value[4], "fold holds its final authored yaw");
-        near(-22, value[5], "fold holds its final authored roll");
+        near(-24, value[4], "fold holds its final authored yaw");
+        near(-8.8F, value[5], "fold holds its final authored roll");
     }
 
     private static void loopModesAndDiscontinuities() {

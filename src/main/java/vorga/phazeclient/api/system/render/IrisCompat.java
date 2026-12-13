@@ -17,9 +17,26 @@ public final class IrisCompat {
         return LOADED && Api.isShadowPass();
     }
 
+    public static boolean isShaderPackInUse() {
+        return LOADED && Api.isShaderPackInUse();
+    }
+
+    /** Known Iris entity buffers are ordinary depth/lighting sources while shaders are disabled. */
+    public static boolean isUnshadedEntityConsumer(Object consumers) {
+        if (!LOADED || Api.isShaderPackInUse()) return false;
+        // Names avoid resolving Iris's intermediary-mapped Minecraft superclass at compile time.
+        String name = consumers.getClass().getName();
+        return name.equals("net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource")
+                || name.equals("net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource$UnflushableWrapper");
+    }
+
     private static final class Api {
         private static boolean isShadowPass() {
             return IrisApi.getInstance().isRenderingShadowPass();
+        }
+
+        private static boolean isShaderPackInUse() {
+            return IrisApi.getInstance().isShaderPackInUse();
         }
     }
 }

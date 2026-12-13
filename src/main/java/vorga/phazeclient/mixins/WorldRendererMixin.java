@@ -117,6 +117,8 @@ public abstract class WorldRendererMixin {
     @Inject(method = "render", at = @At("HEAD"), require = 1)
     private void phaze$motionBlurSetMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         WorldOverlayRenderer.beginFrame(positionMatrix, projectionMatrix, camera, tickCounter);
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.beginWorldFrame(
+                positionMatrix, projectionMatrix, camera, tickCounter.getTickDelta(false));
         MinecraftClient client = MinecraftClient.getInstance();
         Object currentScreen = client == null ? null : client.currentScreen;
         if (currentScreen != phaze$lastScreen) {
@@ -158,6 +160,7 @@ public abstract class WorldRendererMixin {
 
     @Inject(method = "render", at = @At("RETURN"))
     private void phaze$motionBlurSetOldMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.endWorldFrame();
         if (!MotionBlur.getInstance().isEnabled()) return;
         phaze$prevModelView.set(positionMatrix);
         phaze$prevProjection.set(phaze$currentProjection);
@@ -173,6 +176,7 @@ public abstract class WorldRendererMixin {
                                        Camera camera, RenderTickCounter tickCounter, List<Entity> entities, CallbackInfo ci) {
         vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.renderWorldCosmetics(
                 matrices, immediate, camera, tickCounter.getTickDelta(false));
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.endEntityBatch();
     }
 
     @Inject(method = "renderEntities", at = @At("HEAD"))
@@ -184,6 +188,7 @@ public abstract class WorldRendererMixin {
             List<Entity> entities,
             CallbackInfo ci
     ) {
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.beginEntityBatch(immediate);
         NametagHud module = NametagHud.getInstance();
         MinecraftClient client = MinecraftClient.getInstance();
         boolean hidden = client != null

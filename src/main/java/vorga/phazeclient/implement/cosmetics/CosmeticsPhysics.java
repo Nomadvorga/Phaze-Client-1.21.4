@@ -35,11 +35,7 @@ final class CosmeticsPhysics {
             // nano time to float loses enough precision after a long session
             // to make this advance in visible ~5 FPS steps.
             double time = (System.nanoTime() - PREVIEW_EPOCH_NANOS) / 1_000_000_000.0D;
-            return new Pose(
-                    0.0F, 0.0F,
-                    (float) Math.sin(time * 1.7D) * idleAmplitude * 0.38F,
-                    0.0F
-            );
+            return new Pose((float) Math.sin(time * 1.7D) * idleAmplitude * 0.38F, 0.0F);
         }
 
         long now = System.nanoTime();
@@ -94,20 +90,25 @@ final class CosmeticsPhysics {
         float stepPulse = MathHelper.sin(age * 0.72F) * movement * 1.8F;
         float idle = MathHelper.sin(age * 0.12F) * idleAmplitude;
 
-        // Keep the root mount flush with the back while running/jumping; negative rootPitch tilts
-        // upper wings, gears, and harnesses forward (-Z) into the player's torso.
-        simulation.rootPitch.update(0.0F, dt, 82.0F, 13.0F);
-        simulation.rootYaw.update(turnLag, dt, 95.0F, 14.0F);
+        // Springs act on articulated segments. The mount follows the vanilla torso exactly.
         simulation.segmentPitch.update(
                 idle + movement * 2.4F + sprint * 4.5F + airborneFlex + stepPulse,
                 dt, 72.0F, 11.0F
         );
         simulation.segmentYaw.update(turnLag * 0.82F, dt, 86.0F, 12.0F);
 
-        return new Pose(
-                simulation.rootPitch.value, simulation.rootYaw.value,
-                simulation.segmentPitch.value, simulation.segmentYaw.value
-        );
+        boolean airborne = !player.isOnGround() && !player.isTouchingWater() && !player.isInLava()
+                && !player.hasVehicle() && !player.isClimbing();
+        boolean glide = player.isGliding() || (airborne && vertical < -.16F);
+        boolean flap = airborne && !glide && vertical > .05F;
+        boolean fold = !airborne && !glide && player.isInSneakingPose();
+        // One time constant keeps the three weights plus the remaining idle weight normalized.
+        float blend = (float) -Math.expm1(-dt * 8.0F);
+        simulation.flap = MathHelper.lerp(blend, simulation.flap, flap ? 1 : 0);
+        simulation.glide = MathHelper.lerp(blend, simulation.glide, glide ? 1 : 0);
+        simulation.fold = MathHelper.lerp(blend, simulation.fold, fold ? 1 : 0);
+        return new Pose(simulation.segmentPitch.value, simulation.segmentYaw.value,
+                simulation.flap, simulation.glide, simulation.fold);
     }
 
     CompanionPose sampleCompanion(
@@ -181,15 +182,17 @@ final class CosmeticsPhysics {
         );
     }
 
-    record Pose(float rootPitch, float rootYaw, float segmentPitch, float segmentYaw) {
+    record Pose(float segmentPitch, float segmentYaw, float flap, float glide, float fold) {
+        Pose(float segmentPitch, float segmentYaw) {
+            this(segmentPitch, segmentYaw, 0, 0, 0);
+        }
     }
 
     record CompanionPose(float x, float y, float z) {
     }
 
     private static final class Simulation {
-        private final Spring rootPitch = new Spring();
-        private final Spring rootYaw = new Spring();
+        private float flap, glide, fold;
         private final Spring segmentPitch = new Spring();
         private final Spring segmentYaw = new Spring();
         private final Spring movementInput = new Spring();

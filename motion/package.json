@@ -1,0 +1,36 @@
+{
+  "name": "phaze-motion",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "prepare-assets": "uv run tools/prepare.py",
+    "studio": "remotion studio src/index.ts",
+    "preview": "node tools/preview.mjs",
+    "check": "tsc --noEmit",
+    "wide": "remotion render src/index.ts Phaze-Wide out/Phaze-Client.mp4",
+    "vertical": "remotion render src/index.ts Phaze-Vertical out/Phaze-Client-Vertical.mp4",
+    "render": "npm run wide && npm run vertical",
+    "prepare-2d": "uv run tools/print_score.py",
+    "studio-2d": "remotion studio src/print/index.tsx --public-dir=public2d",
+    "preview-2d": "node tools/preview.mjs --2d",
+    "wide-2d": "remotion render src/print/index.tsx Phaze-2D-Wide out/Phaze-2D.mp4 --public-dir=public2d",
+    "vertical-2d": "remotion render src/print/index.tsx Phaze-2D-Vertical out/Phaze-2D-Vertical.mp4 --public-dir=public2d",
+    "render-2d": "npm run wide-2d && npm run vertical-2d"
+  },
+  "dependencies": {
+    "@fontsource/anton": "5.3.1",
+    "@fontsource/archivo-black": "5.3.1",
+    "@fontsource/silkscreen": "5.3.1",
+    "@remotion/bundler": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~5.9.3"
+  }
+}

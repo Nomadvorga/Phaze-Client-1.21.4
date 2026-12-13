@@ -83,6 +83,7 @@ public final class CosmeticsState {
         } else {
             limbSelections.put(entry.type(), entry.name());
             save();
+            if (entry.type() == CosmeticType.PET && isPetEquipped()) CosmeticsSyncService.getInstance().publishLocalState();
         }
     }
 
@@ -137,8 +138,6 @@ public final class CosmeticsState {
         return equippedLimbs.contains(type) ? limbSelections.get(type) : null;
     }
 
-    /** Deprecated wire slot retained for the unchanged cosmetics sync payload. */
-    @Deprecated
     public synchronized String getSelectedPet() {
         return limbSelections.getOrDefault(CosmeticType.PET, NONE);
     }
@@ -185,6 +184,7 @@ public final class CosmeticsState {
             if (equipped) equippedLimbs.add(entry.type());
             else equippedLimbs.remove(entry.type());
             save();
+            if (entry.type() == CosmeticType.PET) CosmeticsSyncService.getInstance().publishLocalState();
             return;
         }
         save();
@@ -316,12 +316,11 @@ public final class CosmeticsState {
         for (CosmeticsCatalog.Definition definition : CosmeticsCatalog.entries()) {
             Path target = directory.resolve(definition.fileName());
             if (Files.isRegularFile(target)) {
+                if (!previousHashes.has(definition.fileName())) continue;
                 try {
                     String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(target)));
                     boolean oldBundle = false;
-                    if (previousHashes.has(definition.fileName())) {
-                        for (var oldHash : previousHashes.getAsJsonArray(definition.fileName())) if (hash.equals(oldHash.getAsString())) oldBundle = true;
-                    }
+                    for (var oldHash : previousHashes.getAsJsonArray(definition.fileName())) if (hash.equals(oldHash.getAsString())) oldBundle = true;
                     if (!oldBundle) continue;
                 } catch (Exception ignored) { continue; }
             }

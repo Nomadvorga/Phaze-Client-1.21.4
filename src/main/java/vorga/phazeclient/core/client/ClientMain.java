@@ -43,6 +43,7 @@ public class ClientMain implements ClientModInitializer {
     public void onInitializeClient() {
         MenuPanoramaRegistry.ensureDirectoryExists();
         vorga.phazeclient.implement.messenger.MessengerToasts.install();
+        vorga.phazeclient.implement.update.UpdateService.checkAsync();
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(this::onClientStopping);
 

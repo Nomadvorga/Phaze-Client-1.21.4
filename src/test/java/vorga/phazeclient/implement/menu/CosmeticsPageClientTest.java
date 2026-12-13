@@ -4,12 +4,16 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.screen.world.WorldCreator;
 import net.minecraft.client.option.Perspective;
+import net.minecraft.client.sound.SoundInstanceListener;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.implement.cosmetics.CosmeticsCatalog;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.features.modules.client.Settings;
@@ -55,7 +59,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 Settings.getInstance().language.setSelected(Lang.EN);
                 Settings.getInstance().menuTheme.setSelected("Lunar Blue");
                 MenuUiSettings.getInstance().setGuiScale(1.0F);
-                check(CosmeticsState.getInstance().getCatalog().size() == 60,
+                check(CosmeticsState.getInstance().getCatalog().stream().map(CosmeticsState.CosmeticEntry::name).sorted().toList()
+                                .equals(CosmeticsCatalog.entries().stream().map(CosmeticsCatalog.Definition::id).sorted().toList()),
                         "catalog contains the curated Blockbench cosmetics");
                 check(CosmeticsState.getInstance().getCatalog().stream()
                                 .allMatch(entry -> entry.file().getFileName().toString().endsWith(".bbmodel")),
@@ -64,12 +69,39 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);
                 MenuScreen.INSTANCE.openCosmeticsView();
             });
+            if ("glass-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
+                resize(context, 1280, 720);
+                context.runOnClient(client -> {
+                    MenuScreen.INSTANCE.closeCosmeticsView();
+                    MenuScreen.INSTANCE.close();
+                    client.setScreen(null);
+                    client.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
+                    client.options.hudHidden = true;
+                    client.options.getFov().setValue(30);
+                    client.player.setPitch(0);
+                    client.player.setYaw(0);
+                    var state = CosmeticsState.getInstance();
+                    for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
+                });
+                context.waitTicks(30);
+                for (String id : List.of("baseline", "golden_monocle_chain", "brass_diving_helmet", "pineapple_pixel_sunglasses")) {
+                    if (!id.equals("baseline")) context.runOnClient(client -> {
+                        var state = CosmeticsState.getInstance();
+                        state.setSelected(id);
+                        state.setEquipped(id, true);
+                        check(state.isEquipped(id), "glass capture equipped " + id);
+                    });
+                    context.waitTicks(12);
+                    worldScreenshot(context, "glass-fit-" + id);
+                }
+                return;
+            }
             if ("red-dragon-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
                 captureRedDragonFit(context);
                 return;
             }
-            if ("spectrum-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
-                captureSpectrumFit(context);
+            if (List.of("spectrum-fit", "seasons-fit").contains(System.getProperty("phaze.cosmetics.capture", ""))) {
+                captureSeasonalFit(context);
                 return;
             }
             context.waitTicks(40);
@@ -134,7 +166,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 });
                 context.waitTicks(10);
                 screenshot(context, "cosmetics-redesign-reopened");
-                resize(context, saved.width(), saved.height());
+                if (Boolean.getBoolean("phaze.cosmetics.performance")) resize(context, saved.width(), saved.height());
+                else resize(context, 1280, 720);
                 benchmarkOnPlayer(context);
             }
         } finally {
@@ -163,7 +196,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         System.out.println("Cosmetics page client checks passed: " + checks);
     }
 
-    private static void captureSpectrumFit(ClientGameTestContext context) {
+    private static void captureSeasonalFit(ClientGameTestContext context) {
         resize(context, 1280, 720);
         List<String> previous = context.computeOnClient(client -> CosmeticsState.getInstance().getCatalog().stream()
                 .filter(entry -> CosmeticsState.getInstance().isEquipped(entry.name()))
@@ -177,36 +210,33 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 write(page(), "hideEquippedCosmetics", true);
                 write(page(), "previewPitch", 8.0F);
             });
-            List<String> ids = context.computeOnClient(client -> CosmeticsState.getInstance().getCatalog().stream()
-                    .map(CosmeticsState.CosmeticEntry::name).filter(id -> id.startsWith("spectrum_")).toList());
-            check(ids.size() == 36, "all thirty-six replacement designs are installed");
+            List<String> ids = CosmeticsCatalog.entries().stream().map(CosmeticsCatalog.Definition::id).toList();
+            check(ids.size() == 135, "both collections are installed");
             for (String id : ids) {
                 context.runOnClient(client -> {
                     var entry = CosmeticsState.getInstance().resolveEntry(id);
                     write(page(), "previewSelection", id);
-                    boolean back = switch (entry.type()) { case WING, BACK, TAIL -> true; default -> false; };
+                    boolean back = switch (entry.type()) { case WING, BACK, TAIL, TRAIL -> true; default -> false; };
                     write(page(), "previewYaw", back ? 145.0F : -20.0F);
-                    check(!CosmeticsState.displayNameFor(id).startsWith("Spectrum"), "localized name for " + id);
+                    check(!Lang.t("cosmetics.name." + id).equals("cosmetics.name." + id), "localized name for " + id);
                 });
-                context.waitTicks(5);
-                System.out.println("Spectrum fit: " + context.takeScreenshot("spectrum-fit-" + id));
-            }
-            for (String id : List.of("bear_paw_mittens", "winged_hermes_boots", "spectral_mist")) {
-                context.runOnClient(client -> { write(page(), "previewSelection", id); write(page(), "previewYaw", -20.0F); });
-                context.waitTicks(5);
-                System.out.println("Crimson fit: " + context.takeScreenshot("spectrum-fit-" + id));
+                context.waitTicks(3);
+                System.out.println("Catalog fit: " + context.takeScreenshot("seasons-fit-" + id));
             }
             context.runOnClient(client -> {
                 Settings.getInstance().language.setSelected(Lang.RU);
-                write(page(), "previewSelection", "spectrum_cat_bell");
+                for (String id : ids) check(!Lang.t("cosmetics.name." + id).equals("cosmetics.name." + id), "Russian name for " + id);
+                write(page(), "previewSelection", "jingle_bell_anklet_boots");
             });
             context.waitTicks(4);
-            System.out.println("Spectrum Russian UI: " + context.takeScreenshot("spectrum-fit-russian-bell"));
+            System.out.println("Russian UI: " + context.takeScreenshot("seasons-fit-russian-bell"));
             context.runOnClient(client -> {
                 CosmeticsState state = CosmeticsState.getInstance();
-                for (String id : List.of("spectrum_angel_wings", "spectrum_holy_halo", "spectrum_snow_tail",
-                        "spectrum_cat_bell", "spectrum_snow_kitty", "spectrum_holy_trail", "bear_paw_mittens", "winged_hermes_boots")) {
+                for (String id : List.of("snowflake_ice_crystal_wings", "aurora_borealis_halo", "fluffy_arctic_fox_tail",
+                        "knit_frost_scarf", "cute_arctic_penguin_pet", "falling_shooting_stars_trail", "polar_bear_fluffy_mittens",
+                        "figure_ice_skates_boots", "quilted_puffer_winter_parka")) {
                     state.setSelected(id); state.setEquipped(id, true);
+                    check(state.isEquipped(id), "winter set includes " + id);
                 }
                 MenuScreen.INSTANCE.closeCosmeticsView();
                 MenuScreen.INSTANCE.close(); client.setScreen(null);
@@ -215,21 +245,22 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 client.player.setYaw(0); client.player.setPitch(15);
             });
             context.waitTicks(15);
-            context.runOnClient(client -> check(rendererField("petPosition") != null, "world hook placed the companion"));
-            System.out.println("Spectrum world: " + context.takeScreenshot("spectrum-fit-world-back"));
+            context.runOnClient(client -> check(read(rendererField("LOCAL_PET"), "position") != null, "world hook placed the companion"));
+            System.out.println("Winter set: " + context.takeScreenshot("seasons-fit-world-back"));
             context.runOnClient(client -> client.options.forwardKey.setPressed(true));
             context.waitTicks(16);
             context.runOnClient(client -> {
                 check(!((java.util.Collection<?>) rendererField("TRAIL_STAMPS")).isEmpty(), "movement creates trail stamps");
                 client.options.forwardKey.setPressed(false);
             });
-            System.out.println("Spectrum walking: " + context.takeScreenshot("spectrum-fit-world-moving"));
+            System.out.println("Walking: " + context.takeScreenshot("seasons-fit-world-moving"));
             context.waitTicks(25);
             context.runOnClient(client -> check(((java.util.Collection<?>) rendererField("TRAIL_STAMPS")).isEmpty(),
                     "trail disappears after standing still"));
+            checkWorldMotion(context);
             context.runOnClient(client -> { client.options.setPerspective(Perspective.FIRST_PERSON); client.options.hudHidden = false; });
             context.waitTicks(8);
-            System.out.println("Spectrum first person: " + context.takeScreenshot("spectrum-fit-first-person"));
+            System.out.println("First person: " + context.takeScreenshot("seasons-fit-first-person"));
             Object originalTextures = context.computeOnClient(client -> {
                 Object entry = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
                 Object original = read(entry, "texturesSupplier");
@@ -243,21 +274,44 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.waitTicks(8);
                 context.runOnClient(client -> check(client.player.getSkinTextures().model()
                         == net.minecraft.client.util.SkinTextures.Model.SLIM, "Alex uses slim arms"));
-                System.out.println("Spectrum Alex hands: " + context.takeScreenshot("spectrum-fit-alex-first-person"));
+                System.out.println("Alex hands: " + context.takeScreenshot("seasons-fit-alex-first-person"));
+                for (String gloves : List.of("wool_knitted_fingerless_gloves", "celestial_starlight_gauntlets")) {
+                    context.runOnClient(client -> CosmeticsState.getInstance().setEquipped(gloves, true));
+                    context.waitTicks(6);
+                    System.out.println("Alex hands: " + context.takeScreenshot("alex-first-" + gloves));
+                }
                 context.runOnClient(client -> {
                     client.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
                     CosmeticsState state = CosmeticsState.getInstance();
-                    state.setSelected("spectrum_holy_gauntlet"); state.setEquipped("spectrum_holy_gauntlet", true);
+                    state.setSelected("celestial_starlight_gauntlets"); state.setEquipped("celestial_starlight_gauntlets", true);
                     client.options.hudHidden = true;
                 });
                 context.waitTicks(8);
-                System.out.println("Spectrum Alex fit: " + context.takeScreenshot("spectrum-fit-alex-front"));
+                System.out.println("Alex fit: " + context.takeScreenshot("seasons-fit-alex-front"));
+                for (var pair : List.of(List.of("polar_bear_fluffy_mittens", "wooden_sleigh_runner_boots"),
+                        List.of("red_crab_claw_gauntlets", "buckled_leather_explorer_boots"),
+                        List.of("crimson_vampire_coat"), List.of("leather_alchemist_apron_tunic"),
+                        List.of("frozen_ice_lantern_backpack"), List.of("brass_telescope_backpack"))) {
+                    context.runOnClient(client -> {
+                        CosmeticsState state = CosmeticsState.getInstance();
+                        for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
+                        for (String id : pair) state.setEquipped(id, true);
+                        boolean pack = pair.getFirst().endsWith("backpack");
+                        client.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
+                        client.player.setPitch(pack ? -76 : -6);
+                        client.options.sneakKey.setPressed(true);
+                    });
+                    context.waitTicks(8);
+                    context.runOnClient(client -> check(client.player.isInSneakingPose(), "Alex crouches with " + pair));
+                    System.out.println("Alex crouch: " + context.takeScreenshot("alex-crouch-" + pair.getFirst()));
+                }
             } finally {
+                context.runOnClient(client -> client.options.sneakKey.setPressed(false));
                 context.runOnClient(client -> write(client.getNetworkHandler().getPlayerListEntry(client.player.getUuid()),
                         "texturesSupplier", originalTextures));
             }
-            for (String id : List.of("spectrum_angel_wings", "spectrum_shadow_wings", "spectrum_frost_wings",
-                    "spectrum_infernal_wings", "spectrum_abyss_bat", "spectrum_infernal_bat")) {
+            for (String id : List.of("snowflake_ice_crystal_wings", "peppermint_candy_cane_ribbon_wings", "icicle_mantle_wings",
+                    "stained_glass_sunburst_wings", "astral_constellation_wings", "midnight_crow_feather_wings")) {
                 context.runOnClient(client -> {
                     CosmeticsState state = CosmeticsState.getInstance();
                     for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
@@ -267,14 +321,14 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     client.player.setYaw(0); client.player.setPitch(10);
                 });
                 context.waitTicks(8);
-                System.out.println("Detailed wing fit: " + context.takeScreenshot("demon-fit-" + id));
-                if (id.equals("spectrum_infernal_wings")) {
+                System.out.println("Detailed wing fit: " + context.takeScreenshot("wing-fit-" + id));
+                if (id.equals("astral_constellation_wings")) {
                     context.waitTicks(20);
-                    System.out.println("Detailed wing motion: " + context.takeScreenshot("demon-fit-infernal-next-pose"));
+                    System.out.println("Detailed wing motion: " + context.takeScreenshot("wing-fit-astral-next-pose"));
                 }
             }
-            for (String id : List.of("spectrum_snow_tail", "spectrum_shadow_tail", "spectrum_arctic_tail", "spectrum_crimson_tail",
-                    "spectrum_holy_halo", "spectrum_void_halo", "spectrum_arctic_halo", "spectrum_blood_halo")) {
+            for (String id : List.of("fluffy_arctic_fox_tail", "iridescent_mermaid_tail_fin", "glowing_blue_comet_tail", "emerald_peacock_fan_tail",
+                    "orbiting_moon_phases_halo", "radiant_sunflower_halo", "aurora_borealis_halo", "daisy_flower_crown_halo")) {
                 context.runOnClient(client -> {
                     CosmeticsState state = CosmeticsState.getInstance();
                     for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
@@ -285,7 +339,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             }
             context.runOnClient(client -> check(((java.util.Set<?>) rendererField("FAILED_MODELS")).isEmpty(),
                     "every exercised model decoded and uploaded in the real client"));
-            System.out.println("Spectrum client checks passed: " + checks);
+            System.out.println("Seasonal client checks passed: " + checks);
         } finally {
             context.runOnClient(client -> {
                 client.options.forwardKey.setPressed(false);
@@ -294,6 +348,91 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
                 for (String id : previous) { state.setSelected(id); state.setEquipped(id, true); }
             });
+        }
+    }
+
+    private static void checkWorldMotion(ClientGameTestContext context) {
+        int[] rings = {0};
+        SoundInstanceListener listener = (sound, set, range) -> {
+            if (sound.getId().equals(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME.id())) rings[0]++;
+        };
+        context.runOnClient(client -> {
+            client.getSoundManager().registerListener(listener);
+            CosmeticsState.getInstance().setEquipped("jingle_bell_anklet_boots", true);
+            client.options.backKey.setPressed(true);
+        });
+        try {
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                var stamps = (java.util.Deque<?>) rendererField("TRAIL_STAMPS");
+                Vec3d origin = (Vec3d) read(stamps.getLast(), "position");
+                Vec3d last = (Vec3d) rendererField("lastTrailPosition");
+                check(Math.abs(origin.z - last.z - .18) < .01, "backward trail starts at the hip");
+                check(rings[0] > 0, "ankle bells sound on actual footsteps");
+                CosmeticsState.getInstance().setEquipped("jingle_bell_anklet_boots", false);
+                rings[0] = 0;
+                client.options.backKey.setPressed(false);
+                client.options.leftKey.setPressed(true);
+            });
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                var stamps = (java.util.Deque<?>) rendererField("TRAIL_STAMPS");
+                Vec3d origin = (Vec3d) read(stamps.getLast(), "position");
+                Vec3d last = (Vec3d) rendererField("lastTrailPosition");
+                check(Math.abs(last.x - origin.x - .18) < .01, "strafing trail starts at the right hip");
+                check(rings[0] == 0, "footsteps are free of chimes after removing the bells");
+            });
+        } finally {
+            context.runOnClient(client -> {
+                client.getSoundManager().unregisterListener(listener);
+                client.options.backKey.setPressed(false);
+                client.options.leftKey.setPressed(false);
+                CosmeticsState.getInstance().setEquipped("figure_ice_skates_boots", true);
+            });
+        }
+        context.waitTicks(30);
+        Vec3d start = context.computeOnClient(client -> {
+            client.player.setYaw(180);
+            return (Vec3d) read(rendererField("LOCAL_PET"), "position");
+        });
+        for (int tick = 0; tick < 18; tick++) {
+            context.waitTicks(1);
+            context.runOnClient(client -> {
+                Vec3d pos = (Vec3d) read(rendererField("LOCAL_PET"), "position");
+                check(pos.subtract(client.player.getPos()).horizontalLength() >= .94, "pet clears owner on a half-turn");
+            });
+        }
+        context.runOnClient(client -> {
+            Vec3d end = (Vec3d) read(rendererField("LOCAL_PET"), "position");
+            check(end.subtract(start).horizontalLength() > 1.8, "pet reaches opposite side after a half-turn");
+            client.player.setYaw(0);
+            checkPetDiagonalsAndDescent();
+        });
+        context.waitTicks(20);
+    }
+
+    private static void checkPetDiagonalsAndDescent() {
+        Object pet = rendererField("LOCAL_PET");
+        Object savedPosition = read(pet, "position"), savedCenter = read(pet, "lastCenter");
+        Vec3d center = new Vec3d(10, 200, 15);
+        Vec3d offset = new Vec3d(.85F, .03, -.45F);
+        Class<?>[] signature = {Vec3d.class, Vec3d.class, double.class, double.class};
+        try {
+            Vec3d position = center.add(offset);
+            for (Vec3d velocity : List.of(new Vec3d(4, 0, 4), new Vec3d(-4, 0, 4), new Vec3d(6, -52, 6), new Vec3d(0, -32, 0))) {
+                for (int i = 0; i < 60; i++) {
+                    double dt = 1.0 / (i % 2 == 0 ? 30 : 144);
+                    write(pet, "position", position);
+                    write(pet, "lastCenter", center);
+                    center = center.add(velocity.multiply(dt));
+                    Vec3d target = center.add(offset);
+                    position = (Vec3d) call(pet, "follow", signature, center, target, 1 - Math.exp(-dt * 6), dt);
+                    check(position.distanceTo(target) < 1e-6, "pet keeps offset during diagonal movement and descent");
+                }
+            }
+        } finally {
+            write(pet, "position", savedPosition);
+            write(pet, "lastCenter", savedCenter);
         }
     }
 
@@ -346,7 +485,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
 
     private static void exerciseInteractions(ClientGameTestContext context) {
         exerciseCatalogControls(context);
-        clickCategory(context, 1, "WINGS");
+        clickCategory(context, "WINGS");
         exerciseSelection(context, 1);
         exerciseSettings(context);
         float yaw = context.computeOnClient(client -> (float) read(page(), "previewYaw"));
@@ -383,7 +522,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             write(page(), "previewYaw", yaw);
             write(page(), "previewPitch", pitch);
         });
-        clickCategory(context, 2, "HATS");
+        clickCategory(context, "HATS");
         exerciseSelection(context, 0);
         screenshot(context, "cosmetics-redesign-hats");
         java.util.Map<?, ?> idleBefore = context.computeOnClient(client ->
@@ -438,7 +577,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             check(!(boolean) read(page(), "draggingCatalogScrollbar"), "releasing ends the catalog scrollbar drag");
         });
         // Return to the second row for the clipped-card pointer check below.
-        clickCategory(context, 2, "HATS");
+        clickCategory(context, "HATS");
         point = cursor(context, () -> center(rect("catalog")));
         context.getInput().setCursorPos(point[0], point[1]);
         context.getInput().scroll(0, -1);
@@ -452,10 +591,13 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         context.runOnClient(client -> check(preview.equals(read(page(), "previewSelection")),
                 "clipped part of a card cannot receive clicks above the catalog"));
         screenshot(context, "cosmetics-redesign-scrolled");
-        clickCategory(context, 3, "ACCESSORIES");
+        clickCategory(context, "ACCESSORIES");
         exerciseSelection(context, 0);
         screenshot(context, "cosmetics-redesign-accessories");
-        clickCategory(context, 0, "ALL");
+        for (String category : List.of("HALOS", "BACK_WINGS", "PETS", "TAILS", "GLOVES", "HAND_EFFECTS", "BOOTS", "JACKETS", "AURAS", "TRAILS")) {
+            clickCategory(context, category);
+        }
+        clickCategory(context, "ALL");
         selectCard(context, 0);
         exercisePreviewControls(context);
     }
@@ -588,7 +730,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     }
 
     private static void exerciseCatalogControls(ClientGameTestContext context) {
-        clickCategory(context, 0, "ALL");
+        clickCategory(context, "ALL");
         exerciseCardEdges(context);
         List<String> before = context.computeOnClient(client -> equipment());
         click(context, () -> center(rect("search")));
@@ -611,7 +753,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             write(page(), "searchQuery", "no-cosmetic-matches-this-query");
             check(((List<?>) call(page(), "allCatalogItems")).isEmpty(), "unmatched search produces an empty catalog");
             write(page(), "searchQuery", "");
-            check(((List<?>) call(page(), "allCatalogItems")).size() == 60, "clearing search restores the complete collection");
+            check(((List<?>) call(page(), "allCatalogItems")).size() == CosmeticsCatalog.entries().size(), "clearing search restores the complete collection");
         });
         click(context, () -> center(rect("sort")));
         context.runOnClient(client -> check((boolean) read(page(), "sortOpen"), "sort button opens its choices"));
@@ -867,10 +1009,35 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         boolean profile = Boolean.getBoolean("phaze.cosmetics.performance");
         List<CosmeticsState.CosmeticEntry> catalog = context.computeOnClient(client ->
                 List.copyOf(CosmeticsState.getInstance().getCatalog()));
+        List<String> equipped = context.computeOnClient(client -> catalog.stream().map(CosmeticsState.CosmeticEntry::name)
+                .filter(CosmeticsState.getInstance()::isEquipped).toList());
+        boolean hudHidden = context.computeOnClient(client -> client.options.hudHidden);
+        int fov = context.computeOnClient(client -> client.options.getFov().getValue());
+        try {
+            captureOnPlayer(context, profile, catalog, equipped);
+        } finally {
+            context.runOnClient(client -> {
+                client.options.hudHidden = hudHidden;
+                client.options.getFov().setValue(fov);
+                client.options.sneakKey.setPressed(false);
+                client.options.forwardKey.setPressed(false);
+                CosmeticsState state = CosmeticsState.getInstance();
+                for (var item : catalog) if (state.isEquipped(item.name())) state.setEquipped(item.name(), false);
+                for (String id : equipped) {
+                    state.setSelected(id);
+                    state.setEquipped(id, true);
+                }
+            });
+        }
+    }
+
+    private static void captureOnPlayer(ClientGameTestContext context, boolean profile,
+                                         List<CosmeticsState.CosmeticEntry> catalog, List<String> equipped) {
         context.runOnClient(client -> {
             MenuScreen.INSTANCE.closeCosmeticsView();
             client.setScreen(null);
             client.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+            if (!profile) client.options.hudHidden = true;
             client.player.setYaw(0.0F);
             client.player.setHeadYaw(0.0F);
             client.player.setBodyYaw(0.0F);
@@ -881,8 +1048,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             client.options.getMaxFps().setValue(260);
             client.getInactivityFpsLimiter().setMaxFps(10_000);
             CosmeticsState state = CosmeticsState.getInstance();
-            state.setEquipped(state.getSelectedWing(), false);
-            state.setEquipped(state.getSelectedHat(), false);
+            for (String id : equipped) state.setEquipped(id, false);
             CosmeticsRenderer.resetRenderCosts();
         });
         context.waitTicks(profile ? 80 : 5);
@@ -892,13 +1058,67 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         for (CosmeticsState.CosmeticEntry entry : catalog) {
             context.runOnClient(client -> {
                 CosmeticsState state = CosmeticsState.getInstance();
-                state.setEquipped(state.getSelectedWing(), false);
-                state.setEquipped(state.getSelectedHat(), false);
+                boolean rear = switch (entry.type()) { case WING, BACK, TAIL, TRAIL -> true; default -> false; };
+                client.options.setPerspective(rear ? Perspective.THIRD_PERSON_BACK : Perspective.THIRD_PERSON_FRONT);
+                if (!profile) {
+                    client.options.getFov().setValue(switch (entry.type()) {
+                        case BOOTS -> 57;
+                        case TAIL, HAND_EFFECT, AURA, PET -> 50;
+                        case TRAIL -> 65;
+                        case HALO -> 45;
+                        default -> 40;
+                    });
+                    client.player.setPitch(entry.type() == CosmeticsState.CosmeticType.TRAIL ? 27 : rear ? 8 : -8);
+                }
                 state.setSelected(entry.name());
                 state.setEquipped(entry.name(), true);
+                check(state.isEquipped(entry.name()), "isolated cosmetic is equipped on the player: " + entry.name());
             });
+            boolean trail = entry.type() == CosmeticsState.CosmeticType.TRAIL;
+            if (trail) {
+                context.runOnClient(client -> client.options.forwardKey.setPressed(true));
+                context.waitTicks(10);
+                context.runOnClient(client -> {
+                    var stamps = (java.util.Deque<?>) rendererField("TRAIL_STAMPS");
+                    check(!stamps.isEmpty(), "moving emits " + entry.name());
+                    var origin = (net.minecraft.util.math.Vec3d) read(stamps.getLast(), "position");
+                    var last = (net.minecraft.util.math.Vec3d) rendererField("lastTrailPosition");
+                    check(Math.abs(origin.subtract(last).horizontalLength() - .18) < .01 && origin.y - last.y > .6
+                            && origin.y - last.y < .7, "trail starts near the waist: " + entry.name());
+                });
+            }
             if (!profile) {
                 worldScreenshot(context, "cosmetics-world-" + entry.name());
+                context.runOnClient(client -> check(((java.util.Map<?, ?>) rendererField("MODELS")).containsKey(entry.name()),
+                        "rendered model is available on the player: " + entry.name()));
+                if (entry.type() == CosmeticsState.CosmeticType.PET) {
+                    context.runOnClient(client -> check(read(rendererField("LOCAL_PET"), "position") != null, "pet placed in world: " + entry.name()));
+                }
+                if (List.of("cute_arctic_penguin_pet", "gingerbread_cookie_pet", "glass_snowglobe_pet", "cute_watermelon_slice_pet").contains(entry.name())) {
+                    context.runOnClient(client -> client.options.forwardKey.setPressed(true));
+                    context.waitTicks(10);
+                    context.runOnClient(client -> check((float) read(rendererField("LOCAL_PET"), "walkWeight") > .1F, "moving pet blends into walk: " + entry.name()));
+                    worldScreenshot(context, "cosmetics-walk-" + entry.name());
+                    context.runOnClient(client -> client.options.forwardKey.setPressed(false));
+                    context.waitTicks(22);
+                    context.runOnClient(client -> check((float) read(rendererField("LOCAL_PET"), "walkWeight") < .1F, "pet returns to idle: " + entry.name()));
+                }
+                if (trail) {
+                    context.runOnClient(client -> client.options.forwardKey.setPressed(false));
+                    context.waitTicks(32);
+                    context.runOnClient(client -> check(((java.util.Collection<?>) rendererField("TRAIL_STAMPS")).isEmpty(),
+                            "trail fades after stopping: " + entry.name()));
+                }
+                if (entry.type() == CosmeticsState.CosmeticType.WING && !List.of("amber_monarch_wings", "red_dragon_wings",
+                        "clockwork_brass_wings", "origami_paper_wings", "abyssal_jellyfish_wings").contains(entry.name())) {
+                    context.runOnClient(client -> client.options.sneakKey.setPressed(true));
+                    context.waitTicks(18);
+                    context.runOnClient(client -> check(client.player.isInSneakingPose(), "player crouched with " + entry.name()));
+                    worldScreenshot(context, "cosmetics-fold-" + entry.name());
+                    context.runOnClient(client -> client.options.sneakKey.setPressed(false));
+                    context.waitTicks(16);
+                }
+                context.runOnClient(client -> CosmeticsState.getInstance().setEquipped(entry.name(), false));
                 continue;
             }
             context.waitTicks(40); // Load/upload and settle before timing.
@@ -920,12 +1140,11 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     entry.name(), sample.fps(), sample.fps() - baselineFps,
                     averageMicros, cpuPercent, sample.renderCalls());
             worldScreenshot(context, "cosmetics-world-" + entry.name());
+            if (trail) context.runOnClient(client -> client.options.forwardKey.setPressed(false));
+            context.runOnClient(client -> CosmeticsState.getInstance().setEquipped(entry.name(), false));
         }
-        context.runOnClient(client -> {
-            CosmeticsState state = CosmeticsState.getInstance();
-            state.setEquipped(state.getSelectedWing(), false);
-            state.setEquipped(state.getSelectedHat(), false);
-        });
+        context.runOnClient(client -> check(((java.util.Set<?>) rendererField("FAILED_MODELS")).isEmpty(),
+                "all equipped models decoded and uploaded in the real client"));
     }
 
     private static int averageFps(ClientGameTestContext context) {
@@ -990,20 +1209,18 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 Boolean.toString(state.isHatEquipped()), Boolean.toString(state.isPetEquipped()));
     }
 
-    private static void clickCategory(ClientGameTestContext context, int index, String category) {
+    private static void clickCategory(ClientGameTestContext context, String category) {
+        int index = context.computeOnClient(client -> List.of((String[]) read(page(), "CATEGORIES")).indexOf(category));
+        check(index >= 0, "category available: " + category);
         click(context, () -> center(call(layout(), "categoryRect", new Class<?>[]{int.class}, index)));
         context.runOnClient(client -> {
             check(category.equals(read(page(), "category")), "category navigation receives the pointer: " + category);
             check((double) read(page(), "catalogScroll") == 0 && (double) read(page(), "smoothedCatalogScroll") == 0,
                     "category change resets both catalog scroll positions");
-            int expectedCount = switch (category) {
-                case "ALL" -> 60;
-                case "WINGS" -> 10;
-                case "HATS" -> 16;
-                case "ACCESSORIES" -> 7;
-                default -> throw new AssertionError("Unexpected cosmetics category: " + category);
-            };
-            check(((List<?>) call(page(), "allCatalogItems")).size() == expectedCount,
+            List<String> expected = CosmeticsCatalog.entries().stream()
+                    .filter(entry -> "ALL".equals(category) || entry.category().name().equals(category))
+                    .map(CosmeticsCatalog.Definition::id).sorted().toList();
+            check(!expected.isEmpty() && catalogIds().stream().sorted().toList().equals(expected),
                     "category shows the curated Blockbench models: " + category);
         });
     }
@@ -1016,7 +1233,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         Object catalog = rect("catalog");
         check(number(categories, "right") < number(catalog, "x"), "category rail stays left of the collection");
         check(number(catalog, "right") < number(panel, "x"), "collection stays left of the fitting room");
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < ((String[]) read(page(), "CATEGORIES")).length; i++) {
             Object category = call(layout(), "categoryRect", new Class<?>[]{int.class}, i);
             check(number(category, "y") >= number(categories, "y")
                             && number(category, "bottom") <= number(categories, "bottom"),

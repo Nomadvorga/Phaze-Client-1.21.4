@@ -24,12 +24,16 @@ import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
+import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.render.Render2DUtil;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabel;
+import vorga.phazeclient.implement.messenger.MessengerToasts;
+import vorga.phazeclient.implement.update.UpdateCandidate;
+import vorga.phazeclient.implement.update.UpdateService;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -110,6 +114,7 @@ public class MainMenuScreen extends TitleScreen {
     private MainMenuButtonWidget accountSwitcherButton;
     private MainMenuButtonWidget vanillaMainMenuButton;
     private MainMenuButtonWidget themeSelectorButton;
+    private final MainMenuUpdateNotice updateNotice;
     private double overlayScaleFactor = PREFERRED_OVERLAY_SCALE;
     private float overlayRenderScale = 1.0F;
     private int overlayViewportWidth = -1;
@@ -171,6 +176,13 @@ public class MainMenuScreen extends TitleScreen {
     private boolean iasMainMenuOverrideApplied;
     public MainMenuScreen() {
         super(false);
+        UpdateService.checkAsync();
+        updateNotice = new MainMenuUpdateNotice(UpdateService::installAvailable);
+    }
+
+    MainMenuScreen(Runnable download, UpdateCandidate candidate) {
+        super(false);
+        updateNotice = new MainMenuUpdateNotice(download, candidate);
     }
 
     public static boolean isCustomMainMenuEnabled() {
@@ -338,6 +350,7 @@ public class MainMenuScreen extends TitleScreen {
             BatchedRectangle.endScope();
             context.getMatrices().pop();
         }
+        MessengerToasts.render(context);
     }
 
     private void renderOverlay(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -346,7 +359,20 @@ public class MainMenuScreen extends TitleScreen {
         float overlayW = getOverlayViewportWidth();
         float overlayH = getOverlayViewportHeight();
         renderPhazeOnlineCounter(context);
-        if (themeSelectorOpen) {
+        if (updateNotice.isOpen()) {
+            renderMainMenuWidgets(context, -10000, -10000, delta);
+            renderAccountSwitcherCurrentUser(context);
+            renderFooterTexts(context, overlayW, overlayH);
+            float blurRadius = Math.max(0.0F, Theme.getInstance().getMenuBlurRadius());
+            if (blurRadius > 0.0F) {
+                BatchedRectangle.flush();
+                Blur.INSTANCE.captureMenuOverlayFrame();
+                Blur.INSTANCE.renderGaussianOverlay(ShapeProperties.create(context.getMatrices(), 0, 0, overlayW, overlayH)
+                        .quality(blurRadius).color(0xFFFFFFFF).build());
+            }
+            updateNotice.layout(overlayW, overlayH, phaze$menuScale());
+            updateNotice.render(context, overlayW, overlayH, overlayMouseX, overlayMouseY, themeUiSmoothing, themeModalSmoothing);
+        } else if (themeSelectorOpen) {
             themeSelectorOpenAnim = animateThemeModalValue(themeSelectorOpenAnim, 1.0F);
             float selectorModalProgress = easeOutThemeModal(themeSelectorOpenAnim);
             renderThemeSelectorBackdrop(context, overlayW, overlayH, selectorModalProgress);
@@ -2070,6 +2096,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public void removed() {
+        updateNotice.reset();
         restoreIasMainMenuOverrides();
         super.removed();
     }
@@ -2080,6 +2107,12 @@ public class MainMenuScreen extends TitleScreen {
         updateOverlayMetrics();
         float overlayMouseX = toOverlayCoordinate(mouseX);
         float overlayMouseY = toOverlayCoordinate(mouseY);
+
+        if (updateNotice.isOpen()) {
+            updateNotice.layout(getOverlayViewportWidth(), getOverlayViewportHeight(), phaze$menuScale());
+            updateNotice.mouseClicked(overlayMouseX, overlayMouseY, button);
+            return true;
+        }
 
         if (themeSelectorOpen) {
             if (themeSelectorButton != null && isPointInside(
@@ -2171,6 +2204,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (updateNotice.isOpen()) return true;
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_RELEASE", mouseX, mouseY, "button=" + button);
         updateOverlayMetrics();
         if (themeSelectorOpen) {
@@ -2182,6 +2216,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (updateNotice.isOpen()) return true;
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_DRAG", mouseX, mouseY,
                 "button=" + button + " dx=" + deltaX + " dy=" + deltaY);
         updateOverlayMetrics();
@@ -2202,6 +2237,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (updateNotice.isOpen()) return true;
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_SCROLL", mouseX, mouseY,
                 "horizontal=" + horizontalAmount + " vertical=" + verticalAmount);
         updateOverlayMetrics();
@@ -2226,6 +2262,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public void onFilesDropped(List<Path> paths) {
+        if (updateNotice.isOpen()) return;
         if (!themeSelectorOpen || themeSelectorSettingsOpen) {
             super.onFilesDropped(paths);
             return;
@@ -2245,6 +2282,10 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (updateNotice.isOpen()) {
+            updateNotice.keyPressed(keyCode, modifiers);
+            return true;
+        }
         if (themeSelectorOpen) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 if (themeSelectorSettingsOpen) {
@@ -2282,6 +2323,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        if (updateNotice.isOpen()) return true;
         if (themeSelectorOpen && !themeSelectorSettingsOpen && themeSelectorSearchFocused && !Character.isISOControl(chr)) {
             themeSelectorSearchQuery = sanitizeThemeSelectorSearch(themeSelectorSearchQuery + chr);
             return true;

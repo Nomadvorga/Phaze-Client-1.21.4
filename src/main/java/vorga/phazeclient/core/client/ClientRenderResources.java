@@ -27,6 +27,7 @@ public final class ClientRenderResources {
             release("snapshots", CardSnapshotCache::clearAll);
             release("HUD and 2D caches", HudRenderLifecycle::cleanup);
             release("world overlays", WorldOverlayRenderer::clear);
+            release("cosmetic mesh buffers", vorga.phazeclient.implement.cosmetics.CosmeticsRenderer::releaseRenderBuffers);
             release("pack previews", () -> PackPreviewRenderer.clear(client));
         });
     }

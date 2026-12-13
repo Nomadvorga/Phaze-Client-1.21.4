@@ -1,0 +1,7 @@
+node_modules/
+out/
+public/
+public2d/
+__pycache__/
+.remotion/
+*.tsbuildinfo

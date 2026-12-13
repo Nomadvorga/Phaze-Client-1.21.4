@@ -15,6 +15,7 @@
     "FullLoggingGuiMixin",
     "FullLoggingHudMixin",
     "BufferRendererGuiBatchMixin",
+    "CosmeticsBufferBuilderMixin",
     "GlStateManagerScissorMixin",
     "InGameHudMixin",
     "EntityRendererMixin",

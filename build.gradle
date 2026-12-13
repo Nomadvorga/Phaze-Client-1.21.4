@@ -144,8 +144,12 @@ tasks.named('processTestResources') {
     def startupCacheOnly = project.hasProperty('startupCacheOnly')
     def notificationLocalizationOnly = project.hasProperty('notificationLocalizationOnly')
     def cosmeticsPageOnly = project.hasProperty('cosmeticsPageOnly')
+    def cosmeticsCrowdOnly = project.hasProperty('cosmeticsCrowdOnly')
     def threeDSkinsGpuOnly = project.hasProperty('threeDSkinsGpuOnly')
+    def updateNoticeOnly = project.hasProperty('updateNoticeOnly')
+    inputs.property 'updateNoticeOnly', updateNoticeOnly
     inputs.property 'cosmeticsPageOnly', cosmeticsPageOnly
+    inputs.property 'cosmeticsCrowdOnly', cosmeticsCrowdOnly
     inputs.property 'threeDSkinsGpuOnly', threeDSkinsGpuOnly
     inputs.property 'notificationLocalizationOnly', notificationLocalizationOnly
     inputs.property 'startupCacheOnly', startupCacheOnly
@@ -161,8 +165,10 @@ tasks.named('processTestResources') {
     inputs.property 'hudEditorOnly', hudEditorOnly
     inputs.property 'bossBarOnly', bossBarOnly
     inputs.property 'guiBenchOnly', guiBenchOnly
-    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || threeDSkinsGpuOnly) {
-        def selected = threeDSkinsGpuOnly ? ['ThreeDSkinsGpuClientTest']
+    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly || fullLogsOnly || discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || cosmeticsCrowdOnly || threeDSkinsGpuOnly || updateNoticeOnly) {
+        def selected = cosmeticsCrowdOnly ? ['CosmeticsCrowdClientTest']
+                : updateNoticeOnly ? ['MainMenuUpdateNoticeClientTest']
+                : threeDSkinsGpuOnly ? ['ThreeDSkinsGpuClientTest']
                 : cosmeticsPageOnly ? ['CosmeticsPageClientTest']
                 : notificationLocalizationOnly ? ['NotificationLocalizationClientTest']
                 : startupCacheOnly ? ['StartupCacheClientTest', 'TextureFilteringClientTest', 'LoadingOverlayClientTest']
@@ -179,7 +185,7 @@ tasks.named('processTestResources') {
                 : ['HudCachedReplayClientTest', 'RenderSafetyClientTest', 'HudBlurClientTest']
         filesMatching('fabric.mod.json') {
             filter { String line ->
-                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || threeDSkinsGpuOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
+                if ((discordRpcOnly || hotbarSelectionOnly || colorCorrectionOnly || startupCacheOnly || notificationLocalizationOnly || cosmeticsPageOnly || cosmeticsCrowdOnly || threeDSkinsGpuOnly || updateNoticeOnly) && line.trim().startsWith('"mixins"')) return '  "mixins": []'
                 if (line.contains('"vorga.')) {
                     if (!selected.any { line.contains(it) }) return null
                     if (line.contains(selected.last())) return line.replaceFirst(/,\s*$/, '')
@@ -191,7 +197,7 @@ tasks.named('processTestResources') {
         // Dedicated benchmarks/GPU controls are listed before the last entry.
         filesMatching('fabric.mod.json') {
             filter { String line ->
-                line.contains('BenchmarkClientTest') || line.contains('ThreeDSkinsGpuClientTest') ? null : line
+                line.contains('BenchmarkClientTest') || line.contains('ThreeDSkinsGpuClientTest') || line.contains('CosmeticsCrowdClientTest') ? null : line
             }
         }
     }
@@ -223,6 +229,17 @@ tasks.register('verifyThreeDSkinsGeometry', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyThreeDSkinsGeometry') }
 
+tasks.register('probePublishedUpdate', JavaExec) {
+    group = 'verification'
+    description = 'Opt-in live download using the packaged updater, without modifying installed mods'
+    dependsOn tasks.named('testClasses'), tasks.named('remapJar')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.implement.update.PublishedUpdateProbe'
+    doFirst {
+        systemProperty 'phaze.updateProbe.jar', tasks.named('remapJar').get().archiveFile.get().asFile.absolutePath
+    }
+}
+
 tasks.register('verifyMessenger', JavaExec) {
     group = 'verification'
     description = 'Friend requests and chat error lines against a local fake chat API'
@@ -252,6 +269,9 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
 
 [
     verifyStartupCache: 'vorga.phazeclient.api.system.cache.StartupCacheChecks',
+    verifyUpdates: 'vorga.phazeclient.implement.update.UpdateServiceChecks',
+    verifyUpdatePreferences: 'vorga.phazeclient.implement.update.UpdatePreferencesChecks',
+    verifyUpdateInstaller: 'vorga.phazeclient.implement.update.UpdateInstallerChecks',
     verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
     verifyDiscordTemplates: 'vorga.phazeclient.api.system.discord.DiscordTemplateChecks',
     verifyDiscordPrivacy: 'vorga.phazeclient.api.system.discord.DiscordPrivacyChecks',
@@ -346,6 +366,13 @@ loom {
         }
     }
     runs {
+        updateNoticeSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/update-notice-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+        }
         startupCacheSmoke {
             client()
             source sourceSets.test
@@ -431,6 +458,14 @@ loom {
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
             vmArg "-Dphaze.cosmetics.performance=${project.findProperty('cosmeticsPerformance') ?: 'true'}"
             if (project.hasProperty('cosmeticsCapture')) vmArg "-Dphaze.cosmetics.capture=${project.property('cosmeticsCapture')}"
+        }
+        cosmeticsCrowdSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/cosmetics-crowd-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.cosmetics.performance=true'
         }
         threeDSkinsGpuSmoke {
             client()
@@ -523,8 +558,21 @@ tasks.register('verifyReleaseArtifact') {
                 readEntry("META-INF/licenses/${it}")
             }
             ['phaze.mixins.json', 'phaze.accesswidener', 'phaze/module-manifest.json',
-             'phaze/module-manifest.sig', 'io/github/imurx/arboard/Clipboard.class',
-              'com/nativeutils/NativeUtils.class'].each { readEntry(it) }
+              'phaze/module-manifest.sig', 'io/github/imurx/arboard/Clipboard.class',
+              'com/nativeutils/NativeUtils.class',
+              'vorga/phazeclient/implement/update/UpdateService.class',
+              'vorga/phazeclient/implement/update/UpdateCandidate.class',
+               'vorga/phazeclient/implement/update/UpdatePreferences.class',
+               'vorga/phazeclient/implement/menu/MainMenuUpdateNotice.class',
+               'vorga/phazeclient/implement/cosmetics/CosmeticsGpuRenderer.class',
+               'assets/phaze/shaders/core/cosmetics_instanced.json',
+               'assets/phaze/shaders/core/cosmetics_instanced.vsh'].each { readEntry(it) }
+            def iconAtlas = new groovy.json.JsonSlurper().parse(readEntry('assets/phaze/msdf/ui_icons.json'))
+            ['check', 'arrow_download', 'cross'].each { iconName ->
+                if (!iconAtlas.icons.any { it.id == "phaze:textures/menu/${iconName}.png" }) {
+                    throw new GradleException("Update notice icon is missing from the MSDF atlas: ${iconName}")
+                }
+            }
             archive.entries().each { entry ->
                 def name = entry.name
                 if (name ==~ /(?i).+\.(java|jfr|hprof|log|ps1|gradle|key)/

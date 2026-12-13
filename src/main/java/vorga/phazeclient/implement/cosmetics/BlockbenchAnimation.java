@@ -55,6 +55,25 @@ final class BlockbenchAnimation {
         return false;
     }
 
+    /** Upper bound across every clip, including Catmull-Rom overshoot, for geometry LOD. */
+    float maximumScale(String uuid) {
+        float maximum = 1.0F;
+        for (Clip clip : clips.values()) {
+            Bone bone = clip.bones.get(uuid);
+            if (bone == null || bone.curves[2] == null) continue;
+            float bound = 1.0F;
+            boolean spline = false;
+            for (Key key : bone.curves[2].keys) {
+                spline |= "catmullrom".equals(key.interpolation);
+                for (int axis = 0; axis < 3; axis++) {
+                    bound = Math.max(bound, Math.max(Math.abs(key.pre[axis]), Math.abs(key.post[axis])));
+                }
+            }
+            maximum = Math.max(maximum, spline ? bound * 2.0F : bound);
+        }
+        return maximum;
+    }
+
     /** Same local transform as Blockbench's free model: additive Euler ZYX, then pivot scale. */
     static void apply(Matrix4f matrix, float ox, float oy, float oz,
                       float rx, float ry, float rz, float[] value) {
