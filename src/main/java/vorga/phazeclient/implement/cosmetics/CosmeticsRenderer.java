@@ -596,8 +596,8 @@ public final class CosmeticsRenderer {
         }
 
         void update(PlayerEntity owner, CosmeticsState.CosmeticEntry pet, float tickDelta, double dt) {
-            float heading = owner.getYaw(tickDelta);
-            double radians = Math.toRadians(heading);
+            yaw = net.minecraft.util.math.MathHelper.lerpAngleDegrees(tickDelta, owner.prevBodyYaw, owner.bodyYaw);
+            double radians = Math.toRadians(yaw);
             float hover = hoverHeight(pet);
             Vec3d center = owner.getLerpedPos(tickDelta);
             Vec3d target = center.add(Math.cos(radians) * PET_SIDE + Math.sin(radians) * PET_BEHIND, .03 + hover,
@@ -621,7 +621,6 @@ public final class CosmeticsRenderer {
             } else groundTick = -1;
             if (snap) {
                 position = next;
-                yaw = heading;
                 walkWeight = 0;
                 return;
             }
@@ -631,10 +630,6 @@ public final class CosmeticsRenderer {
             double speed = motion.horizontalLength() / dt;
             walkWeight += (float) ((Math.clamp((speed - .11) / 1.6, 0, 1) - walkWeight) * (1 - Math.exp(-dt * 13)));
             if (walkWeight < .001F) walkWeight = 0;
-            if (speed > .11) {
-                float desired = (float) Math.toDegrees(Math.atan2(-motion.x, motion.z));
-                yaw += net.minecraft.util.math.MathHelper.wrapDegrees(desired - yaw) * (float) (1 - Math.exp(-dt * 12));
-            }
         }
 
         private Vec3d follow(Vec3d center, Vec3d target, double ease, double dt) {
@@ -677,7 +672,7 @@ public final class CosmeticsRenderer {
         }
     }
 
-    /** World coordinates keep companions and lingering trails independent of body/camera rotation. */
+    /** Companions follow the owner's body while trail stamps stay fixed in world space. */
     public static void renderWorldCosmetics(MatrixStack matrices, VertexConsumerProvider consumers,
                                             net.minecraft.client.render.Camera camera, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
