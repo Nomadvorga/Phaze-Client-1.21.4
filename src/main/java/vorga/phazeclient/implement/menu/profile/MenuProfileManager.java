@@ -297,6 +297,9 @@ public final class MenuProfileManager implements QuickImports {
                 continue;
             }
 
+            if (module instanceof vorga.phazeclient.implement.features.modules.client.Settings settings) {
+                settings.migrateCosmeticVisibility(moduleData);
+            }
             if (moduleData.has("bind")) {
                 module.setKey(moduleData.get("bind").getAsInt());
             }

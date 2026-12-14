@@ -27,13 +27,13 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         Path logs = context.computeOnClient(client -> client.runDirectory.toPath().resolve("Phaze/logs"));
         SavedState saved = context.computeOnClient(client -> new SavedState(
-                Settings.getInstance().fullLogs.isValue(), Settings.getInstance().renderOtherPlayerCosmetics.isValue(),
+                Settings.getInstance().fullLogs.isValue(), Settings.getInstance().hideAllOtherCosmetics.isValue(),
                 FpsHud.getInstance().getHudX(), FpsHud.getInstance().getHudY()));
         try {
             runChecks(context, logs);
         } finally {
             context.runOnClient(client -> {
-                Settings.getInstance().renderOtherPlayerCosmetics.setValue(saved.cosmetics());
+                Settings.getInstance().hideAllOtherCosmetics.setValue(saved.cosmetics());
                 FpsHud.getInstance().setHudX(saved.hudX());
                 FpsHud.getInstance().setHudY(saved.hudY());
                 Settings.getInstance().fullLogs.setValue(saved.logging());
@@ -74,15 +74,25 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         });
         context.waitTicks(5);
         context.runOnClient(client -> {
+            var detail = MenuScreen.INSTANCE.getModuleDetailComponent();
+            var scale = detail.getSettingComponents().stream()
+                    .filter(row -> row.getSetting() == Settings.getInstance().guiScale).findFirst().orElseThrow();
+            detail.mouseScrolled(scale.x + 10, scale.y + 5, -6);
+        });
+        context.waitTicks(12);
+        context.runOnClient(client -> {
             // This must go through a transformed Phaze component, not a direct logger call.
             CheckboxComponent component = (CheckboxComponent) MenuScreen.INSTANCE.getModuleDetailComponent()
                     .getSettingComponents().stream()
-                    .filter(row -> row.getSetting() == Settings.getInstance().renderOtherPlayerCosmetics)
+                    .filter(row -> row.getSetting() == Settings.getInstance().hideAllOtherCosmetics)
                     .findFirst().orElseThrow();
             double x = component.x + component.width - 20;
             double y = component.y + component.height / 2;
             check(component.mouseClicked(x, y, 0), "Rendered Phaze toggle handles the click");
             component.mouseReleased(x, y, 0);
+            var settings = Settings.getInstance();
+            check(settings.get("Hide Wings").isVisible() != settings.hideAllOtherCosmetics.isValue(),
+                    "Category controls follow the master switch");
             FpsHud.getInstance().setHudX(88.0F);
             FpsHud.getInstance().setHudY(99.0F);
             FullLog.error("SMOKE_EXPECTED_ERROR", new IllegalStateException("full-log-test-stack"));
@@ -118,7 +128,7 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
             }
             String all = text.toString();
             String log = all.substring(all.indexOf("[" + marker + "]"));
-            check(log.contains("CheckboxComponent") && log.contains("Render Other Player Cosmetics"), "GUI log identifies exact component and setting");
+            check(log.contains("CheckboxComponent") && log.contains("Hide All Other Cosmetics"), "GUI log identifies exact component and setting");
             check(log.contains("CLICK_HANDLED") && log.contains(" x=") && log.contains(" y="), "GUI click handled with coordinates");
             check(log.contains("BUTTON_PRESS") && log.contains("label=" + Lang.translate("Singleplayer")), "Custom main menu button is identified by label");
             check(log.contains("PHAZE_HUD_TRANSFORM") && log.contains("hudX=88.0") && log.contains("hudY=99.0"), "HUD movement captured");

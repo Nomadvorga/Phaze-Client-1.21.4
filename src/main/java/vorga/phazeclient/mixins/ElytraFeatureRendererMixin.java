@@ -45,7 +45,7 @@ public abstract class ElytraFeatureRendererMixin {
         }
         Entity entity = client.world.getEntityById(playerState.id);
         if (entity instanceof PlayerEntity player
-                && CosmeticsRenderer.shouldRenderRemoteCosmetics(player)
+                && CosmeticsRenderer.shouldRenderRemoteWings(player)
                 && CosmeticsSyncService.getInstance()
                 .selectionFor(player.getUuid()) != null) {
             ci.cancel();

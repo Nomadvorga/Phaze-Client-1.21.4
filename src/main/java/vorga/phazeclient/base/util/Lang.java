@@ -2156,8 +2156,23 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Hud Text Color", "Цвет текста HUD");
         SETTING_TRANSLATIONS.put("Corner Rounding", "Закругление краёв");
         SETTING_TRANSLATIONS.put("Default color for HUD text that does not use its own dynamic tint", "Цвет текста HUD по умолчанию для элементов без собственной динамической окраски");
-        SETTING_TRANSLATIONS.put("Render Other Player Cosmetics", "Показывать косметику других игроков");
-        SETTING_TRANSLATIONS.put("Render Phaze cosmetics equipped by other players", "Показывать косметику Phaze, надетую другими игроками");
+        SETTING_TRANSLATIONS.put("Cosmetics", "Косметика");
+        SETTING_TRANSLATIONS.put("Hide All Other Cosmetics", "Скрыть Всю Чужую Косметику");
+        SETTING_TRANSLATIONS.put("Hide cosmetics worn by other players", "Скрыть косметику других игроков");
+        SETTING_TRANSLATIONS.put("Only affects other players", "Только для других игроков");
+        SETTING_TRANSLATIONS.put("Hide Wings", "Скрыть Крылья");
+        SETTING_TRANSLATIONS.put("Hide Hats", "Скрыть Головные Уборы");
+        SETTING_TRANSLATIONS.put("Hide Gloves", "Скрыть Перчатки");
+        SETTING_TRANSLATIONS.put("Hide Hand Effects", "Скрыть Эффекты Рук");
+        SETTING_TRANSLATIONS.put("Hide Boots", "Скрыть Ботинки");
+        SETTING_TRANSLATIONS.put("Hide Halos", "Скрыть Гало");
+        SETTING_TRANSLATIONS.put("Hide Back Pieces", "Скрыть Предметы На Спине");
+        SETTING_TRANSLATIONS.put("Hide Pets", "Скрыть Питомцев");
+        SETTING_TRANSLATIONS.put("Hide Tails", "Скрыть Хвосты");
+        SETTING_TRANSLATIONS.put("Hide Trails", "Скрыть Следы");
+        SETTING_TRANSLATIONS.put("Hide Accessories", "Скрыть Аксессуары");
+        SETTING_TRANSLATIONS.put("Hide Auras", "Скрыть Ауры");
+        SETTING_TRANSLATIONS.put("Hide Jackets", "Скрыть Куртки");
 
         // Main-menu / configs UI strings that are not module or
         // category names and should therefore localize to Russian.

@@ -69,7 +69,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                 client.player.setPosition(0, 200, 0);
                 client.player.setVelocity(0, 0, 0);
                 client.player.setYaw(0); client.player.setPitch(0);
-                Theme.getInstance().renderOtherPlayerCosmetics.setValue(true);
+                Theme.getInstance().hideAllOtherCosmetics.setValue(false);
                 CosmeticsState.getInstance().setVisibility(CosmeticsState.Visibility.EVERYONE);
             });
             context.waitTicks(400); // Let chunks and shaders settle for 20 seconds.
@@ -98,7 +98,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                         count, median(off), 1000 / median(off), median(on), 1000 / median(on));
                 report.append(line); System.out.print("COSMETICS_CROWD " + line);
                 context.runOnClient(client -> {
-                    Theme.getInstance().renderOtherPlayerCosmetics.setValue(true);
+                    Theme.getInstance().hideAllOtherCosmetics.setValue(false);
                     client.gameRenderer.render(RenderTickCounter.ZERO, true);
                     require(!CosmeticsRenderer.renderCostSnapshot().isEmpty(), "actual cosmetic emission observed");
                     checkPoseSharing();
@@ -224,7 +224,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
 
     private void checkRemotePets(ClientGameTestContext context) {
         context.runOnClient(client -> {
-            Theme.getInstance().renderOtherPlayerCosmetics.setValue(true);
+            Theme.getInstance().hideAllOtherCosmetics.setValue(false);
             client.options.getFov().setValue(70);
             for (int index : new int[]{4, 5}) sendPet(index, "cute_arctic_penguin_pet");
         });
@@ -260,7 +260,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             require(((CosmeticsState.CosmeticEntry) field(motion, "active")).name().equals("tiny_fluffy_cloud_dragon_pet")
                     && (float) field(motion, "walkWeight") == 0, "changing a remote pet resets its gait");
             require(field(contexts.get(100_005), "pet") == null, "unequipping releases the other player's pet");
-            Theme.getInstance().renderOtherPlayerCosmetics.setValue(false);
+            Theme.getInstance().hideAllOtherCosmetics.setValue(true);
             return motion;
         });
         context.waitTicks(3);
@@ -268,7 +268,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             long last = (long) field(dragon, "lastFrame");
             require(last < (long) field(CosmeticsRenderer.class, "worldFrame"), "remote cosmetics switch hides pets");
             CosmeticsState.getInstance().setVisibility(CosmeticsState.Visibility.MINE);
-            Theme.getInstance().renderOtherPlayerCosmetics.setValue(true);
+            Theme.getInstance().hideAllOtherCosmetics.setValue(false);
             return last;
         });
         context.waitTicks(3);
@@ -325,7 +325,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
     }
 
     private static double measure(MinecraftClient client, boolean equipped) {
-        Theme.getInstance().renderOtherPlayerCosmetics.setValue(equipped);
+        Theme.getInstance().hideAllOtherCosmetics.setValue(!equipped);
         CosmeticsRenderer.resetRenderCosts();
         for (int frame = 0; frame < WARMUP_FRAMES; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
         GL11C.glFinish();

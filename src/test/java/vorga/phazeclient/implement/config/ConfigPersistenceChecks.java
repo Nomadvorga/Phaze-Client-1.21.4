@@ -14,6 +14,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.*;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
 import vorga.phazeclient.implement.features.modules.client.Settings;
+import vorga.phazeclient.implement.cosmetics.CosmeticsState.CosmeticType;
 import vorga.phazeclient.implement.features.modules.other.DiscordRpc;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 import vorga.phazeclient.implement.features.modules.other.FTHelper;
@@ -77,6 +78,13 @@ public final class ConfigPersistenceChecks {
     private static void shapeAndImportedMarker(Path root) throws Exception {
         Fixture fixture = new Fixture();
         Settings settingsModule = Settings.getInstance();
+        BooleanSetting wings = (BooleanSetting) settingsModule.get("Hide Wings");
+        wings.setValue(true);
+        settingsModule.hideAllOtherCosmetics.setValue(true);
+        for (CosmeticType type : CosmeticType.values()) {
+            check(settingsModule.hidesOtherCosmetic(type), "Master switch hides " + type);
+        }
+        check(!wings.isVisible(), "Master switch collapses individual controls");
         settingsModule.customLoadingScreen.setValue(false);
         ConfigManager manager = new ConfigManager(root.toFile(),
                 () -> List.of(fixture.module, settingsModule, BossBarHud.getInstance(), ArmorHud.getInstance()));
@@ -103,9 +111,18 @@ public final class ConfigPersistenceChecks {
         check(savedSettingsModule.getAsJsonObject("settings").get("Custom Loading Screen").getAsBoolean() == false,
                 "Settings persists under the stable themes module ID");
         settingsModule.customLoadingScreen.setValue(true);
+        wings.setValue(false);
         manager.loadCurrentConfig();
+        settingsModule.hideAllOtherCosmetics.setValue(false);
+        check(wings.isVisible(), "Individual controls reappear");
+        for (CosmeticType type : CosmeticType.values()) {
+            check(settingsModule.hidesOtherCosmetic(type) == (type == CosmeticType.WING), "Restored visibility for " + type);
+        }
         check(!settingsModule.customLoadingScreen.isValue(), "custom loading setting restores from a config");
         JsonObject oldShape = read(target);
+        JsonObject legacy = oldShape.getAsJsonObject("modules").getAsJsonObject("themes").getAsJsonObject("settings");
+        legacy.remove("Hide All Other Cosmetics");
+        legacy.addProperty("Render Other Player Cosmetics", false);
         oldShape.getAsJsonObject("modules").getAsJsonObject("themes")
                 .getAsJsonObject("settings").remove("Custom Loading Screen");
         Files.writeString(target, oldShape.toString());
@@ -113,6 +130,9 @@ public final class ConfigPersistenceChecks {
         manager.loadCurrentConfig();
         check(settingsModule.customLoadingScreen.isValue(),
                 "legacy themes configs without a loading-screen value use the enabled default");
+        check(settingsModule.hideAllOtherCosmetics.isValue(), "Legacy disabled rendering migrates to hide all");
+        settingsModule.hideAllOtherCosmetics.reset();
+        wings.reset();
         check(settings.getAsJsonObject("Item").keySet().equals(Set.of("active", "enabled", "highlightColor",
                 "itemId", "displayName", "matchName")) && !settings.get("EmptyItem").getAsBoolean(),
                 "active and inactive item-picker formats retained");

@@ -2,6 +2,7 @@ package vorga.phazeclient.implement.cosmetics;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import vorga.phazeclient.implement.features.modules.client.Settings;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -304,7 +305,7 @@ public final class CosmeticsRenderer {
                         stableLightingEntry, player, settings.getSelectedWing(), false, 0.0D);
             }
         } else if (cachedRemoteAllowed) {
-            String selection = CosmeticsSyncService.getInstance().wingSelectionFor(player.getUuid());
+            String selection = cosmeticSelection(player, false, CosmeticsState.CosmeticType.WING);
             if (selection != null) {
                 renderBodySelection(matrices, consumers, state, light,
                         stableLightingEntry, player, selection, false, cachedEffectiveDistSq);
@@ -335,7 +336,7 @@ public final class CosmeticsRenderer {
             selection = settings.getSelectedHat();
         } else {
             if (!cachedRemoteAllowed) return;
-            selection = CosmeticsSyncService.getInstance().hatSelectionFor(player.getUuid());
+            selection = cosmeticSelection(player, false, CosmeticsState.CosmeticType.HAT);
             effectiveDistSq = cachedEffectiveDistSq;
         }
         renderHeadSelection(matrices, consumers, light, stableLightingEntry, selection, allowPreview, effectiveDistSq,
@@ -343,9 +344,8 @@ public final class CosmeticsRenderer {
     }
 
     /** Shares the visibility gate with vanilla equipment features so hidden wings cannot hide elytra. */
-    public static boolean shouldRenderRemoteCosmetics(PlayerEntity player) {
-        if (player == null || !vorga.phazeclient.implement.features.modules.client.Theme.getInstance()
-                .renderOtherPlayerCosmetics.isValue()) return false;
+    public static boolean shouldRenderRemoteWings(PlayerEntity player) {
+        if (player == null || Settings.getInstance().hidesOtherCosmetic(CosmeticsState.CosmeticType.WING)) return false;
         MinecraftClient client = MinecraftClient.getInstance();
         if (worldFrameActive && client.world != null) {
             return resolvePlayerCached(client, player.getId()) != null && cachedRemoteAllowed;
@@ -357,8 +357,7 @@ public final class CosmeticsRenderer {
     }
 
     private static boolean shouldRenderRemoteCosmeticsInternal(PlayerEntity player) {
-        if (player == null || !vorga.phazeclient.implement.features.modules.client.Theme.getInstance()
-                .renderOtherPlayerCosmetics.isValue()) return false;
+        if (player == null || Settings.getInstance().hideAllOtherCosmetics.isValue()) return false;
         CosmeticsState.Visibility visibility = CosmeticsState.getInstance().getVisibility();
         if (visibility == CosmeticsState.Visibility.EVERYONE) return true;
         if (visibility == CosmeticsState.Visibility.MINE) return false;
@@ -485,14 +484,14 @@ public final class CosmeticsRenderer {
         boolean slim = state.skinTextures != null && state.skinTextures.model()
                 == net.minecraft.client.util.SkinTextures.Model.SLIM;
         for (CosmeticsState.CosmeticType type : LIMB_COSMETIC_TYPES) {
-            String selection = bodySelection(owner, local, type);
+            String selection = cosmeticSelection(owner, local, type);
             renderLimbSelection(matrices, consumers, light, playerModel, selection, slim, state.limbFrequency, movement);
         }
         for (CosmeticsState.CosmeticType type : EXTRA_ATTACHMENT_TYPES) {
-            String selection = bodySelection(owner, local, type);
+            String selection = cosmeticSelection(owner, local, type);
             renderExtraAttachment(matrices, consumers, light, playerModel, selection, movement);
         }
-        String jacketSelection = bodySelection(owner, local, CosmeticsState.CosmeticType.JACKET);
+        String jacketSelection = cosmeticSelection(owner, local, CosmeticsState.CosmeticType.JACKET);
         renderJacketSelection(matrices, consumers, light, playerModel, jacketSelection, slim, state, movement);
         if (PREVIEW.get() != null) {
             for (CosmeticsState.CosmeticType type : PREVIEW_WORLD_TYPES) {
@@ -510,8 +509,11 @@ public final class CosmeticsRenderer {
         }
     }
 
-    private static String bodySelection(PlayerEntity owner, boolean local, CosmeticsState.CosmeticType type) {
-        if (!local) return CosmeticsSyncService.getInstance().selectionFor(owner.getUuid(), type);
+    private static String cosmeticSelection(PlayerEntity owner, boolean local, CosmeticsState.CosmeticType type) {
+        if (!local) {
+            if (Settings.getInstance().hidesOtherCosmetic(type)) return null;
+            return CosmeticsSyncService.getInstance().selectionFor(owner.getUuid(), type);
+        }
         return PREVIEW.get() == null ? CosmeticsState.getInstance().equippedSelection(type) : previewSelection(type);
     }
 
@@ -699,13 +701,13 @@ public final class CosmeticsRenderer {
                 continue;
             }
             var trail = owner.squaredDistanceTo(player) <= 32 * 32
-                    ? resolve(CosmeticsSyncService.getInstance().selectionFor(owner.getUuid(), CosmeticsState.CosmeticType.TRAIL)) : null;
+                    ? resolve(cosmeticSelection(owner, false, CosmeticsState.CosmeticType.TRAIL)) : null;
             if (trail == null) context.trail = null;
             else {
                 if (context.trail == null) context.trail = new TrailState();
                 updateTrail(context.trail, owner, trail, tickDelta, time, client.isPaused());
             }
-            var remote = resolve(CosmeticsSyncService.getInstance().petSelectionFor(owner.getUuid()));
+            var remote = resolve(cosmeticSelection(owner, false, CosmeticsState.CosmeticType.PET));
             if (remote == null || remote.type() != CosmeticsState.CosmeticType.PET) {
                 context.pet = null;
                 continue;
