@@ -39,12 +39,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <h3>Traffic model</h3>
  * Cosmetic state is global per player UUID, and every change is pushed over
- * the Phaze SSE stream. So a UUID only has to be queried once: after that the
- * stream keeps it current for as long as it stays connected. Players walking
- * in and out of render distance therefore cost nothing; only never-seen UUIDs
- * are queried, batched and rate-limited. A stream reconnect ({@code hello})
- * invalidates the cache because events may have been missed while offline,
- * and while the stream is down entries expire after {@link #OFFLINE_STALE_MS}.
+ * the Phaze SSE stream. Batched reads reconcile missed events, including
+ * cached absences. Reconnects invalidate confirmations while keeping the
+ * last known outfits visible until the next successful read.
  */
 public final class CosmeticsSyncService {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeCosmeticsSync");
@@ -54,21 +51,23 @@ public final class CosmeticsSyncService {
     /** Server-side cap for {@code /api/cosmetics/query}. */
     private static final int MAX_QUERY_PLAYERS = 200;
     private static final int MAX_CACHED_PLAYERS = 4096;
-    private static final long ROSTER_CHECK_MS = 500L;
+    private static final long ROSTER_CHECK_MS = 200L;
     /** Lets players that load in the same moment share one request. */
-    private static final long BATCH_WINDOW_MS = 400L;
+    private static final long BATCH_WINDOW_MS = 150L;
     /**
      * The server allows 30 queries per minute per IP, and players behind one
      * NAT share that budget, so a single client stays well below it.
      */
     private static final long MIN_QUERY_INTERVAL_MS = 5_000L;
-    private static final long OFFLINE_STALE_MS = 10L * 60L * 1000L;
+    private static final long LIVE_STALE_MS = 30_000L;
+    private static final long OFFLINE_STALE_MS = 6_000L;
     private static final long FAILURE_BACKOFF_MIN_MS = 5_000L;
     private static final long FAILURE_BACKOFF_MAX_MS = 2L * 60L * 1000L;
     private static final long RATE_LIMITED_BACKOFF_MS = 65_000L;
 
     private final ExecutorService io =
-            Executors.newSingleThreadExecutor(r -> {
+            // One read and one write may overlap. A slow roster must not delay an equip.
+            Executors.newFixedThreadPool(2, r -> {
                 Thread thread = new Thread(r, "phaze-cosmetics-sync");
                 thread.setDaemon(true);
                 return thread;
@@ -80,6 +79,11 @@ public final class CosmeticsSyncService {
     private final LinkedHashMap<UUID, Publication> publishedPayloads = new LinkedHashMap<>();
     private final AtomicBoolean queryInFlight = new AtomicBoolean(false);
     private int cacheEpoch;
+    private String watchId;
+    private long sequence;
+    private Set<UUID> watched = Set.of();
+    private boolean watchUncertain;
+    private final long watchRefreshMs = java.util.concurrent.ThreadLocalRandom.current().nextLong(75_000, 90_001);
     private boolean cacheChanged;
 
     private volatile boolean publishInFlight;
@@ -103,6 +107,11 @@ public final class CosmeticsSyncService {
         if (client == null || client.player == null || client.world == null
                 || client.getNetworkHandler() == null) {
             localPlayerUuid = null;
+            if (System.currentTimeMillis() >= nextQueryAllowedMs && PhazeEventService.getInstance().isConnected()) {
+                synchronized (this) {
+                    if (needsWatchUpdate(Set.of())) query(List.of(), Set.of(), true);
+                }
+            }
             pendingSinceMs = 0L;
             return;
         }
@@ -122,14 +131,25 @@ public final class CosmeticsSyncService {
 
         List<UUID> loaded = loadedPlayerUuids(client);
         trimCache(loaded);
-        List<UUID> unknown = unconfirmed(loaded, now);
-        if (unknown.isEmpty()) {
+        if (queryInFlight.get()) return;
+        reconcile(loaded, now, PhazeEventService.getInstance().isConnected());
+    }
+
+    synchronized boolean needsWatchUpdate(Set<UUID> roster) {
+        return watchId != null && (watchUncertain || !watched.equals(roster));
+    }
+
+    private synchronized void reconcile(List<UUID> loaded, long now, boolean live) {
+        Set<UUID> roster = !live || watchId == null ? Set.of()
+                : watched.size() == loaded.size() && watched.containsAll(loaded) ? watched : Set.copyOf(loaded);
+        List<UUID> unknown = unconfirmed(loaded, now, live);
+        if (unknown.isEmpty() && (!live || !needsWatchUpdate(roster))) {
             pendingSinceMs = 0L;
             return;
         }
         if (pendingSinceMs == 0L) pendingSinceMs = now;
         if (now - pendingSinceMs < BATCH_WINDOW_MS || now < nextQueryAllowedMs) return;
-        if (query(unknown)) pendingSinceMs = 0L;
+        if (query(unknown, roster, live)) pendingSinceMs = 0L;
     }
 
     /**
@@ -137,14 +157,22 @@ public final class CosmeticsSyncService {
      * clicks pushes back the deadline until the next quiet client tick.
      */
     public void publishLocalState() {
-        publishAfterMs = System.currentTimeMillis() + 120L;
+        publishAfterMs = System.currentTimeMillis() + 50L;
     }
 
     /** Called on SSE {@code hello}: anything may have changed while the stream was down. */
     public synchronized void requestRefresh() {
+        requestRefresh(null);
+    }
+
+    public synchronized void requestRefresh(String handle) {
+        watchId = handle;
+        watchUncertain = false;
+        watched = Set.of();
+        sequence = 0;
         cacheEpoch++;
         confirmedAt.clear();
-        nextQueryAllowedMs = 0L;
+        // Keep the IP rate limit and HTTP backoff even if SSE repeatedly reconnects.
     }
 
     /** Applies an immediate cosmetic SSE event; each one carries the player's full state. */
@@ -238,8 +266,8 @@ public final class CosmeticsSyncService {
     }
 
     /** Returns false when nothing was sent, so the caller keeps the batch pending. */
-    private synchronized boolean query(List<UUID> playerUuids) {
-        if (playerUuids.isEmpty() || !queryInFlight.compareAndSet(false, true)) return false;
+    private synchronized boolean query(List<UUID> playerUuids, Set<UUID> roster, boolean live) {
+        if (!queryInFlight.compareAndSet(false, true)) return false;
         String apiBase = RemoteRulesService.getInstance().getApiBase();
         if (apiBase == null || apiBase.isBlank()) {
             queryInFlight.set(false);
@@ -250,18 +278,20 @@ public final class CosmeticsSyncService {
                 : playerUuids);
         long startedAt = System.currentTimeMillis();
         int epoch = cacheEpoch;
+        String handle = live && needsWatchUpdate(roster) ? watchId : null;
+        if (handle != null) {
+            for (UUID uuid : roster) if (!watched.contains(uuid)) confirmedAt.remove(uuid);
+            // A timeout can leave a changed subscription on the server, even on world exit.
+            watchUncertain = true;
+        }
+        long serial = ++sequence;
         nextQueryAllowedMs = startedAt + MIN_QUERY_INTERVAL_MS;
         io.execute(() -> {
             try {
-                JsonObject body = new JsonObject();
-                JsonArray ids = new JsonArray();
-                requested.forEach(uuid -> ids.add(uuid.toString()));
-                body.add("playerUuids", ids);
-                JsonArray sources = new JsonArray();
-                sources.add("phaze");
-                body.add("sources", sources);
+                JsonObject body = queryBody(requested, handle, serial, roster);
                 JsonObject response = request(apiBase, "/api/cosmetics/query", body);
                 JsonArray array = response.getAsJsonArray("states");
+                if (array == null) throw new IllegalStateException("Missing cosmetic snapshot");
                 Map<UUID, RemoteCosmetic> returned = new HashMap<>();
                 if (array != null) {
                     for (JsonElement element : array) {
@@ -277,7 +307,17 @@ public final class CosmeticsSyncService {
                         ), (a, b) -> a.updatedAt > b.updatedAt ? a : b);
                     }
                 }
-                applyRoster(epoch, startedAt, requested, returned);
+                synchronized (this) {
+                    if (epoch != cacheEpoch) return;
+                    if (handle != null) {
+                        if (response.has("watching") && response.get("watching").getAsBoolean()) {
+                            watched = roster;
+                            watchUncertain = false;
+                        }
+                        else requestRefresh();
+                    }
+                    applyRoster(epoch, startedAt, requested, returned);
+                }
             } catch (HttpStatusException error) {
                 LOG.debug("roster query rejected: HTTP {}", error.status);
                 queryFailed(epoch, requested, error.status);
@@ -289,6 +329,29 @@ public final class CosmeticsSyncService {
             }
         });
         return true;
+    }
+
+    static JsonObject queryBody(List<UUID> requested, String handle, long serial, Set<UUID> roster) {
+        JsonObject body = new JsonObject();
+        JsonArray ids = new JsonArray();
+        requested.forEach(uuid -> ids.add(uuid.toString()));
+        body.add("playerUuids", ids);
+        JsonArray sources = new JsonArray();
+        sources.add("phaze");
+        body.add("sources", sources);
+        if (handle != null) {
+            JsonObject watch = new JsonObject();
+            watch.addProperty("id", handle);
+            watch.addProperty("sequence", serial);
+            if (roster.size() > 512) watch.add("players", com.google.gson.JsonNull.INSTANCE);
+            else if (roster.size() != requested.size() || !roster.containsAll(requested)) {
+                JsonArray players = new JsonArray();
+                roster.forEach(uuid -> players.add(uuid.toString()));
+                watch.add("players", players);
+            }
+            body.add("watch", watch);
+        }
+        return body;
     }
 
     private synchronized void applyRoster(int epoch, long startedAt, List<UUID> requested,
@@ -308,14 +371,13 @@ public final class CosmeticsSyncService {
 
     private synchronized void queryFailed(int epoch, List<UUID> requested, int status) {
         if (cacheEpoch != epoch) return;
+        // A timed-out request may already have replaced the server's watch.
+        if (watchUncertain) {
+            watched = Set.of();
+            confirmedAt.clear();
+        }
         if (status == 429) {
             nextQueryAllowedMs = System.currentTimeMillis() + RATE_LIMITED_BACKOFF_MS;
-            return;
-        }
-        if (status >= 400 && status < 500) {
-            cacheChanged = true;
-            long confirmed = System.currentTimeMillis();
-            requested.forEach(uuid -> confirmedAt.put(uuid, confirmed));
             return;
         }
         long delay = failureBackoffMs;
@@ -374,15 +436,16 @@ public final class CosmeticsSyncService {
         return result;
     }
 
-    private List<UUID> unconfirmed(List<UUID> loaded, long now) {
-        boolean live = PhazeEventService.getInstance().isConnected();
+    List<UUID> unconfirmed(List<UUID> loaded, long now, boolean live) {
+        long ttl = !live ? OFFLINE_STALE_MS : watchId == null ? LIVE_STALE_MS : watchRefreshMs;
         List<UUID> result = new ArrayList<>();
         for (UUID uuid : loaded) {
             Long confirmed = confirmedAt.get(uuid);
-            if (confirmed == null || (!live && now - confirmed >= OFFLINE_STALE_MS)) {
+            if (confirmed == null || now - confirmed >= ttl || (live && watchId != null && !watched.contains(uuid))) {
                 result.add(uuid);
             }
         }
+        if (result.size() > MAX_QUERY_PLAYERS) result.sort(Comparator.comparingLong(id -> confirmedAt.getOrDefault(id, 0L)));
         return result;
     }
 

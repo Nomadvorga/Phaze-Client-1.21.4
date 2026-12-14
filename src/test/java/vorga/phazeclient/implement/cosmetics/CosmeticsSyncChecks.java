@@ -60,6 +60,13 @@ public final class CosmeticsSyncChecks {
                 int.class, long.class, List.class, Map.class);
         apply.setAccessible(true);
         UUID extra = UUID.randomUUID();
+        String handle = UUID.randomUUID().toString();
+        var body = CosmeticsSyncService.queryBody(List.of(id), handle, 1, java.util.Set.of(id));
+        check(body.keySet().equals(java.util.Set.of("playerUuids", "sources", "watch"))
+                && body.getAsJsonObject("watch").keySet().equals(java.util.Set.of("id", "sequence")), "unexpected watch metadata");
+        var partial = CosmeticsSyncService.queryBody(List.of(extra), handle, 2, java.util.Set.of(id, extra));
+        check(partial.getAsJsonObject("watch").getAsJsonArray("players").size() == 2, "partial batch dropped live players");
+        check(!CosmeticsSyncService.queryBody(List.of(id), null, 3, java.util.Set.of(id)).has("watch"), "legacy payload changed");
         apply.invoke(sync, epoch, Long.MAX_VALUE, List.of(id, extra), Map.of(extra, states.get(id)));
         check(states.containsKey(id) && !states.containsKey(extra) && confirmed.isEmpty(), "stale roster applied");
         var failed = CosmeticsSyncService.class.getDeclaredMethod("queryFailed", int.class, List.class, int.class);
@@ -68,6 +75,26 @@ public final class CosmeticsSyncChecks {
         check(confirmed.isEmpty(), "stale rejection confirmed a player");
         apply.invoke(sync, epoch + 1, Long.MAX_VALUE, List.of(id), Map.of());
         check(states.isEmpty() && confirmed.containsKey(id), "fresh negative response ignored");
+        long at = (long) confirmed.get(id);
+        check(sync.unconfirmed(List.of(id, extra), at + 1000, true).equals(List.of(extra)), "fresh cache bypassed");
+        check(sync.unconfirmed(List.of(id), at + 6000, false).equals(List.of(id)), "offline recovery stalled");
+        check(sync.unconfirmed(List.of(id), at + 6000, true).isEmpty(), "healthy stream over-polled");
+        check(sync.unconfirmed(List.of(id), at + 30000, true).equals(List.of(id)), "missed equip stays invisible");
+        failed.invoke(sync, epoch + 1, List.of(extra), 403);
+        check(!confirmed.containsKey(extra), "HTTP rejection cached as empty outfit");
+        long backoff = (long) field(sync, "nextQueryAllowedMs");
+        sync.requestRefresh();
+        check((long) field(sync, "nextQueryAllowedMs") == backoff, "hello bypassed backoff");
+        sync.requestRefresh(handle);
+        sync.acceptEvent(event);
+        check(sync.unconfirmed(List.of(id), System.currentTimeMillis(), true).equals(List.of(id)), "new watch skipped initial snapshot");
+        var uncertain = CosmeticsSyncService.class.getDeclaredField("watchUncertain");
+        uncertain.setAccessible(true);
+        uncertain.setBoolean(sync, true);
+        failed.invoke(sync, field(sync, "cacheEpoch"), List.of(), 0);
+        check(sync.needsWatchUpdate(java.util.Set.of()), "timeout suppressed unsubscribe retry");
+        sync.requestRefresh(handle);
+        check(!sync.needsWatchUpdate(java.util.Set.of()), "fresh socket retained previous watch");
 
         var retry = CosmeticsSyncService.class.getDeclaredMethod("retryPublish", int.class);
         retry.setAccessible(true);
