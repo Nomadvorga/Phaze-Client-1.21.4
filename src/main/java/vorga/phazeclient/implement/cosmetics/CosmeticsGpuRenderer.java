@@ -26,6 +26,7 @@ import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.GL31C;
 import org.lwjgl.opengl.GL33C;
+import org.lwjgl.opengl.GL42C;
 import org.lwjgl.system.MemoryUtil;
 import vorga.phazeclient.api.system.render.IrisCompat;
 
@@ -47,12 +48,18 @@ final class CosmeticsGpuRenderer {
     private static final int VERTEX_BYTES = 36;
     private static final Map<RenderLayer, Consumer> CONSUMERS = new LinkedHashMap<>();
     private static final Map<Object, Mesh> MESHES = new IdentityHashMap<>();
+    private static final Map<MeshKey, Mesh> SHARED = new HashMap<>();
+    private static final int RING_SIZE = 3;
     private static final BoneStream BONES = new BoneStream();
+    private static final InstanceStream INSTANCES = new InstanceStream();
+    private static boolean baseInstance;
     private static boolean enabled = !Boolean.getBoolean("phaze.cosmetics.cpu");
     private static boolean available;
     private static ShaderProgram paletteShader;
     private static int paletteUniform, paletteLimit;
     private static long instances, draws, uploadBytes, uploads;
+    private static final boolean PROFILE = Boolean.getBoolean("phaze.cosmetics.performance");
+    private static long uploadNanos;
 
     private CosmeticsGpuRenderer() { }
 
@@ -67,6 +74,8 @@ final class CosmeticsGpuRenderer {
         if (!enabled || IrisCompat.isShaderPackInUse()) return;
         var caps = GL.getCapabilities();
         if (!caps.OpenGL31 || (!caps.OpenGL33 && !caps.GL_ARB_instanced_arrays)) return;
+        // Minecraft can request an older context even on drivers exposing base-instance draws.
+        baseInstance = caps.OpenGL42 || caps.GL_ARB_base_instance;
         if (paletteLimit == 0) paletteLimit = (int) Math.min(8L * 1024 * 1024,
                 (long) GL11C.glGetInteger(GL31C.GL_MAX_TEXTURE_BUFFER_SIZE) * 16);
         ShaderProgram previous = RenderSystem.getShader();
@@ -92,11 +101,12 @@ final class CosmeticsGpuRenderer {
         int previousBoneTexture = GL11C.glGetInteger(GL31C.GL_TEXTURE_BINDING_BUFFER);
         GlStateManager._activeTexture(activeTexture);
         try {
+            long started = PROFILE ? System.nanoTime() : 0;
             BONES.upload();
+            if (baseInstance) INSTANCES.upload();
+            if (PROFILE) uploadNanos += System.nanoTime() - started;
             for (Consumer consumer : CONSUMERS.values()) {
-                boolean pending = false;
-                for (Mesh mesh : consumer.meshes) if (mesh.count > 0) { pending = true; break; }
-                if (!pending) continue;
+                if (!consumer.pending) continue;
                 consumer.layer.startDrawing();
                 ShaderProgram shader = RenderSystem.setShader(SHADER);
                 try {
@@ -111,16 +121,17 @@ final class CosmeticsGpuRenderer {
                         paletteUniform = GL20C.glGetUniformLocation(shader.getGlRef(), "BoneData");
                     }
                     GL20C.glUniform1i(paletteUniform, 3);
-                    for (Mesh mesh : consumer.meshes) {
+                    for (int i = 0; i < consumer.meshes.size(); i++) {
+                        Mesh mesh = consumer.meshes.get(i);
                         if (mesh.count == 0) continue;
-                        int count = mesh.count;
-                        mesh.count = 0;
                         GlStateManager._glBindVertexArray(mesh.vao);
-                        GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, mesh.instanceBuffer);
-                        GL15C.nglBufferData(GL15C.GL_ARRAY_BUFFER, (long) count * INSTANCE_BYTES, mesh.data, GL15C.GL_STREAM_DRAW);
-                        uploadBytes += (long) count * INSTANCE_BYTES;
-                        uploads++;
-                        GL31C.glDrawElementsInstanced(GL11C.GL_TRIANGLES, mesh.indices, mesh.indexType, 0L, count);
+                        if (baseInstance) {
+                            GL42C.glDrawElementsInstancedBaseInstance(GL11C.GL_TRIANGLES, mesh.indices,
+                                    mesh.indexType, 0L, mesh.count, mesh.firstInstance);
+                        } else {
+                            uploadInstances(mesh.instanceBuffer, mesh.data, mesh.count);
+                            GL31C.glDrawElementsInstanced(GL11C.GL_TRIANGLES, mesh.indices, mesh.indexType, 0L, mesh.count);
+                        }
                         draws++;
                     }
                     shader.unbind();
@@ -131,7 +142,11 @@ final class CosmeticsGpuRenderer {
             }
         } finally {
             BONES.used = 0;
-            for (Consumer consumer : CONSUMERS.values()) for (Mesh mesh : consumer.meshes) mesh.count = 0;
+            BONES.instanceCount = 0;
+            for (Consumer consumer : CONSUMERS.values()) if (consumer.pending) {
+                consumer.pending = false;
+                for (int i = 0; i < consumer.meshes.size(); i++) consumer.meshes.get(i).count = 0;
+            }
             GlStateManager._glBindBuffer(GL31C.GL_TEXTURE_BUFFER, previousBoneBuffer);
             GlStateManager._activeTexture(GL13C.GL_TEXTURE3);
             GL11C.glBindTexture(GL31C.GL_TEXTURE_BUFFER, previousBoneTexture);
@@ -146,6 +161,8 @@ final class CosmeticsGpuRenderer {
         Mesh mesh = MESHES.remove(geometry);
         if (mesh != null) {
             Consumer consumer = CONSUMERS.get(mesh.layer);
+            if (--mesh.references != 0) return;
+            if (mesh.key != null) SHARED.remove(mesh.key);
             consumer.meshes.remove(mesh);
             if (consumer.meshes.isEmpty()) CONSUMERS.remove(mesh.layer);
             mesh.close();
@@ -154,10 +171,12 @@ final class CosmeticsGpuRenderer {
 
     static void clear() {
         available = false;
-        for (Mesh mesh : MESHES.values()) mesh.close();
+        for (Consumer consumer : CONSUMERS.values()) for (Mesh mesh : consumer.meshes) mesh.close();
+        SHARED.clear();
         MESHES.clear();
         CONSUMERS.clear();
         BONES.close();
+        INSTANCES.close();
         paletteShader = null;
         paletteLimit = 0;
     }
@@ -165,18 +184,27 @@ final class CosmeticsGpuRenderer {
     static final class Consumer implements VertexConsumer, CosmeticsBatchWriter {
         private final RenderLayer layer;
         private final List<Mesh> meshes = new ArrayList<>();
+        private boolean pending;
         private Consumer(RenderLayer layer) { this.layer = layer; }
 
         Mesh beginModel(List<BlockbenchWingModel.GeometryBatch> batches, int light, int color) {
             if ((long) BONES.used + BONE_BYTES > paletteLimit) return null;
             Mesh mesh = MESHES.get(batches);
             if (mesh == null) {
-                mesh = new Mesh(layer, batches);
+                // Identity lookup stays O(1) on hot frames. Only compare contents on first use.
+                MeshKey key = new MeshKey(layer, batches);
+                mesh = SHARED.get(key);
+                if (mesh == null) {
+                    mesh = new Mesh(layer, batches);
+                    mesh.key = key;
+                    SHARED.put(key, mesh);
+                    meshes.add(mesh);
+                } else mesh.references++;
                 MESHES.put(batches, mesh);
-                meshes.add(mesh);
             }
             if ((long) BONES.used + (long) mesh.bones.size() * BONE_BYTES > paletteLimit) return null;
             mesh.begin(light, color);
+            pending = true;
             return mesh;
         }
 
@@ -189,6 +217,7 @@ final class CosmeticsGpuRenderer {
                 meshes.add(mesh);
             }
             mesh.begin(light, color);
+            pending = true;
             mesh.bone(0, transform, 0);
             return true;
         }
@@ -200,13 +229,35 @@ final class CosmeticsGpuRenderer {
         @Override public VertexConsumer normal(float x, float y, float z) { throw new UnsupportedOperationException(); }
     }
 
+    private record MeshKey(RenderLayer layer, List<BlockbenchWingModel.GeometryBatch> parts) {
+        @Override public int hashCode() {
+            int hash = layer.hashCode();
+            for (var part : parts) hash = 31 * hash + java.util.Arrays.hashCode(part.vertices());
+            return hash;
+        }
+
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof MeshKey key) || key.layer != layer || key.parts.size() != parts.size()) return false;
+            for (int i = 0; i < parts.size(); i++) {
+                var a = parts.get(i);
+                var b = key.parts.get(i);
+                if (a.detailSize() != b.detailSize() || !a.parents().equals(b.parents())
+                        || !java.util.Arrays.equals(a.vertices(), b.vertices())) return false;
+            }
+            return true;
+        }
+    }
+
     static final class Mesh {
+        private MeshKey key;
+        private int references = 1;
+        final int[] boneParts;
         private final RenderLayer layer;
         private final int vao, vertices, elements, instanceBuffer, indices, indexType;
         final List<BlockbenchWingModel.GeometryBatch> bones;
         private long data;
         private int paletteStart;
-        private int capacity, count;
+        private int capacity, count, firstInstance;
 
         private Mesh(RenderLayer layer, List<BlockbenchWingModel.GeometryBatch> batches) {
             this.layer = layer;
@@ -224,6 +275,8 @@ final class CosmeticsGpuRenderer {
                 vertexBones[batch] = bone;
             }
             bones = List.copyOf(uniqueBones);
+            boneParts = new int[bones.size()];
+            for (int i = vertexBones.length - 1; i >= 0; i--) boneParts[vertexBones[i]] = i;
             int quads = 0;
             for (var batch : batches) quads += batch.vertices().length / 23;
             indices = quads * 6;
@@ -231,7 +284,7 @@ final class CosmeticsGpuRenderer {
             vao = GlStateManager._glGenVertexArrays();
             vertices = GlStateManager._glGenBuffers();
             elements = GlStateManager._glGenBuffers();
-            instanceBuffer = GlStateManager._glGenBuffers();
+            instanceBuffer = baseInstance ? 0 : GlStateManager._glGenBuffers();
             BufferRenderer.resetCurrentVertexBuffer();
             GlStateManager._glBindVertexArray(vao);
             java.nio.ByteBuffer geometry = null;
@@ -277,7 +330,7 @@ final class CosmeticsGpuRenderer {
                     GL30C.glVertexAttribIPointer(3, 1, GL11C.GL_UNSIGNED_INT, VERTEX_BYTES, 32L);
                     GlStateManager._glBindBuffer(GL15C.GL_ELEMENT_ARRAY_BUFFER, elements);
                     GL15C.glBufferData(GL15C.GL_ELEMENT_ARRAY_BUFFER, index, GL15C.GL_STATIC_DRAW);
-                    GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, instanceBuffer);
+                    GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, baseInstance ? INSTANCES.buffer() : instanceBuffer);
                     GL20C.glEnableVertexAttribArray(4);
                     GL20C.glVertexAttribPointer(4, 4, GL11C.GL_UNSIGNED_BYTE, true, INSTANCE_BYTES, 0L);
                     divisor(4, 1);
@@ -296,7 +349,7 @@ final class CosmeticsGpuRenderer {
                 GlStateManager._glDeleteVertexArrays(vao);
                 GlStateManager._glDeleteBuffers(vertices);
                 GlStateManager._glDeleteBuffers(elements);
-                GlStateManager._glDeleteBuffers(instanceBuffer);
+                if (instanceBuffer != 0) GlStateManager._glDeleteBuffers(instanceBuffer);
                 throw error;
             } finally {
                 MemoryUtil.memFree(geometry);
@@ -348,14 +401,74 @@ final class CosmeticsGpuRenderer {
             GlStateManager._glDeleteVertexArrays(vao);
             GlStateManager._glDeleteBuffers(vertices);
             GlStateManager._glDeleteBuffers(elements);
-            GlStateManager._glDeleteBuffers(instanceBuffer);
+            if (instanceBuffer != 0) GlStateManager._glDeleteBuffers(instanceBuffer);
             if (data != 0) MemoryUtil.nmemFree(data);
+        }
+    }
+
+    private static void uploadInstances(int buffer, long data, int count) {
+        GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, buffer);
+        long bytes = (long) count * INSTANCE_BYTES;
+        GL15C.nglBufferData(GL15C.GL_ARRAY_BUFFER, bytes, data, GL15C.GL_STREAM_DRAW);
+        uploadBytes += bytes;
+        uploads++;
+    }
+
+    /** All VAOs reference one buffer. Each draw selects its contiguous instance range. */
+    private static final class InstanceStream {
+        private int buffer, capacity, slot;
+        private long data;
+
+        int buffer() {
+            if (buffer == 0) buffer = GlStateManager._glGenBuffers();
+            return buffer;
+        }
+
+        void upload() {
+            int limit = BONES.instanceCount;
+            GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, buffer());
+            if (limit > capacity) {
+                int next = Math.max(64, Math.max(limit, capacity * 2));
+                long bytes = (long) next * INSTANCE_BYTES;
+                long ptr = data == 0 ? MemoryUtil.nmemAlloc(bytes) : MemoryUtil.nmemRealloc(data, bytes);
+                if (ptr == 0) throw new OutOfMemoryError("Cosmetic instance stream");
+                data = ptr;
+                capacity = next;
+                GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, bytes * RING_SIZE, GL15C.GL_STREAM_DRAW);
+            }
+            // SubData keeps wraparound synchronized even when the GPU is more than three frames behind.
+            int start = slot * capacity;
+            slot = (slot + 1) % RING_SIZE;
+            int count = 0;
+            for (Consumer consumer : CONSUMERS.values()) if (consumer.pending) {
+                for (int i = 0; i < consumer.meshes.size(); i++) {
+                    Mesh mesh = consumer.meshes.get(i);
+                    if (mesh.count == 0) continue;
+                    mesh.firstInstance = start + count;
+                    MemoryUtil.memCopy(mesh.data, data + (long) count * INSTANCE_BYTES, (long) mesh.count * INSTANCE_BYTES);
+                    count += mesh.count;
+                }
+            }
+            if (count > 0) {
+                long bytes = (long) count * INSTANCE_BYTES;
+                GL15C.nglBufferSubData(GL15C.GL_ARRAY_BUFFER, (long) start * INSTANCE_BYTES, bytes, data);
+                uploadBytes += bytes;
+                uploads++;
+            }
+        }
+
+        void close() {
+            if (buffer != 0) GlStateManager._glDeleteBuffers(buffer);
+            if (data != 0) MemoryUtil.nmemFree(data);
+            buffer = capacity = slot = 0;
+            data = 0;
         }
     }
 
     private static final class BoneStream {
         private long data;
-        private int used, capacity, buffer, texture;
+        private int used, capacity, instanceCount, slot, texture;
+        private final int[] buffers = new int[RING_SIZE], textures = new int[RING_SIZE], sizes = new int[RING_SIZE];
 
         private int reserve(int bones) {
             int start = used;
@@ -368,35 +481,45 @@ final class CosmeticsGpuRenderer {
                 capacity = next;
             }
             used = required;
+            instanceCount++;
             return start;
         }
 
         private void upload() {
-            boolean created = buffer == 0;
+            slot = (slot + 1) % RING_SIZE;
+            boolean created = buffers[slot] == 0;
             if (created) {
-                buffer = GlStateManager._glGenBuffers();
-                texture = GL11C.glGenTextures();
+                buffers[slot] = GlStateManager._glGenBuffers();
+                textures[slot] = GL11C.glGenTextures();
             }
-            GlStateManager._glBindBuffer(GL31C.GL_TEXTURE_BUFFER, buffer);
-            GL15C.nglBufferData(GL31C.GL_TEXTURE_BUFFER, used, data, GL15C.GL_STREAM_DRAW);
+            texture = textures[slot];
+            GlStateManager._glBindBuffer(GL31C.GL_TEXTURE_BUFFER, buffers[slot]);
+            if (sizes[slot] < used) {
+                GL15C.glBufferData(GL31C.GL_TEXTURE_BUFFER, (long) capacity, GL15C.GL_STREAM_DRAW);
+                sizes[slot] = capacity;
+            }
+            GL15C.nglBufferSubData(GL31C.GL_TEXTURE_BUFFER, 0L, used, data);
             uploadBytes += used;
             uploads++;
             if (created) {
                 int active = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE);
                 GlStateManager._activeTexture(GL13C.GL_TEXTURE3);
                 GL11C.glBindTexture(GL31C.GL_TEXTURE_BUFFER, texture);
-                GL31C.glTexBuffer(GL31C.GL_TEXTURE_BUFFER, GL30C.GL_RGBA32F, buffer);
+                GL31C.glTexBuffer(GL31C.GL_TEXTURE_BUFFER, GL30C.GL_RGBA32F, buffers[slot]);
                 GlStateManager._activeTexture(active);
             }
             GlStateManager._glBindBuffer(GL31C.GL_TEXTURE_BUFFER, 0);
         }
 
         private void close() {
-            if (buffer != 0) GlStateManager._glDeleteBuffers(buffer);
-            if (texture != 0) GL11C.glDeleteTextures(texture);
+            for (int i = 0; i < RING_SIZE; i++) {
+                if (buffers[i] != 0) GlStateManager._glDeleteBuffers(buffers[i]);
+                if (textures[i] != 0) GL11C.glDeleteTextures(textures[i]);
+                buffers[i] = textures[i] = sizes[i] = 0;
+            }
             if (data != 0) MemoryUtil.nmemFree(data);
             data = 0;
-            used = capacity = buffer = texture = 0;
+            used = capacity = instanceCount = slot = texture = 0;
         }
     }
 

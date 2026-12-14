@@ -477,6 +477,12 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
 
     private static Object rendererField(String name) {
         try {
+            if (name.equals("TRAIL_STAMPS") || name.equals("lastTrailPosition")) {
+                Object trail = rendererField("LOCAL_TRAIL");
+                Field member = trail.getClass().getDeclaredField(name.equals("TRAIL_STAMPS") ? "stamps" : "lastPosition");
+                member.setAccessible(true);
+                return member.get(trail);
+            }
             Field field = CosmeticsRenderer.class.getDeclaredField(name);
             field.setAccessible(true);
             return field.get(null);

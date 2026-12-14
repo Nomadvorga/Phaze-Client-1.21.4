@@ -82,14 +82,19 @@ final class BlockbenchAnimation {
 
     static void apply(Matrix4f matrix, float ox, float oy, float oz,
                       float rx, float ry, float rz, float[] value, float yaw, float pitch) {
-        matrix.translate((ox + value[0]) * PIXEL, (oy + value[1]) * PIXEL,
-                        (oz + value[2]) * PIXEL)
-                .rotateZ((float) Math.toRadians(rz + value[5]))
-                .rotateY((float) Math.toRadians(ry + value[4]))
-                .rotateX((float) Math.toRadians(rx + value[3]))
-                .rotateY((float) Math.toRadians(yaw))
-                .rotateX((float) Math.toRadians(pitch))
-                .scale(nonzero(value[6]), nonzero(value[7]), nonzero(value[8]));
+        matrix.translate((ox + value[0]) * PIXEL, (oy + value[1]) * PIXEL, (oz + value[2]) * PIXEL);
+        // Most bones animate only one axis. Keep the original composition order.
+        rz += value[5];
+        ry += value[4];
+        rx += value[3];
+        if (rz != 0) matrix.rotateZ((float) Math.toRadians(rz));
+        if (ry != 0) matrix.rotateY((float) Math.toRadians(ry));
+        if (rx != 0) matrix.rotateX((float) Math.toRadians(rx));
+        if (yaw != 0) matrix.rotateY((float) Math.toRadians(yaw));
+        if (pitch != 0) matrix.rotateX((float) Math.toRadians(pitch));
+        if (value[6] != 1 || value[7] != 1 || value[8] != 1) {
+            matrix.scale(nonzero(value[6]), nonzero(value[7]), nonzero(value[8]));
+        }
         // The caller translates back from the pivot after applying this local transform.
     }
 
@@ -153,9 +158,11 @@ final class BlockbenchAnimation {
         }
 
         void sample(String uuid, double elapsed, float[] result) {
+            sampleLocal(bones.get(uuid), localTime(elapsed), result);
+        }
+
+        void sampleLocal(Bone bone, double time, float[] result) {
             neutral(result);
-            double time = localTime(elapsed);
-            Bone bone = bones.get(uuid);
             if (bone != null && Double.isFinite(time)) bone.sample(time, loop.equals("loop"), result);
         }
     }

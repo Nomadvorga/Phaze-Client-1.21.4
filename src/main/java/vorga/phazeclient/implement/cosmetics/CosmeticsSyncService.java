@@ -66,7 +66,6 @@ public final class CosmeticsSyncService {
     private static final long FAILURE_BACKOFF_MIN_MS = 5_000L;
     private static final long FAILURE_BACKOFF_MAX_MS = 2L * 60L * 1000L;
     private static final long RATE_LIMITED_BACKOFF_MS = 65_000L;
-    private static final String SLOT_SEPARATOR = "|";
 
     private final ExecutorService io =
             Executors.newSingleThreadExecutor(r -> {
@@ -167,39 +166,24 @@ public final class CosmeticsSyncService {
     }
 
     public String selectionFor(UUID playerUuid) {
-        String wing = wingSelectionFor(playerUuid);
-        return wing != null ? wing : capeSelectionFor(playerUuid);
+        return wingSelectionFor(playerUuid);
+    }
+
+    public String selectionFor(UUID playerUuid, CosmeticsState.CosmeticType type) {
+        RemoteCosmetic state = playerUuid == null ? null : states.get(playerUuid);
+        return state == null ? null : state.selections.get(type);
     }
 
     public String wingSelectionFor(UUID playerUuid) {
-        RemoteCosmetic state = equippedState(playerUuid);
-        return state == null ? null : available(state.wing);
-    }
-
-    public String capeSelectionFor(UUID playerUuid) {
-        RemoteCosmetic state = equippedState(playerUuid);
-        return state == null ? null : available(state.cape);
+        return selectionFor(playerUuid, CosmeticsState.CosmeticType.WING);
     }
 
     public String hatSelectionFor(UUID playerUuid) {
-        RemoteCosmetic state = equippedState(playerUuid);
-        return state == null ? null : available(state.hat);
+        return selectionFor(playerUuid, CosmeticsState.CosmeticType.HAT);
     }
 
     public String petSelectionFor(UUID playerUuid) {
-        RemoteCosmetic state = equippedState(playerUuid);
-        return state == null ? null : available(state.pet);
-    }
-
-    private RemoteCosmetic equippedState(UUID playerUuid) {
-        if (playerUuid == null) return null;
-        RemoteCosmetic state = states.get(playerUuid);
-        return state != null && state.equipped ? state : null;
-    }
-
-    private static String available(String id) {
-        if (id == null || CosmeticsState.NONE.equalsIgnoreCase(id)) return null;
-        return CosmeticsState.getInstance().isAvailable(id) ? id : null;
+        return selectionFor(playerUuid, CosmeticsState.CosmeticType.PET);
     }
 
     private record Publication(String apiBase, String clientId, String cosmetic, boolean equipped) {}
@@ -214,12 +198,11 @@ public final class CosmeticsSyncService {
 
         publishAfterMs = Long.MAX_VALUE;
         CosmeticsState local = CosmeticsState.getInstance();
-        String wing = local.isWingEquipped() ? local.getSelectedWing() : CosmeticsState.NONE;
-        String cape = local.isCapeEquipped() ? local.getSelectedCape() : CosmeticsState.NONE;
-        String hat = local.isHatEquipped() ? local.getSelectedHat() : CosmeticsState.NONE;
-        String pet = local.isPetEquipped() ? local.getSelectedPet() : CosmeticsState.NONE;
-        String cosmetic = String.join(SLOT_SEPARATOR, wing, cape, hat, pet);
-        boolean equipped = local.isEquipped();
+        String cosmetic;
+        synchronized (local) {
+            cosmetic = CosmeticIds.encode(local::equippedSelection);
+        }
+        boolean equipped = !cosmetic.equals(CosmeticIds.EMPTY);
         Publication payload = new Publication(apiBase, rules.getClientId(), cosmetic, equipped);
         publishInFlight = true;
         io.execute(() -> sendLocalState(playerUuid, payload));
@@ -231,6 +214,7 @@ public final class CosmeticsSyncService {
             JsonObject body = new JsonObject();
             body.addProperty("clientId", payload.clientId);
             body.addProperty("playerUuid", playerUuid.toString());
+            body.addProperty("source", "phaze");
             body.addProperty("cosmetic", payload.cosmetic);
             body.addProperty("equipped", payload.equipped);
             request(payload.apiBase, "/api/cosmetics/state", body);
@@ -424,47 +408,10 @@ public final class CosmeticsSyncService {
     }
 
     private static RemoteCosmetic decode(String value, boolean equipped, long updatedAt) {
-        long receivedAt = System.currentTimeMillis();
-        String raw = value == null ? CosmeticsState.NONE : value;
-        String[] slots = raw.split("\\Q" + SLOT_SEPARATOR + "\\E", -1);
-        if (slots.length >= 2) {
-            String wing = slots[0];
-            String cape = slots[1];
-            String hat = slots.length >= 3 ? slots[2] : CosmeticsState.NONE;
-            String pet = slots.length >= 4 ? slots[3] : CosmeticsState.NONE;
-            return new RemoteCosmetic(
-                    wing.isBlank() ? CosmeticsState.NONE : wing,
-                    cape.isBlank() ? CosmeticsState.NONE : cape,
-                    hat.isBlank() ? CosmeticsState.NONE : hat,
-                    pet.isBlank() ? CosmeticsState.NONE : pet,
-                    equipped,
-                    updatedAt,
-                    receivedAt
-            );
-        }
-        // Backward compatibility with states written by 1.0 clients.
-        boolean cape = CosmeticsState.isCape(raw);
-        return new RemoteCosmetic(
-                cape ? CosmeticsState.NONE : raw,
-                cape ? raw : CosmeticsState.NONE,
-                CosmeticsState.NONE,
-                CosmeticsState.NONE,
-                equipped,
-                updatedAt,
-                receivedAt
-        );
+        return new RemoteCosmetic(CosmeticIds.decode(value, equipped), updatedAt, System.currentTimeMillis());
     }
 
-    private record RemoteCosmetic(
-            String wing,
-            String cape,
-            String hat,
-            String pet,
-            boolean equipped,
-            long updatedAt,
-            long receivedAt
-    ) {
-    }
+    private record RemoteCosmetic(Map<CosmeticsState.CosmeticType, String> selections, long updatedAt, long receivedAt) {}
 
     private static final class HttpStatusException extends Exception {
         final int status;

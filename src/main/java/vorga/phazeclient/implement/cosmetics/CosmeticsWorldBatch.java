@@ -17,6 +17,20 @@ final class CosmeticsWorldBatch {
     private static VertexConsumerProvider.Immediate glass;
     private static VertexConsumerProvider.Immediate source;
     private static boolean hasGlass;
+    private static final java.util.IdentityHashMap<RenderLayer, VertexConsumer> activeGlass = new java.util.IdentityHashMap<>();
+    private static VertexConsumerProvider trailSource;
+    private static RenderLayer trailLayer;
+    private static VertexConsumer trailOutput;
+
+    static void beginTrails(VertexConsumerProvider consumers) {
+        trailSource = consumers;
+    }
+
+    static void endTrails() {
+        trailSource = null;
+        trailLayer = null;
+        trailOutput = null;
+    }
 
     private CosmeticsWorldBatch() { }
 
@@ -29,6 +43,14 @@ final class CosmeticsWorldBatch {
     }
 
     static VertexConsumer buffer(VertexConsumerProvider consumers, RenderLayer layer, boolean translucent) {
+        // Immediate flushes the previous fallback layer on a switch. Only reuse consecutive runs.
+        if (consumers == trailSource && consumers != null) {
+            if (layer != trailLayer) {
+                trailOutput = consumers.getBuffer(layer);
+                trailLayer = layer;
+            }
+            return trailOutput;
+        }
         if (source == null || consumers != source || CosmeticsRenderer.isRenderingPreview()) return consumers.getBuffer(layer);
         if (translucent) {
             // Iris also batches skins when its shader pack is disabled. Its wrapper
@@ -39,8 +61,13 @@ final class CosmeticsWorldBatch {
                 if (fallbackAllocator == null) fallbackAllocator = new BufferAllocator(256);
                 glass = VertexConsumerProvider.immediate(TRANSLUCENT, fallbackAllocator);
             }
-            TRANSLUCENT.computeIfAbsent(layer, ignored -> new BufferAllocator(4096));
-            return glass.getBuffer(layer);
+            VertexConsumer output = activeGlass.get(layer);
+            if (output == null) {
+                TRANSLUCENT.computeIfAbsent(layer, ignored -> new BufferAllocator(4096));
+                output = glass.getBuffer(layer);
+                activeGlass.put(layer, output);
+            }
+            return output;
         }
         VertexConsumer gpu = CosmeticsGpuRenderer.consumer(layer);
         if (gpu != null) return gpu;
@@ -63,12 +90,15 @@ final class CosmeticsWorldBatch {
                 glass.draw();
             }
         } finally {
+            activeGlass.clear();
             hasGlass = false;
             source = null;
         }
     }
 
     static void clear() {
+        endTrails();
+        activeGlass.clear();
         hasGlass = false;
         source = null;
         batch = null;

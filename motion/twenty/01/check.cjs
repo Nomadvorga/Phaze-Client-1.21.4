@@ -1,0 +1,10 @@
+const {execFileSync:run}=require('child_process');
+process.chdir(__dirname);
+const id=process.argv[2],file=`../../out/${id}.mp4`;
+run('ffmpeg',['-loglevel','error','-y','-i',file,'-i',`public/${id==='EN01'?'clutch':'silk'}.wav`,'-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-b:a','320k','-movflags','+faststart',id+'.mp4']);
+require('fs').renameSync(id+'.mp4',file);
+const data=JSON.parse(run('ffprobe',['-v','error','-show_entries','format=duration:stream=codec_name,width,height,avg_frame_rate,nb_frames,duration,channels','-of','json',file]));console.log(data);
+const frames=id==='EN01'?[25,166,336,470,650]:[50,220,390,513,630];
+run('ffmpeg',['-loglevel','error','-y','-i',file,'-vf',`select=${frames.map(n=>`eq(n\\,${n})`).join('+')},scale=234:416,tile=5x1`,'-frames:v','1',id+'.jpg']);
+const pcm=run('ffmpeg',['-v','error','-i',file,'-vn','-ac','1','-ar','48000','-f','s16le','-'],{maxBuffer:2000000});
+console.log('RMS dB per second',Array.from({length:12},(_,i)=>{let sum=0;for(let j=0;j<48000;j++)sum+=(pcm.readInt16LE(2*(i*48000+j))/32768)**2;return Math.round(10*Math.log10(sum/48000))}));

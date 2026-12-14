@@ -74,6 +74,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             });
             context.waitTicks(400); // Let chunks and shaders settle for 20 seconds.
             if (!BASELINE) context.runOnClient(client -> {
+                checkDistanceRendering(client);
                 compareGpuPixels(client);
                 checkGpuIndexRanges();
                 parityInstances = ((Number) field(CosmeticsGpuRenderer.class, "instances")).longValue();
@@ -232,15 +233,20 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             var contexts = (Map<?, ?>) field(CosmeticsRenderer.class, "PLAYER_CONTEXTS");
             Object a = field(contexts.get(100_004), "pet"), b = field(contexts.get(100_005), "pet");
             require(a != null && b != null && a != b, "two remote owners use independent companion poses");
-            var owner = players.get(4);
-            owner.setPosition(owner.getX() + 1.25, owner.getY(), owner.getZ());
         });
-        context.waitTicks(3);
+        // Keep the owner moving through the sample even when the client renders few frames per tick.
+        for (int tick = 0; tick < 5; tick++) {
+            context.runOnClient(client -> {
+                var owner = players.get(4);
+                owner.setPosition(owner.getX() + .25, owner.getY(), owner.getZ());
+            });
+            context.waitTicks(1);
+        }
         context.runOnClient(client -> {
             var contexts = (Map<?, ?>) field(CosmeticsRenderer.class, "PLAYER_CONTEXTS");
             Object a = field(contexts.get(100_004), "pet"), b = field(contexts.get(100_005), "pet");
             require((float) field(a, "walkWeight") > .1F && (float) field(b, "walkWeight") < .01F,
-                    "only the penguin of the moving remote player starts walking");
+                    "only the penguin of the moving remote player starts walking: " + field(a, "walkWeight") + ", " + field(b, "walkWeight"));
         });
         System.out.println("Companions: " + context.takeScreenshot("cosmetics-remote-companions"));
         context.runOnClient(client -> {
@@ -277,7 +283,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
     private void sendPet(int index, String id) {
         JsonObject event = new JsonObject();
         event.addProperty("playerUuid", players.get(index).getUuidAsString());
-        event.addProperty("cosmetic", "none|none|none|" + id);
+        event.addProperty("cosmetic", CosmeticIds.encode(type -> type == CosmeticsState.CosmeticType.PET ? id : null));
         event.addProperty("equipped", !CosmeticsState.NONE.equals(id));
         event.addProperty("updatedAt", System.currentTimeMillis());
         CosmeticsSyncService.getInstance().acceptEvent(event);
@@ -306,7 +312,12 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             players.add(player);
             JsonObject event = new JsonObject();
             event.addProperty("playerUuid", uuid.toString());
-            event.addProperty("cosmetic", wings[i % wings.length] + "|none|" + hats[i % hats.length] + "|none");
+            int index = i;
+            event.addProperty("cosmetic", CosmeticIds.encode(type -> switch (type) {
+                case WING -> wings[index % wings.length];
+                case HAT -> hats[index % hats.length];
+                default -> null;
+            }));
             event.addProperty("equipped", true);
             event.addProperty("updatedAt", System.currentTimeMillis());
             CosmeticsSyncService.getInstance().acceptEvent(event);
@@ -321,13 +332,30 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         vorga.phazeclient.api.system.shape.batched.GuiDrawStats.reset();
         long meshDraws = BASELINE ? 0 : ((Number) field(CosmeticsGpuRenderer.class, "draws")).longValue();
         long uploads = BASELINE ? 0 : ((Number) field(CosmeticsGpuRenderer.class, "uploads")).longValue();
+        long uploadTime = BASELINE ? 0 : ((Number) field(CosmeticsGpuRenderer.class, "uploadNanos")).longValue();
+        var thread = java.lang.management.ManagementFactory.getThreadMXBean();
+        var caps = org.lwjgl.opengl.GL.getCapabilities();
+        boolean timer = caps.OpenGL33 || caps.GL_ARB_timer_query;
+        int begin = timer ? org.lwjgl.opengl.GL15C.glGenQueries() : 0;
+        int end = timer ? org.lwjgl.opengl.GL15C.glGenQueries() : 0;
+        if (timer) org.lwjgl.opengl.GL33C.glQueryCounter(begin, org.lwjgl.opengl.GL33C.GL_TIMESTAMP);
+        long cpuStart = thread.getCurrentThreadCpuTime();
         long uploadBytes = BASELINE ? 0 : ((Number) field(CosmeticsGpuRenderer.class, "uploadBytes")).longValue();
         long allocated = ALLOCATIONS.getThreadAllocatedBytes(Thread.currentThread().threadId());
         long started = System.nanoTime();
         for (int frame = 0; frame < MEASURE_FRAMES; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+        if (timer) org.lwjgl.opengl.GL33C.glQueryCounter(end, org.lwjgl.opengl.GL33C.GL_TIMESTAMP);
         GL11C.glFinish();
         double elapsed = (System.nanoTime() - started) / (MEASURE_FRAMES * 1_000_000.0D);
+        long cpuTime = thread.getCurrentThreadCpuTime() - cpuStart;
         long frameAllocations = ALLOCATIONS.getThreadAllocatedBytes(Thread.currentThread().threadId()) - allocated;
+        if (timer) {
+            long gpuElapsed = org.lwjgl.opengl.GL33C.glGetQueryObjectui64(end, org.lwjgl.opengl.GL15C.GL_QUERY_RESULT)
+                    - org.lwjgl.opengl.GL33C.glGetQueryObjectui64(begin, org.lwjgl.opengl.GL15C.GL_QUERY_RESULT);
+            org.lwjgl.opengl.GL15C.glDeleteQueries(begin);
+            org.lwjgl.opengl.GL15C.glDeleteQueries(end);
+            System.out.printf(Locale.ROOT, "Crowd GPU timeline cosmetics=%s: %.3f ms/frame%n", equipped, gpuElapsed / (MEASURE_FRAMES * 1e6));
+        }
         long emission = CosmeticsRenderer.renderCostSnapshot().values().stream().mapToLong(CosmeticsRenderer.RenderCost::totalNanos).sum();
         long addedDraws = BASELINE ? 0 : ((Number) field(CosmeticsGpuRenderer.class, "draws")).longValue() - meshDraws;
         System.out.printf(Locale.ROOT, "Crowd sample cosmetics=%s: %.3f ms, %.1f vanilla + %.1f cosmetic mesh draws/frame%n", equipped, elapsed,
@@ -338,6 +366,8 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         if (equipped && !BASELINE) System.out.printf(Locale.ROOT, "Crowd cosmetic GPU uploads: %.1f calls/frame, %.1f KiB/frame%n",
                 (((Number) field(CosmeticsGpuRenderer.class, "uploads")).longValue() - uploads) / (double) MEASURE_FRAMES,
                 (((Number) field(CosmeticsGpuRenderer.class, "uploadBytes")).longValue() - uploadBytes) / (MEASURE_FRAMES * 1024.0));
+        if (equipped && !BASELINE) System.out.printf(Locale.ROOT, "Crowd render CPU %.3f ms/frame, stream submission %.3f ms/frame%n",
+                cpuTime / (MEASURE_FRAMES * 1e6), (((Number) field(CosmeticsGpuRenderer.class, "uploadNanos")).longValue() - uploadTime) / (MEASURE_FRAMES * 1e6));
         return elapsed;
     }
 
@@ -395,8 +425,12 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         System.out.println("Cosmetic native catalog geometry: " + original + " -> " + retained + " quads");
         System.out.println("Cosmetic immutable geometry RAM: " + geometryBytes + " bytes (two independent sets: " + unsharedBytes + ")");
         long nativeBytes = ((Number) field(field(CosmeticsGpuRenderer.class, "BONES"), "capacity")).longValue();
+        nativeBytes += ((Number) field(field(CosmeticsGpuRenderer.class, "INSTANCES"), "capacity")).longValue() * 16;
         long gpuBytes = 0;
-        for (Object mesh : ((Map<?, ?>) field(CosmeticsGpuRenderer.class, "MESHES")).values()) {
+        long streamBytes = ((Number) field(field(CosmeticsGpuRenderer.class, "INSTANCES"), "capacity")).longValue() * 16 * 3;
+        for (int bytes : (int[]) field(field(CosmeticsGpuRenderer.class, "BONES"), "sizes")) streamBytes += bytes;
+        System.out.println("Cosmetic GPU stream storage: " + streamBytes + " bytes");
+        for (Object mesh : new java.util.HashSet<>(((Map<?, ?>) field(CosmeticsGpuRenderer.class, "MESHES")).values())) {
             long indices = ((Number) field(mesh, "indices")).longValue();
             long capacity = ((Number) field(mesh, "capacity")).longValue();
             nativeBytes += capacity * 16;
@@ -404,6 +438,32 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         }
         System.out.println("Cosmetic GPU staging native RAM: " + nativeBytes + " bytes; immutable GPU geometry: " + gpuBytes + " bytes");
         System.out.println("Cosmetic stream hard limit: " + field(CosmeticsGpuRenderer.class, "paletteLimit") + " bytes");
+    }
+
+    private void checkDistanceRendering(MinecraftClient client) {
+        var camera = client.gameRenderer.getCamera();
+        var pos = camera.getPos();
+        CosmeticsRenderer.beginWorldFrame(new org.joml.Matrix4f(),
+                new org.joml.Matrix4f().perspective((float) Math.PI / 2, 1, .1F, 100), camera, 0);
+        try {
+            require(CosmeticsRenderer.visibleWorld(pos.x + 10.5, pos.y, pos.z - 10, 1), "keep intersecting bounds");
+            require(!CosmeticsRenderer.visibleWorld(pos.x + 13, pos.y, pos.z - 10, 1), "reject outside bounds");
+            require(!CosmeticsRenderer.visibleWorld(pos.x, pos.y, pos.z + 20, 12), "reject behind camera");
+        } finally { CosmeticsRenderer.endWorldFrame(); }
+        for (int distance : new int[]{24, 48}) {
+            var player = new OtherClientPlayerEntity(client.world, new GameProfile(UUID.randomUUID(), "PhysicsTest"));
+            var state = new net.minecraft.client.render.entity.state.PlayerEntityRenderState();
+            state.limbAmplitudeMultiplier = 1;
+            player.setOnGround(true);
+            var physics = CosmeticsPhysics.getInstance();
+            long step = 1_000_000_000L / (distance == 24 ? 30 : 15);
+            long start = 1_000_000_000L;
+            double d = distance * distance;
+            float a = physics.sampleWorld(player, state, 0, d, start).segmentPitch();
+            float b = physics.sampleWorld(player, state, 0, d, start + step / 2).segmentPitch();
+            float c = physics.sampleWorld(player, state, 0, d, start + step).segmentPitch();
+            require(c > a && Math.abs(b - (a + c) / 2) < (c - a) * .001F, "distant spring interpolates at " + distance);
+        }
     }
 
     private void checkBulkVertices() {
@@ -467,11 +527,31 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             com.mojang.blaze3d.systems.RenderSystem.getModelViewStack().identity();
             com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
             for (String name : new String[]{"angel_wings", "butterfly_wings", "demon_wings", "frog", "red_dragon_wings", "abyssal_jellyfish_wings", "clockwork_brass_wings",
-                    "snowflake_ice_crystal_wings", "stained_glass_sunburst_wings", "astral_constellation_wings", "emerald_peacock_fan_tail", "glass_snowglobe_pet"}) {
+                    "snowflake_ice_crystal_wings", "stained_glass_sunburst_wings", "astral_constellation_wings", "emerald_peacock_fan_tail", "glass_snowglobe_pet",
+                    "pastel_pink_pleated_hoodie", "pastel_blue_goth_mitts", "pastel_pink_platform_stockings", "void_rings"}) {
                 var entry = CosmeticsState.getInstance().resolveEntry(name);
                 var model = BlockbenchWingModel.load(entry.file(), entry.textureVariant(), entry.type(), entry.attachmentGroup());
                 try {
                     model.registerTextures("gpu-pixel-check-" + name);
+                    if (name.equals("angel_wings") && (boolean) field(CosmeticsGpuRenderer.class, "enabled")) {
+                        var copy = BlockbenchWingModel.load(entry.file(), entry.textureVariant(), entry.type(), entry.attachmentGroup());
+                        Object first = ((List<?>) field(model, "textures")).getFirst();
+                        var id = (net.minecraft.util.Identifier) field(first, "id");
+                        int glId = client.getTextureManager().getTexture(id).getGlId();
+                        try {
+                            copy.registerTextures("duplicate-" + name);
+                            require(id.equals(field(((List<?>) field(copy, "textures")).getFirst(), "id")), "identical images share their texture");
+                            var matrices = new MatrixStack();
+                            model.animate("idle", .1875);
+                            copy.animate("idle", .1875);
+                            try (var original = captureModel(client, model, matrices, 0x00F000F0, CosmeticsRenderer.STATIC_POSE, true, 0, entry.type());
+                                 var duplicate = captureModel(client, copy, matrices, 0x00F000F0, CosmeticsRenderer.STATIC_POSE, true, 0, entry.type())) {
+                                var meshes = (Map<?, ?>) field(CosmeticsGpuRenderer.class, "MESHES");
+                                require(meshes.size() > new java.util.HashSet<>(meshes.values()).size(), "identical models reuse a GPU mesh");
+                            }
+                        } finally { copy.close(); }
+                        require(GL11C.glIsTexture(glId), "closing one texture owner preserves the other");
+                    }
                     for (int scenario = 0; scenario < 10; scenario++) {
                         double time = (scenario & 1) == 0 ? .1875 : 1.48;
                         int light = scenario < 2 ? 0x00F000F0 : 0x007000D0;
@@ -488,8 +568,8 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                             case 6, 7 -> new CosmeticsPhysics.Pose(6, -4, 0, 0, 1);
                             default -> new CosmeticsPhysics.Pose(4.5F, -8.25F);
                         };
-                        try (var cpu = captureModel(client, model, matrices, light, pose, false, scenario);
-                             var gpu = captureModel(client, model, matrices, light, pose, true, scenario)) {
+                        try (var cpu = captureModel(client, model, matrices, light, pose, false, scenario, entry.type());
+                             var gpu = captureModel(client, model, matrices, light, pose, true, scenario, entry.type())) {
                             int visible = 0, changed = 0;
                             for (int y = 0; y < cpu.getHeight(); y++) for (int x = 0; x < cpu.getWidth(); x++) {
                                 int a = cpu.getColorArgb(x, y), b = gpu.getColorArgb(x, y);
@@ -520,6 +600,8 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
     }
 
     private void checkGpuIndexRanges() {
+        System.out.println("Cosmetics GL: " + GL11C.glGetString(GL11C.GL_RENDERER) + " / "
+                + GL11C.glGetString(GL11C.GL_VERSION) + ", base instance=" + field(CosmeticsGpuRenderer.class, "baseInstance"));
         CosmeticsGpuRenderer.begin();
         if (CosmeticsGpuRenderer.consumer(RenderLayer.getEntityCutoutNoCull(net.minecraft.util.Identifier.ofVanilla("textures/misc/white.png"))) == null) return;
         for (int quads : new int[]{16384, 16385}) {
@@ -558,18 +640,38 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
     }
 
     private static net.minecraft.client.texture.NativeImage captureModel(MinecraftClient client, BlockbenchWingModel model, MatrixStack matrices,
-                                                                        int light, CosmeticsPhysics.Pose pose, boolean gpu, int scenario) {
+                                                                        int light, CosmeticsPhysics.Pose pose, boolean gpu, int scenario,
+                                                                        CosmeticsState.CosmeticType type) {
         var framebuffer = client.getFramebuffer();
         framebuffer.setClearColor(0, 0, 0, 1);
         com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
         framebuffer.clear(); framebuffer.beginWrite(true);
         try (var allocator = new BufferAllocator(4096)) {
             var cpu = net.minecraft.client.render.VertexConsumerProvider.immediate(allocator);
-            if (gpu) CosmeticsWorldBatch.begin(cpu);
+            // Both arms must submit opaque geometry before either arm's translucent rings.
+            boolean worldCpu = !gpu && type == CosmeticsState.CosmeticType.HAND_EFFECT;
+            if (worldCpu) {
+                Object enabled = field(CosmeticsGpuRenderer.class, "enabled");
+                setField(CosmeticsGpuRenderer.class, "enabled", false);
+                try { CosmeticsWorldBatch.begin(cpu); }
+                finally { setField(CosmeticsGpuRenderer.class, "enabled", enabled); }
+            } else if (gpu) CosmeticsWorldBatch.begin(cpu);
             int paletteLimit = gpu ? ((Number) field(CosmeticsGpuRenderer.class, "paletteLimit")).intValue() : 0;
             if (gpu && scenario == 8) setField(CosmeticsGpuRenderer.class, "paletteLimit", 2048);
             net.minecraft.client.render.VertexConsumerProvider consumers = cpu;
-            if (scenario < 4) {
+            if (type == CosmeticsState.CosmeticType.JACKET || type == CosmeticsState.CosmeticType.GLOVES
+                    || type == CosmeticsState.CosmeticType.BOOTS || type == CosmeticsState.CosmeticType.HAND_EFFECT) {
+                boolean legs = type == CosmeticsState.CosmeticType.BOOTS;
+                boolean slim = !legs && (scenario & 1) != 0;
+                if (type == CosmeticsState.CosmeticType.JACKET) model.renderBodyAttachment("body_attachment", matrices, consumers, light);
+                for (int side : new int[]{-1, 1}) {
+                    matrices.push();
+                    matrices.translate(side * (legs ? .21 : .44), 0, 0);
+                    String marker = (side < 0 ? "right" : "left") + (legs ? "_leg_attachment" : "_arm_attachment");
+                    model.renderLimb(marker, matrices, consumers, light, slim);
+                    matrices.pop();
+                }
+            } else if (scenario < 4) {
                 model.render(matrices, consumers, light, pose, matrices.peek());
             } else {
                 // Different poses and LOD masks share one draw, across native-buffer reallocations.
@@ -592,6 +694,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                 }
             }
             cpu.draw();
+            if (worldCpu) CosmeticsWorldBatch.end();
             if (gpu) {
                 int active = GL11C.glGetInteger(org.lwjgl.opengl.GL13C.GL_ACTIVE_TEXTURE);
                 com.mojang.blaze3d.platform.GlStateManager._activeTexture(org.lwjgl.opengl.GL13C.GL_TEXTURE3);

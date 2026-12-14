@@ -44,4 +44,10 @@ final class CosmeticsLod {
         double rate = distanceSq <= 32.0D * 32.0D ? 30.0D : 15.0D;
         return Math.floor(time * rate) / rate;
     }
+
+    /** Physics update period; interpolation keeps the displayed pose continuous. */
+    static double physicsInterval(double distanceSq) {
+        if (!(distanceSq > 16.0D * 16.0D) || !Double.isFinite(distanceSq)) return 0.0D;
+        return distanceSq <= 32.0D * 32.0D ? 1.0D / 30.0D : 1.0D / 15.0D;
+    }
 }

@@ -82,7 +82,7 @@ public final class CosmeticsState {
         } else {
             limbSelections.put(entry.type(), entry.name());
             save();
-            if (entry.type() == CosmeticType.PET && isPetEquipped()) CosmeticsSyncService.getInstance().publishLocalState();
+            if (equippedLimbs.contains(entry.type())) CosmeticsSyncService.getInstance().publishLocalState();
         }
     }
 
@@ -121,7 +121,7 @@ public final class CosmeticsState {
         return selectedWing;
     }
 
-    /** Deprecated wire slot retained for the unchanged cosmetics sync payload. */
+    /** Deprecated compatibility method for local callers. */
     @Deprecated
     public synchronized String getSelectedCape() {
         return NONE;
@@ -155,7 +155,6 @@ public final class CosmeticsState {
         return hatEquipped && !NONE.equalsIgnoreCase(selectedHat);
     }
 
-    /** Shares the existing pet wire slot; extra wearable slots remain local. */
     public synchronized boolean isPetEquipped() {
         return equippedLimbs.contains(CosmeticType.PET);
     }
@@ -183,7 +182,7 @@ public final class CosmeticsState {
             if (equipped) equippedLimbs.add(entry.type());
             else equippedLimbs.remove(entry.type());
             save();
-            if (entry.type() == CosmeticType.PET) CosmeticsSyncService.getInstance().publishLocalState();
+            CosmeticsSyncService.getInstance().publishLocalState();
             return;
         }
         save();

@@ -25,7 +25,17 @@ public final class CosmeticsSyncChecks {
         UUID id = UUID.randomUUID();
         JsonObject event = new JsonObject();
         event.addProperty("playerUuid", id.toString());
-        event.addProperty("cosmetic", "none|none|none|glass_snowglobe_pet");
+        var outfit = new java.util.EnumMap<CosmeticsState.CosmeticType, String>(CosmeticsState.CosmeticType.class);
+        for (var item : CosmeticsCatalog.entries()) {
+            outfit.put(item.type(), item.id());
+            String encoded = CosmeticIds.encode(outfit::get);
+            check(CosmeticIds.decode(encoded, true).equals(outfit), "round trip " + item.id());
+        }
+        String full = CosmeticIds.encode(outfit::get);
+        check(full.equals("p211722131340f51560f70f811911a0eb10c11d11"), "server slot ranges changed");
+        check(CosmeticIds.decode("none|none|none|glass_snowglobe_pet", true).isEmpty(), "legacy ID accepted");
+        check(CosmeticIds.decode("p2101102", true).isEmpty(), "duplicate slot accepted");
+        event.addProperty("cosmetic", full);
         event.addProperty("equipped", true);
         event.addProperty("updatedAt", 1L);
         event.addProperty("source", "other");
@@ -36,6 +46,13 @@ public final class CosmeticsSyncChecks {
         event.remove("source");
         sync.acceptEvent(event);
         check(states.containsKey(id) && confirmed.containsKey(id), "legacy event ignored");
+        outfit.forEach((type, name) -> check(name.equals(sync.selectionFor(id, type)), "missing " + type));
+        event.addProperty("source", "phaze");
+        event.addProperty("cosmetic", CosmeticIds.encode(type -> null));
+        event.addProperty("equipped", false);
+        event.addProperty("updatedAt", 2L);
+        sync.acceptEvent(event);
+        outfit.forEach((type, name) -> check(sync.selectionFor(id, type) == null, "not cleared " + type));
 
         int epoch = (int) field(sync, "cacheEpoch");
         sync.requestRefresh();

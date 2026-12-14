@@ -72,9 +72,9 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private static final float CARD_GAP = 4.0F;
     private static final float CARD_CAPTION_HEIGHT = 16.0F;
     private static final float ITEM_PICKER_REDUCTION = 1.11F;
-    private static final Identifier ICON_ALL = Identifier.of("phaze", "textures/cosmetics/category_all.png");
-    private static final Identifier ICON_WINGS = Identifier.of("phaze", "textures/cosmetics/category_wings.png");
-    private static final Identifier ICON_HATS = Identifier.of("phaze", "textures/cosmetics/category_hats.png");
+    private static final Identifier[] CATEGORY_ICONS = java.util.Arrays.stream(CATEGORIES)
+            .map(name -> Identifier.of("phaze", "textures/cosmetics/category_" + name.toLowerCase(Locale.ROOT) + ".png"))
+            .toArray(Identifier[]::new);
     private static final Identifier ICON_SORT_ASC = Identifier.of("phaze", "textures/cosmetics/sort_ascending.png");
     private static final Identifier ICON_SORT_DESC = Identifier.of("phaze", "textures/cosmetics/sort_descending.png");
     private static final Identifier ICON_EYE = Identifier.of("phaze", "textures/cosmetics/eye.png");
@@ -282,7 +282,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 fill(context, tab, fill, UNIT / 2.0F);
             }
             int textColor = selected ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED;
-            drawCategoryGlyph(context, label, tab.x + UNIT, tab.centerY() - UNIT, textColor);
+            UiMsdfIconAtlas.renderIconInkFitted(context, CATEGORY_ICONS[i], tab.x + GAP, tab.centerY(),
+                    GAP, GAP, applyGlobalAlpha(textColor));
             String count = " (" + categoryCount(label) + ")";
             float countWidth = MsdfFonts.medium().getWidth(count, 5.6F);
             String caption = fitText(MsdfFonts.medium(), categoryLabel(label), 5.6F,
@@ -309,17 +310,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             case "JACKETS" -> entry.category() == CosmeticsCatalog.Category.JACKETS;
             default -> true;
         }).count();
-    }
-
-    private void drawCategoryGlyph(DrawContext context, String label, float x, float y, int color) {
-        Identifier icon = switch (label) {
-            case "WINGS" -> ICON_WINGS;
-            case "HATS" -> ICON_HATS;
-            case "ACCESSORIES" -> ICON_HATS;
-            default -> ICON_ALL;
-        };
-        UiMsdfIconAtlas.renderIcon(context, icon, x, y, GAP, GAP,
-                applyGlobalAlpha(color), true);
     }
 
     private static String categoryLabel(String category) {
@@ -824,10 +814,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         return animation.getOutputFloat();
     }
 
-    private static int darkControlSurface(float emphasis) {
-        return MenuStyle.mix(MenuStyle.PANEL_BG | 0xFF000000, 0xFF000000, 0.22F + emphasis);
-    }
-
     private void stroke(DrawContext context, float x1, float y1, float x2, float y2, int color) {
         BatchedRectangle.flushIfBatching();
         MatrixStack matrices = context.getMatrices();
@@ -844,11 +830,15 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
+    private static int buttonSurface(boolean active, float hover) {
+        return MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
+                MenuStyle.TEXT_PRIMARY, (active ? 0.035F : 0) + hover * 0.07F);
+    }
+
     private void iconButton(DrawContext context, Rect bounds, String icon, boolean active, int mouseX, int mouseY) {
         int color = active ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED;
         float hover = hoverProgress("button:" + bounds.x + ":" + bounds.y, bounds.contains(mouseX, mouseY));
-        fill(context, bounds, MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
-                MenuStyle.TEXT_PRIMARY, (active ? 0.035F : 0) + hover * 0.07F), 3);
+        fill(context, bounds, buttonSurface(active, hover), 3);
         float cx = bounds.centerX(), cy = bounds.centerY();
         switch (icon) {
             case "cross" -> {
@@ -868,7 +858,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         context.getMatrices().push();
         try {
             context.getMatrices().translate(0, 0, 800);
-            fill(context, tip, darkControlSurface(0.1F), 3);
+            fill(context, tip, MenuStyle.mix(MenuStyle.PANEL_BG | 0xFF000000, 0xFF000000, 0.16F), 3);
             centeredText(context, label, 5.6F, tip, MenuStyle.TEXT_PRIMARY);
             BatchedRectangle.flushIfBatching();
         } finally {
@@ -898,8 +888,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             fill(context, new Rect(caret, layout.search.y + 5, 0.6F, 8), MenuStyle.TEXT_PRIMARY, 0);
         }
         float sortHover = hoverProgress("sort", layout.sort.contains(mouseX, mouseY));
-        fill(context, layout.sort, MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
-                MenuStyle.TEXT_PRIMARY, sortHover * 0.07F), UNIT);
+        fill(context, layout.sort, buttonSurface(false, sortHover), UNIT);
         UiMsdfIconAtlas.renderIconInkFitted(context, sortDescending ? ICON_SORT_DESC : ICON_SORT_ASC,
                 layout.sort.x + 9, layout.sort.centerY(), 8, 8, applyGlobalAlpha(MenuStyle.TEXT_MUTED));
         text(context, sortDescending ? "Z-A" : "A-Z", 5.4F, layout.sort.x + 17,
@@ -936,11 +925,10 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             context.getMatrices().translate(0, -UNIT * (1 - progress), 900);
             // One shared progress controls the whole popup, with no per-row reveal or cached text.
             globalAlpha *= progress;
-            fill(context, menu, darkControlSurface(0), UNIT);
+            fill(context, menu, buttonSurface(false, 0), UNIT);
             for (int i = 0; i < 2; i++) {
                 Rect option = layout.sortOption(i);
-                fill(context, option, darkControlSurface(((i == 1) == sortDescending ? 0.07F : 0)
-                        + hovers[i] * 0.1F), 3);
+                if (hovers[i] > 0) fill(context, option, buttonSurface(false, hovers[i]), 3);
                 UiMsdfIconAtlas.renderIconInkFitted(context, i == 0 ? ICON_SORT_ASC : ICON_SORT_DESC,
                         option.x + GAP, option.centerY(), 7, 7, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY));
                 text(context, labels[i], 5.2F, option.x + 16,
@@ -1048,15 +1036,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         Main.getInstance().getScissorManager().push(context.getMatrices().peek().getPositionMatrix(),
                 rail.x, rail.y, rail.width * progress, rail.height);
         try {
-            fill(context, rail, darkControlSurface(0), 3);
+            fill(context, rail, buttonSurface(itemPickerOpen, 0), 3);
             for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
                 Rect slot = layout.itemTypeRect(i);
                 float hover = hoverProgress("item-type:" + i, overRail && slot.contains(mouseX, mouseY));
-                float selected = materialPickerOpen && i == selectedItemType ? 0.04F : 0;
-                fill(context, slot, darkControlSurface(selected + hover * 0.1F), 3);
+                if (hover > 0) fill(context, slot, buttonSurface(itemPickerOpen, hover), 3);
                 drawItem(context, new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]), slot, 0.15F + 0.85F * hover);
             }
-            iconButton(context, layout.itemClear(), "cross", false, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
+            iconButton(context, layout.itemClear(), "cross", itemPickerOpen, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
         } finally {
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().pop();
@@ -1074,12 +1061,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             Main.getInstance().getScissorManager().push(context.getMatrices().peek().getPositionMatrix(),
                     materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
             try {
-                fill(context, materialRail, darkControlSurface(0), 3);
+                fill(context, materialRail, buttonSurface(itemPickerOpen, 0), 3);
                 for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
                     Rect slot = layout.materialRect(i);
                     float hover = hoverProgress("item-material:" + i,
                             overMaterials && slot.contains(mouseX, mouseY));
-                    fill(context, slot, darkControlSurface((i == selectedMaterial ? 0.04F : 0) + hover * 0.1F), 3);
+                    if (hover > 0) fill(context, slot, buttonSurface(itemPickerOpen, hover), 3);
                     drawItem(context, new ItemStack(PREVIEW_ITEMS[selectedItemType][i]), slot, 0.15F + 0.85F * hover);
                 }
             } finally {
