@@ -98,11 +98,19 @@ public final class CosmeticsSyncChecks {
 
         var retry = CosmeticsSyncService.class.getDeclaredMethod("retryPublish", int.class);
         retry.setAccessible(true);
-        for (int status : new int[]{429, 503, 0}) {
+        long firstClick = System.currentTimeMillis();
+        sync.publishLocalState();
+        sync.publishLocalState();
+        check(sync.publicationDue(firstClick), "repeated clicks postponed the next tick");
+        long transientDelay = 500;
+        for (int status : new int[]{429, 503, 0, 408, 503, 0, 0}) {
             long before = System.currentTimeMillis();
             retry.invoke(sync, status);
-            long delay = status == 429 ? 65_000L : 5_000L;
+            long delay = status == 429 ? 65_000L : transientDelay;
+            if (status != 429) transientDelay = Math.min(5_000, transientDelay * 2);
             long deadline = (long) field(sync, "nextPublishAllowedMs");
+            sync.publishLocalState();
+            check(!sync.publicationDue(deadline - 1) && sync.publicationDue(deadline), "change skipped retry cooldown");
             check(deadline >= before + delay && deadline <= System.currentTimeMillis() + delay
                     && (long) field(sync, "publishAfterMs") < Long.MAX_VALUE, "incorrect retry for " + status);
         }

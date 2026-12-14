@@ -87,6 +87,7 @@ public final class CosmeticsSyncService {
     private boolean cacheChanged;
 
     private volatile boolean publishInFlight;
+    private long publishRetryMs = 500L;
     private volatile long nextPublishAllowedMs;
     private volatile long publishAfterMs = Long.MAX_VALUE;
     private UUID localPlayerUuid;
@@ -123,7 +124,7 @@ public final class CosmeticsSyncService {
         }
 
         long now = System.currentTimeMillis();
-        if (!publishInFlight && now >= publishAfterMs && now >= nextPublishAllowedMs) {
+        if (publicationDue(now)) {
             prepareLocalState(currentUuid);
         }
         if (now - lastRosterCheckMs < ROSTER_CHECK_MS) return;
@@ -152,12 +153,13 @@ public final class CosmeticsSyncService {
         if (query(unknown, roster, live)) pendingSinceMs = 0L;
     }
 
-    /**
-     * Coalesces setSelected + setEquipped into one write. A quick series of UI
-     * clicks pushes back the deadline until the next quiet client tick.
-     */
+    /** Snapshot the final outfit on the next tick, even during continuous changes. */
     public void publishLocalState() {
-        publishAfterMs = System.currentTimeMillis() + 50L;
+        publishAfterMs = 0L;
+    }
+
+    boolean publicationDue(long now) {
+        return !publishInFlight && now >= publishAfterMs && now >= nextPublishAllowedMs;
     }
 
     /** Called on SSE {@code hello}: anything may have changed while the stream was down. */
@@ -239,6 +241,10 @@ public final class CosmeticsSyncService {
     private void sendLocalState(UUID playerUuid, Publication payload) {
         try {
             if (payload.equals(publishedPayloads.get(playerUuid))) return;
+            // An ambiguous timeout may have applied the write. A switch back to the
+            // last acknowledged outfit must still send a corrective publication.
+            publishedPayloads.remove(playerUuid);
+            nextPublishAllowedMs = System.currentTimeMillis() + 125L;
             JsonObject body = new JsonObject();
             body.addProperty("clientId", payload.clientId);
             body.addProperty("playerUuid", playerUuid.toString());
@@ -246,11 +252,12 @@ public final class CosmeticsSyncService {
             body.addProperty("cosmetic", payload.cosmetic);
             body.addProperty("equipped", payload.equipped);
             request(payload.apiBase, "/api/cosmetics/state", body);
+            publishRetryMs = 500L;
             publishedPayloads.putLast(playerUuid, payload);
             if (publishedPayloads.size() > 64) publishedPayloads.pollFirstEntry();
         } catch (HttpStatusException error) {
             LOG.debug("state publish rejected: HTTP {}", error.status);
-            if (error.status == 429 || error.status >= 500) retryPublish(error.status);
+            if (error.status == 408 || error.status == 429 || error.status >= 500) retryPublish(error.status);
         } catch (Throwable error) {
             LOG.debug("state publish failed: {}", error.toString());
             retryPublish(0);
@@ -260,8 +267,9 @@ public final class CosmeticsSyncService {
     }
 
     private void retryPublish(int status) {
-        nextPublishAllowedMs = System.currentTimeMillis()
-                + (status == 429 ? RATE_LIMITED_BACKOFF_MS : FAILURE_BACKOFF_MIN_MS);
+        long delay = status == 429 ? RATE_LIMITED_BACKOFF_MS : publishRetryMs;
+        if (status != 429) publishRetryMs = Math.min(FAILURE_BACKOFF_MIN_MS, publishRetryMs * 2);
+        nextPublishAllowedMs = System.currentTimeMillis() + delay;
         publishLocalState();
     }
 
@@ -388,10 +396,12 @@ public final class CosmeticsSyncService {
     private JsonObject request(String base, String path, JsonObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create(base + path).toURL().openConnection();
+        boolean consumed = false;
         try {
+            boolean publishing = path.equals("/api/cosmetics/state");
             connection.setRequestMethod("POST");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setConnectTimeout(publishing ? 3_000 : CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(publishing ? 3_000 : READ_TIMEOUT_MS);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
@@ -415,12 +425,14 @@ public final class CosmeticsSyncService {
                 while ((count = reader.read(buffer)) >= 0) {
                     json.append(buffer, 0, count);
                 }
+                consumed = true;
                 if (json.isEmpty()) return new JsonObject();
                 JsonElement parsed = JsonParser.parseString(json.toString());
                 return parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
             }
         } finally {
-            connection.disconnect();
+            // Closing a fully read stream returns its socket to the JDK keep-alive pool.
+            if (!consumed) connection.disconnect();
         }
     }
 
