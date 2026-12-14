@@ -9,8 +9,6 @@ import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Fog;
-import net.minecraft.client.render.FrameGraphBuilder;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -44,7 +42,6 @@ import vorga.phazeclient.implement.features.modules.hud.NametagHud;
 import vorga.phazeclient.implement.features.modules.other.BlockOverlay;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
 import vorga.phazeclient.implement.features.modules.other.MotionBlur;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 
@@ -55,11 +52,12 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.util.math.Box;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 /**
  * Consolidated mixin for {@link WorldRenderer}, merging:
  * <ul>
- *   <li>WeatherChanger ({@code renderWeather} cancel)</li>
+ *   <li>WeatherChanger sky opacity</li>
  *   <li>MotionBlur (frame-pair matrix capture on {@code render})</li>
  *   <li>HitRange (self-circle on {@code renderEntities} TAIL) -
  *       ported from <a href="https://github.com/uku3lig/hitrange">uku's
@@ -93,21 +91,11 @@ public abstract class WorldRendererMixin {
     @Unique private boolean phaze$motionHistoryValid;
     @Unique private Object phaze$lastScreen;
 
-    // ---------------------------------------------------------------
-    // WeatherChanger: cancel weather render when Clear is forced
-    // ---------------------------------------------------------------
-
-    @Inject(method = "renderWeather", at = @At("HEAD"), cancellable = true)
-    private void phaze$cancelWeatherIfClear(FrameGraphBuilder builder, Vec3d cameraPos, float tickDelta, Fog fog, CallbackInfo ci) {
-        NoRender noRender = NoRender.getInstance();
-        if (noRender != null && noRender.isEnabled() && noRender.rain.isValue()) {
-            ci.cancel();
-            return;
-        }
-        WeatherChanger weatherChanger = WeatherChanger.getInstance();
-        if (weatherChanger.isWeatherOverrideActive() && weatherChanger.weatherType.getSelected().equals("Clear")) {
-            ci.cancel();
-        }
+    // Sky frame-graph callback in Yarn 1.21.4.
+    @ModifyExpressionValue(method = "method_62215", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/world/ClientWorld;getRainGradient(F)F"), require = 1)
+    private float phaze$skyRain(float original) {
+        return WeatherChanger.visualRain(original);
     }
 
     // ---------------------------------------------------------------

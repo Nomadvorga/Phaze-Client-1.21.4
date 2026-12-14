@@ -43,6 +43,7 @@ public abstract class DebugHudMixin {
     /** Replace only the text columns; vanilla keeps rendering the F3+1/2/3 charts. */
     @Inject(method = "drawLeftText", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$replaceDebugText(DrawContext context, CallbackInfo ci) {
+        if (!((DebugHud) (Object) this).shouldShowDebugHud()) return;
         BetterF3 module = BetterF3.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
@@ -53,6 +54,7 @@ public abstract class DebugHudMixin {
 
     @Inject(method = "drawRightText", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$hideVanillaRightText(DrawContext context, CallbackInfo ci) {
+        if (!((DebugHud) (Object) this).shouldShowDebugHud()) return;
         BetterF3 module = BetterF3.getInstance();
         if (module != null && module.isEnabled()) {
             ci.cancel();

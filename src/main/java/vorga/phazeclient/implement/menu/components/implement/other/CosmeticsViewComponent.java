@@ -23,6 +23,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
+import vorga.phazeclient.api.system.animation.FrameRepaint;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
@@ -37,6 +38,7 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsCatalog;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.menu.MenuStyle;
+import vorga.phazeclient.implement.menu.MenuFrameCache;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 
@@ -195,7 +197,9 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
         // Hand prewarmed (background-decoded) assets to the GL side a couple
         // at a time; keeps first-open frames free of upload spikes.
-        CosmeticsRenderer.uploadPrewarmed(2);
+        if (CosmeticsRenderer.uploadPrewarmed(2) > 0) FrameRepaint.now();
+        if (settingsPanel.shouldRender() || draggingPreview || draggingCatalogScrollbar) FrameRepaint.now();
+        if (searchFocused) FrameRepaint.blink(500L);
 
         float inheritedAlpha = globalAlpha;
         globalAlpha *= pageAnimation.getOutputFloat();
@@ -512,7 +516,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             );
             return;
         }
+        if (!CosmeticsRenderer.isCatalogModelReady(selection)) {
+            FrameRepaint.now();
+            return;
+        }
         if (livePreviewFallback.contains(normalizedSelection)) {
+            FrameRepaint.now();
             CosmeticsRenderer.renderCatalogModel(
                     context, selection,
                     previewX, previewY, previewW, previewH,
@@ -573,6 +582,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 livePreviewFallback.add(normalizedSelection);
             }
         }
+        // Keep the two-card upload budget moving, then wake at the next visible model's deadline.
+        if (!snapshot.populated || snapshot.hash != visualHash) FrameRepaint.now();
+        else if (!settingsPanel.shouldRender()) {
+            FrameRepaint.at(catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, now) + CATALOG_IDLE_REFRESH_NS);
+        }
         CardSnapshotCache.blit(
                 context, snapshot,
                 previewX, previewY, previewW, previewH,
@@ -585,7 +599,16 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         fill(context, panel, MenuStyle.PANEL_SIDEBAR, UNIT);
         fill(context, layout.outfit, MenuStyle.PANEL_CHIP, UNIT);
         centeredText(context, tr("Образ #1", "Outfit #1"), 6.2F, layout.outfit, MenuStyle.TEXT_MUTED);
-        renderPlayerPreview(context, layout);
+        float previewAlpha = globalAlpha;
+        MenuFrameCache.island(context, live -> {
+            float previous = globalAlpha;
+            try {
+                globalAlpha = previewAlpha;
+                renderPlayerPreview(live, layout);
+            } finally {
+                globalAlpha = previous;
+            }
+        });
         iconButton(context, layout.hideEquipped, hideEquippedCosmetics ? "eye_slash" : "eye",
                 hideEquippedCosmetics, mouseX, mouseY);
         if (!CosmeticsState.NONE.equals(previewSelection)) {
@@ -1020,6 +1043,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         float progress = itemPickerAnimation.getOutputFloat();
         if (progress < 0.002F) return;
         Rect rail = layout.itemRail();
+        boolean overRail = itemPickerOpen && inViewport(mouseX, mouseY, rail.x, rail.y, rail.width * progress, rail.height);
         BatchedRectangle.flushIfBatching();
         Main.getInstance().getScissorManager().push(context.getMatrices().peek().getPositionMatrix(),
                 rail.x, rail.y, rail.width * progress, rail.height);
@@ -1027,23 +1051,25 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             fill(context, rail, darkControlSurface(0), 3);
             for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
                 Rect slot = layout.itemTypeRect(i);
-                float hover = hoverProgress("item-type:" + i, itemPickerOpen && slot.contains(mouseX, mouseY));
+                float hover = hoverProgress("item-type:" + i, overRail && slot.contains(mouseX, mouseY));
                 float selected = materialPickerOpen && i == selectedItemType ? 0.04F : 0;
                 fill(context, slot, darkControlSurface(selected + hover * 0.1F), 3);
                 drawItem(context, new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]), slot, 0.15F + 0.85F * hover);
             }
-            iconButton(context, layout.itemClear(), "cross", false, mouseX, mouseY);
+            iconButton(context, layout.itemClear(), "cross", false, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
         } finally {
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().pop();
         }
         for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
-            tooltip(context, layout.itemTypeRect(i), new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]).getName().getString(), mouseX, mouseY);
+            if (overRail) tooltip(context, layout.itemTypeRect(i), new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]).getName().getString(), mouseX, mouseY);
         }
-        if (itemPickerOpen) tooltip(context, layout.itemClear(), tr("Убрать предмет", "No item selected"), mouseX, mouseY);
+        if (overRail) tooltip(context, layout.itemClear(), tr("Убрать предмет", "No item selected"), mouseX, mouseY);
         float materialProgress = materialPickerAnimation.getOutputFloat();
         if (materialProgress > 0.002F) {
             Rect materialRail = layout.materialRail();
+            boolean overMaterials = materialPickerOpen && itemPickerOpen && inViewport(mouseX, mouseY,
+                    materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().push(context.getMatrices().peek().getPositionMatrix(),
                     materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
@@ -1052,7 +1078,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
                     Rect slot = layout.materialRect(i);
                     float hover = hoverProgress("item-material:" + i,
-                            materialPickerOpen && itemPickerOpen && slot.contains(mouseX, mouseY));
+                            overMaterials && slot.contains(mouseX, mouseY));
                     fill(context, slot, darkControlSurface((i == selectedMaterial ? 0.04F : 0) + hover * 0.1F), 3);
                     drawItem(context, new ItemStack(PREVIEW_ITEMS[selectedItemType][i]), slot, 0.15F + 0.85F * hover);
                 }
@@ -1061,7 +1087,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 Main.getInstance().getScissorManager().pop();
             }
             for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
-                tooltip(context, layout.materialRect(i), new ItemStack(PREVIEW_ITEMS[selectedItemType][i]).getName().getString(), mouseX, mouseY);
+                if (overMaterials) tooltip(context, layout.materialRect(i), new ItemStack(PREVIEW_ITEMS[selectedItemType][i]).getName().getString(), mouseX, mouseY);
             }
         }
     }

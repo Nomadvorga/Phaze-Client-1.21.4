@@ -56,18 +56,10 @@ public class TextComponent extends AbstractSettingComponent {
         // since we last claimed focus. Single global counter, so
         // the most recently clicked input is always the one whose
         // myActivationId == ACTIVE_TEXT_COMPONENT_ID.
-        if (typing && myActivationId != ACTIVE_TEXT_COMPONENT_ID) {
+        if (typing && !isTyping()) {
             clearFocus();
         }
-        if (!typing && !setting.getTabCompletions().isEmpty()) {
-            String stored = setting.getText() == null ? "" : setting.getText();
-            if (!stored.equals(text)) {
-                text = stored;
-                cursorPosition = Math.min(cursorPosition, text.length());
-                clearSelection();
-                completion.reset();
-            }
-        }
+        if (!typing) refreshStoredText();
 
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 
@@ -75,7 +67,7 @@ public class TextComponent extends AbstractSettingComponent {
         float textOffset = animatedTextOffset(isModified);
 
         MatrixStack matrix = context.getMatrices();
-        FontRenderer font = GuiFonts.getSize(12);
+        var font = GuiFonts.getSize(12);
 
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
@@ -84,18 +76,16 @@ public class TextComponent extends AbstractSettingComponent {
         // text input, request the I-beam while the pointer is over
         // that specific rectangle (or while typing). The end-of-frame
         // commit lives in ScreenCursorMixin.
-        boolean overInputRect = MathUtil.isHovered(mouseX, mouseY,
-                x + width - 61.5F, y + height / 2.0F - 6.0F, 53.0F, 12.0F);
+        rectWidth = setting.isNameOverride() ? Math.clamp(width * 0.35F, 53F, 108F) : 53F;
+        rectX = x + width - rectWidth - 8.5F;
+        rectY = y + height / 2 - 6.0F;
+        rectHeight = 12.0F;
+        boolean overInputRect = MathUtil.isHovered(mouseX, mouseY, rectX, rectY, rectWidth, rectHeight);
         if (overInputRect || typing) {
             vorga.phazeclient.api.system.cursor.CursorManager.requestBeam();
         }
 
         renderSettingCard(context, typing ? 1.0f : 0.0f, hoverProgress);
-
-        this.rectX = x + width - 61.5F;
-        this.rectY = y + height / 2 - 6.0F;
-        this.rectWidth = 53.0F;
-        this.rectHeight = 12.0F;
 
         rectangle.render(ShapeProperties.create(matrix, rectX, rectY, rectWidth, rectHeight)
                 .round(2).thickness(1.1F)
@@ -118,15 +108,20 @@ public class TextComponent extends AbstractSettingComponent {
         // actually receive the press, so a single drag gesture only
         // ever updates one input's cursor. Mouse-released clears
         // the flag.
-        if (dragging) {
+        if (dragging && mouseX != INACTIVE_MOUSE) {
             cursorPosition = getCursorIndexAt(mouseX);
             if (selectionStart == -1) selectionStart = cursorPosition;
             selectionEnd = cursorPosition;
         }
 
-        updateXOffset(font, cursorPosition);
+        boolean previewName = setting.isNameOverride() && !typing;
+        if (previewName) xOffset = 0;
+        else updateXOffset(font, cursorPosition);
 
         String displayText = text.isEmpty() ? (setting.getText() == null ? "" : setting.getText()) : text;
+        if (previewName && !displayText.isEmpty()) {
+            displayText = Character.toUpperCase(displayText.charAt(0)) + displayText.substring(1);
+        }
         float inputTextY = centeredTextY(font, displayText.isEmpty() ? "I" : displayText, rectY, rectHeight);
         float cursorTop = inputTextY - 2.5F;
         float cursorHeight = Math.max(7.0F, renderedTextHeight(font, "I"));
@@ -149,9 +144,7 @@ public class TextComponent extends AbstractSettingComponent {
             int start = Math.max(0, Math.min(getStartOfSelection(), text.length()));
             int end = Math.max(0, Math.min(getEndOfSelection(), text.length()));
             if (start < end) {
-                float selectionXStart = rectX + 3 - xOffset + font.getStringWidth(text.substring(0, start));
-                float selectionXEnd = rectX + 3 - xOffset + font.getStringWidth(text.substring(0, end));
-                float selectionWidth = selectionXEnd - selectionXStart;
+                var selection = MenuStyle.selection(font.msdfFont(), font.msdfSize(), text, start, end);
 
                 // Center the highlight on the rect itself; using
                 // the baseline-shifted {@code cursorTop} pinned the
@@ -159,18 +152,14 @@ public class TextComponent extends AbstractSettingComponent {
                 // the rect's line box.
                 float selSelH = Math.max(8.0F, cursorHeight + 2.0F);
                 float selSelY = rectY + (rectHeight - selSelH) * 0.5F;
-                rectangle.render(ShapeProperties.create(matrix, selectionXStart, selSelY, selectionWidth, selSelH)
+                rectangle.render(ShapeProperties.create(matrix, rectX + 3 - xOffset + selection.x(), selSelY, selection.width(), selSelH)
                         .color(MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, currentAlpha))
                         .build());
             }
         }
 
-        font.drawString(context.getMatrices(), text, rectX + 3 - xOffset, inputTextY,
+        font.drawString(context.getMatrices(), typing ? text : displayText, rectX + 3 - xOffset, inputTextY,
                 MenuStyle.withAlpha(typing ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED, currentAlpha));
-
-        if (!typing && text.isEmpty()) {
-            font.drawString(context.getMatrices(), text = setting.getText(), rectX + 3, inputTextY, mutedText());
-        }
 
         long currentTime = System.currentTimeMillis();
         boolean focused = typing && (currentTime % 1000 < 500);
@@ -202,6 +191,17 @@ public class TextComponent extends AbstractSettingComponent {
     }
 
     
+    private void refreshStoredText() {
+        if (!setting.isNameOverride() && setting.getTabCompletions().isEmpty()) return;
+        String stored = setting.getText() == null ? "" : setting.getText();
+        if (stored.equals(text)) return;
+        text = stored;
+        cursorPosition = Math.min(cursorPosition, text.length());
+        xOffset = 0;
+        clearSelection();
+        completion.reset();
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         completion.reset();
@@ -210,11 +210,15 @@ public class TextComponent extends AbstractSettingComponent {
             setting.reset();
             text = setting.getText() != null ? setting.getText() : "";
             cursorPosition = text.length();
+            clearSelection();
+            xOffset = 0;
             return true;
         }
 
         boolean insideRect = MathUtil.isHovered(mouseX, mouseY, rectX, rectY, rectWidth, rectHeight);
         if (insideRect && button == 0) {
+            // A context switch can change the value before the next rendered frame.
+            if (!isTyping()) refreshStoredText();
             playButtonClickSound();
             // Tell every OTHER text component to drop focus before
             // we claim it. Otherwise a fresh click on input B while
@@ -225,12 +229,12 @@ public class TextComponent extends AbstractSettingComponent {
             // iteration API.
             ACTIVE_TEXT_COMPONENT_ID++;
             myActivationId = ACTIVE_TEXT_COMPONENT_ID;
+            typing = true;
             long currentTime = System.currentTimeMillis();
             if (currentTime - lastClickTime < 250) {
                 selectionStart = 0;
                 selectionEnd = text.length();
             } else {
-                typing = true;
                 dragging = true;
                 lastClickTime = currentTime;
                 cursorPosition = getCursorIndexAt(mouseX);
@@ -266,13 +270,10 @@ public class TextComponent extends AbstractSettingComponent {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        completion.reset();
-        if (hasTypingFocus() && (text.length() < setting.getMax() || hasSelection()) && !Character.isISOControl(chr)) {
-            deleteSelectedText();
-            text = text.substring(0, cursorPosition) + chr + text.substring(cursorPosition);
-            cursorPosition++;
-            clearSelection();
-            persistCompletionText();
+        if (isTyping() && (text.length() < setting.getMax() || hasSelection()) && !Character.isISOControl(chr)) {
+            completion.reset();
+            replaceText(hasSelection() ? getStartOfSelection() : cursorPosition,
+                    hasSelection() ? getEndOfSelection() : cursorPosition, String.valueOf(chr));
             if (!setting.getTabCompletions().isEmpty()) return true;
         }
         return super.charTyped(chr, modifiers);
@@ -281,7 +282,7 @@ public class TextComponent extends AbstractSettingComponent {
     
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (hasTypingFocus()) {
+        if (isTyping()) {
             if (keyCode == GLFW.GLFW_KEY_TAB && !setting.getTabCompletions().isEmpty()
                     && !hasSelection()
                     && (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) == 0) {
@@ -315,7 +316,7 @@ public class TextComponent extends AbstractSettingComponent {
     }
 
     public boolean isTyping() {
-        return hasTypingFocus();
+        return typing && myActivationId == ACTIVE_TEXT_COMPONENT_ID && setting.isVisible();
     }
 
     public void clearFocus() {
@@ -328,10 +329,6 @@ public class TextComponent extends AbstractSettingComponent {
 
     public void clearFocusIfOutside(double mouseX, double mouseY) {
         if (!MathUtil.isHovered(mouseX, mouseY, rectX, rectY, rectWidth, rectHeight)) clearFocus();
-    }
-
-    private boolean hasTypingFocus() {
-        return typing && myActivationId == ACTIVE_TEXT_COMPONENT_ID && setting.isVisible();
     }
 
     private void persistCompletionText() {
@@ -371,7 +368,7 @@ public class TextComponent extends AbstractSettingComponent {
         } else if (keyCode == GLFW.GLFW_KEY_ENTER) {
             if (text.length() >= setting.getMin() && text.length() <= setting.getMax()) {
                 setting.setText(text);
-                typing = false;
+                clearFocus();
             }
         }
     }
@@ -436,7 +433,7 @@ public class TextComponent extends AbstractSettingComponent {
 
     
     private int getCursorIndexAt(double mouseX) {
-        FontRenderer font = GuiFonts.getSize(12, INTER_BOLD);
+        FontRenderer font = GuiFonts.getSize(12);
         float relativeX = (float) mouseX - rectX - 3 + xOffset;
         int position = 0;
         while (position < text.length()) {
@@ -452,6 +449,7 @@ public class TextComponent extends AbstractSettingComponent {
     
     private void updateXOffset(FontRenderer font, int cursorPosition) {
         float cursorX = font.getStringWidth(text.substring(0, cursorPosition));
+        xOffset = Math.min(xOffset, Math.max(0, font.getStringWidth(text) - (rectWidth - 7)));
         if (cursorX < xOffset) {
             xOffset = cursorX;
         } else if (cursorX - xOffset > rectWidth - 7) {
@@ -459,10 +457,4 @@ public class TextComponent extends AbstractSettingComponent {
         }
     }
 
-    
-    private void deleteSelectedText() {
-        if (hasSelection()) {
-            replaceText(getStartOfSelection(), getEndOfSelection(), "");
-        }
-    }
 }

@@ -36,6 +36,7 @@ public abstract class PlayerEntityMixin {
 
     @Inject(method = "attack", at = @At("HEAD"))
     private void phaze$onAttack(Entity target, CallbackInfo ci) {
+        if (!((Object) this instanceof net.minecraft.client.network.ClientPlayerEntity)) return;
         if (!(target instanceof PlayerEntity player)) return;
         if (target == (Object) this) return;
         ComboCounterHud.getInstance().onAttack(player);

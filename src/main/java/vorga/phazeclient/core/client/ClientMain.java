@@ -72,6 +72,7 @@ public class ClientMain implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
+        vorga.phazeclient.implement.features.modules.hud.ComboCounterHud.getInstance().expireIfIdle();
 
         while (OPEN_MENU_KEY.wasPressed()) {
             if (client.currentScreen instanceof MenuScreen) {
@@ -85,6 +86,7 @@ public class ClientMain implements ClientModInitializer {
     }
 
     private void onClientStopping(MinecraftClient client) {
+        vorga.phazeclient.implement.menu.MenuPanoramaRegistry.close(client);
         ClientRenderResources.close(client);
         vorga.phazeclient.base.util.MessengerService.getInstance().stop();
         vorga.phazeclient.base.util.RemoteRulesService.getInstance().stop();

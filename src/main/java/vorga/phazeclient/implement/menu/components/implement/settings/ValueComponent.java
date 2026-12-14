@@ -140,7 +140,8 @@ public class ValueComponent extends AbstractSettingComponent {
                 0.0F
         );
 
-        changeValue(renderSlider(mouseX, matrices, cachedSliderStartX, centerY, cachedSliderWidth));
+        float difference = renderSlider(mouseX, matrices, cachedSliderStartX, centerY, cachedSliderWidth);
+        if (mouseX != INACTIVE_MOUSE) changeValue(difference);
 
         resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(matrices);
         if (isModified && resetIcon.isHovered(mouseX, mouseY)) {
@@ -203,7 +204,7 @@ public class ValueComponent extends AbstractSettingComponent {
         }
         wasVisible = setting.isVisible();
 
-        animation = MathUtil.interpolateSmooth(2.5, animation, dragging ? difference : percentValue);
+        animation = MathUtil.interpolateSmooth(2.5, animation, dragging && mouseX != INACTIVE_MOUSE ? difference : percentValue);
 
         int bgColor = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.PANEL_CHIP, MenuStyle.CARD_OPTIONS, 0.35F), currentAlpha);
         int sliderColor = MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, currentAlpha);

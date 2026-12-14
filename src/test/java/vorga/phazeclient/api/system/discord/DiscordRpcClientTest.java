@@ -11,6 +11,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 import vorga.phazeclient.api.system.discord.utils.DiscordRichPresence;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.features.modules.other.DiscordRpc;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -66,6 +67,8 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
                     check(hidden.state.equals("private · hidden"), "World name and coordinates remain hidden by default");
                     rpc.showWorldName.setValue(true);
                     rpc.showCoordinates.setValue(true);
+                    check(rpc.singleplayerState.getTabCompletions().contains("{x}")
+                            && rpc.singleplayerState.getDescription().contains("{world_name}"), "Opt-in restores hints");
                     DiscordRichPresence visible = presence(manager);
                     check(visible.state.contains("Phaze RPC Private World"), "World names appear after explicit permission");
                     check(!visible.state.contains("hidden"), "Coordinates appear after explicit permission");
@@ -97,6 +100,7 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
     }
 
     private static void editor(ClientGameTestContext context, DiscordRpc rpc) {
+        var tokens = new DiscordPresenceRenderer.Privacy(rpc.showServerName.isValue(), false, false).availableTokens();
         context.runOnClient(client -> {
             rpc.templateContext.setSelected("Server");
             rpc.detailsTemplate.setText("");
@@ -108,10 +112,21 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             assertNativeRows(rpc.detailsTemplate, rpc.stateTemplate);
             check(!rpc.templateContext.isSaveToConfig(), "The editing context is UI-only");
-            for (String token : DiscordPresenceRenderer.TOKENS) {
-                check(rpc.detailsTemplate.getDescription().contains(token), "The standard tooltip lists " + token);
+            check(rpc.detailsTemplate.getTabCompletions().equals(tokens), "Privacy filters completions");
+            String language = Lang.getActive();
+            try {
+                for (String locale : new String[]{Lang.EN, Lang.RU}) {
+                    Lang.setActive(locale);
+                    String tooltip = rpc.detailsTemplate.getDescription();
+                    String hint = Lang.RU.equals(locale) ? "Tab внутри {}" : "Tab inside {}";
+                    check(tooltip.contains(hint) && tooltip.contains("Shift+Tab"), "Completion hints in " + locale);
+                    for (String token : DiscordPresenceRenderer.TOKENS) {
+                        check(tooltip.contains(token) == tokens.contains(token), "Tooltip privacy for " + token + " in " + locale);
+                    }
+                }
+            } finally {
+                Lang.setActive(language);
             }
-            check(rpc.detailsTemplate.getDescription().contains("Tab inside {}"), "The field tooltip explains completion");
             focus(rpc.detailsTemplate);
             type("{pi}");
             MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
@@ -140,27 +155,29 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
             check(rpc.templateContext.isSelected("Server"), "The context selector wraps back to Server");
             check(rpc.detailsTemplate.getText().equals("{ping}") && rpc.stateTemplate.getText().equals("{mc_version}"),
                     "Switching contexts keeps both edited server templates");
-            rpc.detailsTemplate.setText("");
         });
         context.waitTicks(4);
         context.runOnClient(client -> {
+            // Refocusing must work even when the menu has not repainted the changed setting yet.
+            rpc.detailsTemplate.setText("");
             focus(rpc.detailsTemplate);
             type("{}");
-            for (String token : DiscordPresenceRenderer.TOKENS) {
+            check(rpc.detailsTemplate.getText().equals("{}"), "Typing after a reset uses the current template, got " + rpc.detailsTemplate.getText());
+            for (String token : tokens) {
                 MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
-                check(rpc.detailsTemplate.getText().equals(token), "Tab cycles through " + token + " in the native field");
+                check(rpc.detailsTemplate.getText().equals(token), "Tab cycles through " + token + " in the native field; actual=" + rpc.detailsTemplate.getText());
             }
             MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_LEFT_SHIFT, 0, GLFW.GLFW_MOD_SHIFT);
-            for (int i = DiscordPresenceRenderer.TOKENS.size() - 2; i >= 0; i--) {
+            for (int i = tokens.size() - 2; i >= 0; i--) {
                 MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_TAB, 0, GLFW.GLFW_MOD_SHIFT);
-                check(rpc.detailsTemplate.getText().equals(DiscordPresenceRenderer.TOKENS.get(i)), "Shift+Tab cycles backwards");
+                check(rpc.detailsTemplate.getText().equals(tokens.get(i)), "Shift+Tab cycles backwards");
             }
             MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_RIGHT_SHIFT, 0, GLFW.GLFW_MOD_SHIFT);
             MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_TAB, 0, GLFW.GLFW_MOD_SHIFT);
-            check(rpc.detailsTemplate.getText().equals(DiscordPresenceRenderer.TOKENS.getLast()),
+            check(rpc.detailsTemplate.getText().equals(tokens.getLast()),
                     "Pressing Right Shift preserves completion and reverse wraparound");
             MenuScreen.INSTANCE.getModuleDetailComponent().keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
-            check(rpc.detailsTemplate.getText().equals(DiscordPresenceRenderer.TOKENS.getFirst()),
+            check(rpc.detailsTemplate.getText().equals(tokens.getFirst()),
                     "Releasing Shift resumes forward completion");
             check(!rpc.showWorldName.isValue() && !rpc.showCoordinates.isValue(), "Completing private variable names never enables privacy flags");
             field(rpc.detailsTemplate).clearFocus();
@@ -171,6 +188,18 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
             focus(rpc.detailsTemplate);
             check(!field(rpc.detailsTemplate).keyPressed(GLFW.GLFW_KEY_TAB, 0, 0), "Tab outside braces follows ordinary text-field handling");
             check(rpc.detailsTemplate.getText().equals("ordinary text"), "Tab outside braces leaves text unchanged");
+            field(rpc.detailsTemplate).clearFocus();
+            rpc.detailsTemplate.setText("");
+            focus(rpc.detailsTemplate);
+            type("Проверка длинной строки для прокрутки");
+        });
+        context.waitTicks(8);
+        context.runOnClient(client -> {
+            field(rpc.detailsTemplate).clearFocus();
+            focus(rpc.detailsTemplate);
+            type("!");
+            check(rpc.detailsTemplate.getText().equals("Проверка длинной строки для прокрутки!"),
+                    "Refocusing the right edge keeps the scrolled end of the template");
             field(rpc.detailsTemplate).clearFocus();
             rpc.detailsTemplate.setText("{server_name|Multiplayer} · {gamemode}");
             rpc.stateTemplate.setText("{player} · {ping|—} ms · {fps} FPS");

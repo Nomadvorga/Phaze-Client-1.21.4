@@ -114,6 +114,13 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                 show(ScoreboardHud.getInstance(), 24, 24);
             });
             screenshot(context, "hud-3x-scoreboard");
+            context.runOnClient(client -> ScoreboardHud.getInstance().restorePositionMode(true));
+            screenshot(context, "hud-3x-scoreboard-auto");
+            context.runOnClient(client -> {
+                ScoreboardHud sidebar = ScoreboardHud.getInstance();
+                check(!sidebar.isPositionInitialized() && sidebar.getHudX() > client.getWindow().getWidth() / 2.0f,
+                        "automatic sidebar stays on the right after rendering");
+            });
         } finally {
             try {
                 context.runOnClient(client -> client.setScreen(null));
@@ -141,21 +148,24 @@ public final class HudScaleClientTest implements FabricClientGameTest {
         System.out.println("HUD 3x screenshot: " + context.takeScreenshot(name));
     }
 
-    private record SavedHud(Module module, boolean enabled, float x, float y, float scale, int width, int height) {
+    private record SavedHud(Module module, boolean enabled, float x, float y, float scale, int width, int height,
+                            boolean automaticSidebar) {
         static SavedHud capture(Module module) {
             if (module instanceof RectHudModule hud) {
                 return new SavedHud(module, module.state, hud.getHudX(), hud.getHudY(), hud.getHudScale(),
-                        hud.getHudRefWidth(), hud.getHudRefHeight());
+                        hud.getHudRefWidth(), hud.getHudRefHeight(),
+                        hud instanceof ScoreboardHud sidebar && !sidebar.isPositionInitialized());
             }
             var armor = (ArmorHud) module;
             return new SavedHud(module, module.state, armor.getHudX(), armor.getHudY(), armor.getHudScale(),
-                    armor.getHudRefWidth(), armor.getHudRefHeight());
+                    armor.getHudRefWidth(), armor.getHudRefHeight(), false);
         }
 
         void restore() {
             if (module instanceof RectHudModule hud) {
                 hud.setHudPosition(x, y, width, height);
                 hud.setHudScale(scale);
+                if (hud instanceof ScoreboardHud sidebar) sidebar.restorePositionMode(automaticSidebar);
             } else {
                 var armor = (ArmorHud) module;
                 armor.setHudPosition(x, y, width, height);

@@ -31,6 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.base.util.MessengerService;
 
+import net.minecraft.util.Identifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -127,14 +128,22 @@ public final class CosmeticsRenderer {
     private static PlayerEntityRenderState catalogMannequinState;
     private static Set<String> friendNames = Set.of();
     private static long friendNamesCheckedMs = Long.MIN_VALUE / 2;
-    private static final Map<ModelKey, BlockbenchWingModel> PREWARMED_MODELS = new ConcurrentHashMap<>();
-    private static final Set<String> PREWARM_IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final ExecutorService PREWARM_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "phaze-cosmetics-prewarm");
         thread.setDaemon(true);
         return thread;
     });
-    private static volatile long prewarmGeneration;
+    private static final CosmeticPrewarmQueue<Object, PreparedAsset> PREWARMED =
+            new CosmeticPrewarmQueue<>(PREWARM_EXECUTOR);
+    private static final Map<Path, CosmeticCape> CAPES = new HashMap<>();
+    private static boolean catalogPrewarmActive;
+    private static volatile long catalogGeneration;
+    private static final Set<Object> REQUESTED = new java.util.HashSet<>();
+
+    static {
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
+                client -> releaseRenderBuffers());
+    }
     private static final long ANIMATION_EPOCH_NANOS = System.nanoTime();
 
     static final CosmeticsPhysics.Pose STATIC_POSE =
@@ -186,7 +195,14 @@ public final class CosmeticsRenderer {
         CosmeticsWorldBatch.end();
     }
 
-    public static void releaseRenderBuffers() {
+    public static synchronized void releaseRenderBuffers() {
+        discardPrewarmed();
+        MODELS.values().forEach(cached -> cached.model.close());
+        MODELS.clear();
+        ENTRIES.clear();
+        FAILED_MODELS.clear();
+        CAPES.values().forEach(CosmeticCape::close);
+        CAPES.clear();
         CosmeticsWorldBatch.clear();
         if (trailAllocator != null) trailAllocator.close();
         trailAllocator = null;
@@ -941,7 +957,7 @@ public final class CosmeticsRenderer {
     public static boolean renderCatalogWingBatched(DrawContext context, String selection,
                                                    float x, float y, float width, float height) {
         CosmeticsState.CosmeticEntry entry = resolve(selection);
-        BlockbenchWingModel model = entry == null ? null : model(entry);
+        BlockbenchWingModel model = entry == null ? null : modelIfReady(entry);
         MinecraftClient client = MinecraftClient.getInstance();
         if (model == null || client == null || width <= 1.0F || height <= 1.0F) return false;
         return renderCatalogMannequin(context, entry, model, x, y, width, height);
@@ -1206,38 +1222,58 @@ public final class CosmeticsRenderer {
         return Map.copyOf(snapshot);
     }
 
-    /** Compatibility stubs while the native cape mixins are removed. */
-    @Deprecated
-    public static String capeSelectionFor(PlayerEntityRenderState state) { return null; }
-    @Deprecated
-    public static String capeSelectionFor(PlayerEntity player) { return null; }
-    @Deprecated
-    public static net.minecraft.util.Identifier capeTexture(String selection) { return null; }
-    @Deprecated
-    public static net.minecraft.util.Identifier capePreviewTexture(String selection) { return null; }
+    private static String previewCapeSelection() {
+        PreviewOptions preview = PREVIEW.get();
+        return preview != null && CosmeticsState.isCape(preview.selection) ? preview.selection : null;
+    }
+
+    public static String capeSelectionFor(PlayerEntityRenderState state) { return previewCapeSelection(); }
+    public static String capeSelectionFor(PlayerEntity player) { return previewCapeSelection(); }
+
+    public static synchronized Identifier capeTexture(String selection) {
+        return capeTextureIfReady(selection, true);
+    }
+
+    public static Identifier capePreviewTexture(String selection) {
+        return capePreviewTextureIfReady(selection);
+    }
+
+    public static synchronized Identifier capePreviewTextureIfReady(String selection) {
+        return capeTextureIfReady(selection, false);
+    }
+
+    private static Identifier capeTextureIfReady(String selection, boolean animated) {
+        Path file = CosmeticsState.getInstance().capeFile(selection);
+        if (file == null) return null;
+        CosmeticCape cached = CAPES.get(file);
+        if (cached != null) return cached.textureAt(System.nanoTime(), animated);
+        requestCapeWarmup(selection);
+        return null;
+    }
+
+    public static boolean isCatalogModelReady(String selection) {
+        CosmeticsState.CosmeticEntry entry = resolve(selection);
+        return entry != null && modelIfReady(entry) != null;
+    }
+
+    private static synchronized BlockbenchWingModel modelIfReady(CosmeticsState.CosmeticEntry entry) {
+        CachedModel cached = MODELS.get(entry.name());
+        if (cached != null) return cached.model;
+        requestModelWarmup(entry.name());
+        return null;
+    }
 
     private static synchronized BlockbenchWingModel model(CosmeticsState.CosmeticEntry entry) {
         try {
+            if (isRenderingPreview()) return modelIfReady(entry);
             CachedModel cached = MODELS.get(entry.name());
             if (cached != null) return cached.model;
             if (FAILED_MODELS.contains(entry.name())) return null;
 
             Path file = entry.file().toAbsolutePath().normalize();
             ModelKey key = key(entry, file);
-            if (!Files.isRegularFile(file)) return null;
+            if (PREWARMED.contains(key) || !Files.isRegularFile(file)) return null;
 
-            BlockbenchWingModel prewarmed = PREWARMED_MODELS.remove(key);
-            if (prewarmed != null) {
-                try {
-                    prewarmed.registerTextures(Integer.toUnsignedString(key.hashCode(), 16));
-                    MODELS.put(entry.name(), new CachedModel(prewarmed));
-                    return prewarmed;
-                } catch (Throwable error) {
-                    prewarmed.close();
-                    FAILED_MODELS.add(entry.name());
-                    throw error;
-                }
-            }
             BlockbenchWingModel loaded = null;
             try {
                 loaded = BlockbenchWingModel.load(
@@ -1263,81 +1299,109 @@ public final class CosmeticsRenderer {
         return new ModelKey(entry.name(), file, variant, entry.type(), attachment);
     }
 
-    /** CPU decode/parse is performed by a daemon worker; GL work is deferred to uploadPrewarmed. */
-    public static void prewarmCatalog(List<String> selections) {
-        long generation = prewarmGeneration;
+    public static synchronized void prewarmCatalog(List<String> selections) {
+        catalogPrewarmActive = true;
         for (String selection : selections) {
-            if (selection == null || selection.isBlank()) continue;
-            String normalized = selection.toLowerCase(Locale.ROOT);
-            String flightKey = normalized + "#" + generation;
-            if (!PREWARM_IN_FLIGHT.add(flightKey)) continue;
-            PREWARM_EXECUTOR.execute(() -> {
-                try {
-                    prewarmOne(selection, generation);
-                } catch (Throwable error) {
-                    LOG.debug("Cosmetic prewarm skipped for '{}'", selection, error);
-                } finally {
-                    PREWARM_IN_FLIGHT.remove(flightKey);
-                }
-            });
+            if (CosmeticsState.isCape(selection)) requestCapeWarmup(selection);
+            else requestModelWarmup(selection);
         }
+        for (String cape : CosmeticsState.getInstance().capeSelections()) requestCapeWarmup(cape);
     }
 
-    private static void prewarmOne(String selection, long generation) throws Exception {
+    public static synchronized void requestModelWarmup(String selection) {
+        if (!catalogPrewarmActive) return;
         CosmeticsState.CosmeticEntry entry = resolve(selection);
-        if (entry == null) return;
+        if (entry == null || MODELS.containsKey(entry.name()) || FAILED_MODELS.contains(entry.name())) return;
         Path file = entry.file().toAbsolutePath().normalize();
-        if (!Files.isRegularFile(file)) return;
         ModelKey key = key(entry, file);
-        synchronized (CosmeticsRenderer.class) {
-            if (MODELS.containsKey(entry.name()) || PREWARMED_MODELS.containsKey(key)
-                    || FAILED_MODELS.contains(entry.name())) return;
-        }
-        BlockbenchWingModel decoded = BlockbenchWingModel.load(
-                file, key.textureVariant, key.type, key.attachmentGroup);
-        BlockbenchWingModel duplicate;
-        synchronized (CosmeticsRenderer.class) {
-            if (generation != prewarmGeneration) {
-                decoded.close();
-                return;
+        if (!REQUESTED.add(key)) return;
+        long generation = catalogGeneration;
+        PREWARMED.request(key, () -> {
+            if (generation != catalogGeneration) return null;
+            try {
+                long stamp = Files.getLastModifiedTime(file).toMillis();
+                return new PreparedModel(key, stamp, BlockbenchWingModel.load(
+                        file, key.textureVariant, key.type, key.attachmentGroup));
+            } catch (Throwable error) {
+                LOG.error("Failed to prepare cosmetic {}", file, error);
+                return null;
             }
-            duplicate = PREWARMED_MODELS.putIfAbsent(key, decoded);
-        }
-        if (duplicate != null) decoded.close();
+        });
     }
 
-    /** Render-thread handoff for parsed textures and cached catalog VBOs. */
-    public static synchronized int uploadPrewarmed(int budget) {
-        if (MinecraftClient.getInstance() == null || budget <= 0) return 0;
-        int uploaded = 0;
-        for (ModelKey key : List.copyOf(PREWARMED_MODELS.keySet())) {
-            if (uploaded >= budget) break;
-            BlockbenchWingModel prewarmed = PREWARMED_MODELS.remove(key);
-            if (prewarmed == null) continue;
-            CachedModel existing = MODELS.get(key.id);
-            if (existing != null) {
-                prewarmed.close();
-                continue;
-            }
+    public static synchronized void requestCapeWarmup(String selection) {
+        if (!catalogPrewarmActive) return;
+        Path file = CosmeticsState.getInstance().capeFile(selection);
+        if (file == null) return;
+        CosmeticCape cached = CAPES.get(file);
+        if (!REQUESTED.add(file)) return;
+        long generation = catalogGeneration;
+        PREWARMED.request(file, () -> {
+            if (generation != catalogGeneration) return null;
             try {
-                prewarmed.registerTextures(Integer.toUnsignedString(key.hashCode(), 16));
-                MODELS.put(key.id, new CachedModel(prewarmed));
-                FAILED_MODELS.remove(key.id);
+                if (cached != null && Files.getLastModifiedTime(file).toMillis() == cached.stamp) return null;
+                return new PreparedCape(new CosmeticCape(file));
+            } catch (Throwable error) {
+                LOG.error("Failed to prepare cape {}", file, error);
+                return null;
+            }
+        });
+    }
+
+    /** Only this handoff may upload prepared assets. Models and capes share the frame budget. */
+    public static synchronized int uploadPrewarmed(int budget) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (budget <= 0 || client == null) return 0;
+        int uploaded = 0;
+        for (PreparedAsset asset : PREWARMED.takeReady(budget)) {
+            boolean installed = false;
+            try {
+                if (asset instanceof PreparedModel prepared) {
+                    ModelKey key = prepared.key;
+                    if (MODELS.containsKey(key.id) || Files.getLastModifiedTime(key.file).toMillis() != prepared.stamp) continue;
+                    prepared.model.registerTextures(Integer.toUnsignedString(key.hashCode(), 16));
+                    MODELS.put(key.id, new CachedModel(prepared.model));
+                    FAILED_MODELS.remove(key.id);
+                } else if (asset instanceof PreparedCape prepared) {
+                    CosmeticCape cape = prepared.cape;
+                    if (Files.getLastModifiedTime(cape.file).toMillis() != cape.stamp) continue;
+                    cape.upload(client);
+                    CosmeticCape old = CAPES.put(cape.file, cape);
+                    installed = true;
+                    if (old != null) old.close();
+                }
+                installed = true;
                 uploaded++;
             } catch (Throwable error) {
-                prewarmed.close();
-                FAILED_MODELS.add(key.id);
-                LOG.error("Failed to upload prewarmed cosmetic model {}", key.file, error);
+                LOG.error("Failed to upload prewarmed cosmetic {}", asset, error);
+            } finally {
+                if (!installed) {
+                    // A failed registration may already own shared textures or GPU buffers.
+                    if (asset instanceof PreparedModel prepared) prepared.model.close();
+                    else asset.close();
+                }
             }
         }
         return uploaded;
     }
 
-    /** Frees CPU-decoded textures which have not yet reached the render thread. */
     public static synchronized void discardPrewarmed() {
-        prewarmGeneration++;
-        for (BlockbenchWingModel prewarmed : PREWARMED_MODELS.values()) prewarmed.close();
-        PREWARMED_MODELS.clear();
+        catalogPrewarmActive = false;
+        catalogGeneration++;
+        REQUESTED.clear();
+        PREWARMED.discard();
+    }
+
+    private sealed interface PreparedAsset extends AutoCloseable {
+        @Override void close();
+    }
+
+    private record PreparedModel(ModelKey key, long stamp, BlockbenchWingModel model) implements PreparedAsset {
+        @Override public void close() { model.discardDecoded(); }
+    }
+
+    private record PreparedCape(CosmeticCape cape) implements PreparedAsset {
+        @Override public void close() { cape.close(); }
     }
 
     private record ModelKey(String id, Path file, String textureVariant,

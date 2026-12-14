@@ -7,18 +7,18 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectList;
 import lombok.Getter;
-import lombok.Setter;
-import lombok.experimental.Accessors;
 import vorga.phazeclient.api.system.font.entry.DrawEntry;
 import vorga.phazeclient.api.system.font.glyph.Glyph;
+import vorga.phazeclient.api.system.font.glyph.FontGlyphMetrics;
 import vorga.phazeclient.api.system.font.glyph.GlyphMap;
-import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.color.ColorUtil;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.other.StringUtil;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.ShaderProgramKeys;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
@@ -33,9 +33,7 @@ import java.awt.*;
 import static net.minecraft.client.render.VertexFormat.DrawMode.QUADS;
 import static net.minecraft.client.render.VertexFormats.POSITION_TEXTURE_COLOR;
 
-@Setter
-@Accessors(chain = true)
-public class FontRenderer implements QuickImports {
+public class FontRenderer {
     private static final int STRING_BUILDER_POOL_SIZE = 16;
     private static final java.util.Queue<StringBuilder> STRING_BUILDER_POOL = new java.util.ArrayDeque<>(STRING_BUILDER_POOL_SIZE);
 
@@ -46,10 +44,6 @@ public class FontRenderer implements QuickImports {
     }
 
     public static double ANIMATION_TIME = 0.0;
-
-    /** Matches a bare decimal run inside a {@code ⏏...⏏} color marker. */
-    private static final java.util.regex.Pattern DECIMAL_COLOR_PATTERN =
-            java.util.regex.Pattern.compile("\\d+");
 
     private final Object2ObjectMap<Identifier, ObjectList<DrawEntry>> GLYPH_PAGE_CACHE = new Object2ObjectOpenHashMap<>();
     private final ObjectList<GlyphMap> maps = new ObjectArrayList<>();
@@ -65,19 +59,29 @@ public class FontRenderer implements QuickImports {
     private final Char2ObjectOpenHashMap<Glyph> glyphCache = new Char2ObjectOpenHashMap<>();
     @Getter
     private Font font;
+    private FontGlyphMetrics metrics;
 
     public FontRenderer(Font font, float sizePx) {
-        init(font, sizePx);
-    }
-
-    private void init(Font font, float sizePx) {
         this.font = font.deriveFont(sizePx * 2);
+        this.metrics = new FontGlyphMetrics(this.font);
     }
 
-    private GlyphMap generateMap(char from, char to) {
-        GlyphMap glyphMap = new GlyphMap(from, to, this.font, randomIdentifier(), 5);
-        maps.add(glyphMap);
-        return glyphMap;
+    public FontRenderer setFont(Font font) {
+        java.util.Objects.requireNonNull(font);
+        for (GlyphMap map : maps) {
+            MinecraftClient.getInstance().getTextureManager().destroyTexture(map.bindToTexture);
+        }
+        maps.clear();
+        glyphCache.clear();
+        clearGlyphCache();
+        this.font = font;
+        this.metrics = new FontGlyphMetrics(font);
+        return this;
+    }
+
+    static GlyphMap pageFor(char glyph, FontGlyphMetrics metrics, Identifier texture) {
+        int base = glyph & ~127;
+        return new GlyphMap(base, base + 128, metrics, texture, 5);
     }
 
     private Glyph locateGlyph(char glyph) {
@@ -94,8 +98,9 @@ public class FontRenderer implements QuickImports {
             }
         }
 
-        char base = (char) MathUtil.floorNearestMulN(glyph, 128);
-        Glyph result = generateMap(base, (char) (base + 128)).getGlyph(glyph);
+        GlyphMap page = pageFor(glyph, metrics, randomIdentifier());
+        Glyph result = page.getGlyph(glyph);
+        maps.add(page);
         glyphCache.put(glyph, result);
         return result;
     }
@@ -147,59 +152,72 @@ public class FontRenderer implements QuickImports {
         drawString(matrix, text + separation + text, x - MathUtil.textScrolling(textWidth), y, color);
     }
 
+    private static final class TextCursor {
+        private final String text;
+        private final boolean applyColors;
+        private final int initialColor;
+        private int color;
+        private int index;
+
+        TextCursor(String text) {
+            this(text, false, 0);
+        }
+
+        TextCursor(String text, boolean applyColors, int color) {
+            this.text = text;
+            this.applyColors = applyColors;
+            this.initialColor = this.color = color;
+        }
+
+        boolean advance() {
+            boolean colorFormat = false;
+            boolean textColor = false;
+            long decimal = -1;
+            while (index < text.length()) {
+                char c = text.charAt(index++);
+                if (c == '§') {
+                    colorFormat = true;
+                    continue;
+                }
+                if (colorFormat) {
+                    colorFormat = false;
+                    if (!applyColors) continue;
+                    char code = Character.toUpperCase(c);
+                    if (ColorUtil.colorCodes.containsKey(code)) {
+                        color = ColorUtil.colorCodes.get(code) | 0xFF000000;
+                    } else if (code == 'R') {
+                        color = initialColor;
+                    }
+                    continue;
+                }
+                if (c == '⏏') {
+                    if (textColor && decimal >= 0 && decimal <= Integer.MAX_VALUE) {
+                        color = (int) decimal | 0xFF000000;
+                    }
+                    decimal = -1;
+                    textColor = !textColor;
+                    continue;
+                }
+                if (textColor) {
+                    if (applyColors && decimal <= Integer.MAX_VALUE) {
+                        decimal = c >= '0' && c <= '9' ? Math.max(0, decimal) * 10 + (c - '0') : Long.MAX_VALUE;
+                    }
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        }
+    }
+
     public void drawString(MatrixStack matrix, String text, double x, double y, int color) {
-        int length = text.length();
         float xOffset = 0;
         float yOffset = 0;
         int lineStart = 0;
-        // Allocated only if the string actually carries a ⏏ color marker;
-        // the overwhelming majority of draw calls never touch it.
-        StringBuilder stringColor = null;
-        boolean colorFormat = false;
-        boolean textColor = false;
-        int clr = color;
-
-        for (int i = 0; i < length; i++) {
+        TextCursor cursor = new TextCursor(text, true, color);
+        while (cursor.advance()) {
+            int i = cursor.index - 1;
             char c = text.charAt(i);
-
-            if (c == '§') {
-                colorFormat = true;
-                continue;
-            } else if (colorFormat) {
-                colorFormat = false;
-                char c1 = Character.toUpperCase(c);
-                if (ColorUtil.colorCodes.containsKey(c1)) {
-                    // new Color(rgb).getRGB() is just rgb | 0xFF000000.
-                    clr = ColorUtil.colorCodes.get(c1) | 0xFF000000;
-                } else if (c1 == 'R') {
-                    clr = color;
-                }
-                continue;
-            }
-
-            if (c == '⏏') {
-                if (textColor && stringColor != null) {
-                    try {
-                        String colorString = stringColor.toString();
-                        // String.matches() recompiles the pattern on every
-                        // call; this one is compiled once.
-                        if (DECIMAL_COLOR_PATTERN.matcher(colorString).matches()) {
-                            clr = Integer.parseInt(colorString) | 0xFF000000;
-                        }
-                    } catch (IllegalArgumentException ignored) {
-                    }
-                    stringColor.setLength(0);
-                }
-                textColor = !textColor;
-                continue;
-            } else if (textColor) {
-                if (stringColor == null) {
-                    stringColor = new StringBuilder(16);
-                }
-                stringColor.append(c);
-                continue;
-            }
-
             if (c == '\n') {
                 yOffset += getStringHeight(text.substring(lineStart, i)) - 2;
                 xOffset = 0;
@@ -211,7 +229,7 @@ public class FontRenderer implements QuickImports {
             if (glyph != null) {
                 if (glyph.value() != ' ') {
                     Identifier i1 = glyph.owner().bindToTexture;
-                    DrawEntry entry = new DrawEntry(xOffset, yOffset, clr, glyph);
+                    DrawEntry entry = new DrawEntry(xOffset, yOffset, cursor.color, glyph);
                     GLYPH_PAGE_CACHE.computeIfAbsent(i1, integer -> new ObjectArrayList<>()).add(entry);
                 }
                 xOffset += glyph.width();
@@ -222,7 +240,16 @@ public class FontRenderer implements QuickImports {
         clearGlyphCache();
     }
 
+    private static String visibleText(String text) {
+        if (text.indexOf('§') < 0 && text.indexOf('⏏') < 0) return text;
+        StringBuilder visible = new StringBuilder(text.length());
+        TextCursor cursor = new TextCursor(text);
+        while (cursor.advance()) visible.append(text.charAt(cursor.index - 1));
+        return visible.toString();
+    }
+
     public void drawGradientString(MatrixStack matrix, String text, double x, double y, int colorStart, int colorEnd) {
+        text = visibleText(text);
         float xOffset = 0;
         float yOffset = 0;
         int lineStart = 0;
@@ -239,7 +266,7 @@ public class FontRenderer implements QuickImports {
             Glyph glyph = locateGlyph(c);
             if (glyph != null) {
                 if (glyph.value() != ' ') {
-                    float t = (float) i / (textLength - 1);
+                    float t = (float) i / Math.max(1, textLength - 1);
                     int color = interpolateColor(colorStart, colorEnd, t);
                     Identifier i1 = glyph.owner().bindToTexture;
                     DrawEntry entry = new DrawEntry(xOffset, yOffset, color, glyph);
@@ -256,6 +283,7 @@ public class FontRenderer implements QuickImports {
     public void drawAnimatedGradientString(MatrixStack matrix, String text, double x, double y,
                                           int colorStart, int colorEnd, double waveLength, double speed) {
         ANIMATION_TIME = System.currentTimeMillis() / 1000.0;
+        text = visibleText(text);
 
         float xOffset = 0;
         float yOffset = 0;
@@ -317,11 +345,11 @@ public class FontRenderer implements QuickImports {
         Matrix4f matrix4f = matrix.peek().getPositionMatrix();
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
         RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
         for (Identifier identifier : GLYPH_PAGE_CACHE.keySet()) {
             RenderSystem.setShaderTexture(0, identifier);
-        BufferBuilder buffer = tessellator().begin(QUADS, POSITION_TEXTURE_COLOR);
+            BufferBuilder buffer = Tessellator.getInstance().begin(QUADS, POSITION_TEXTURE_COLOR);
             for (DrawEntry drawEntry : GLYPH_PAGE_CACHE.get(identifier)) {
                 float x1 = drawEntry.atX();
                 float y1 = drawEntry.atY();
@@ -361,24 +389,16 @@ public class FontRenderer implements QuickImports {
     public float getStringWidth(String text) {
         float currentLine = 0;
         float maxPreviousLines = 0;
-        boolean ignore = false;
-
-        for (int i = 0, n = text.length(); i < n; i++) {
-            char c = text.charAt(i);
-            if (ignore) {
-                ignore = false;
-                continue;
-            } else if (c == '§') {
-                ignore = true;
-                continue;
-            } else if (c == '\n') {
+        TextCursor cursor = new TextCursor(text);
+        while (cursor.advance()) {
+            char c = text.charAt(cursor.index - 1);
+            if (c == '\n') {
                 maxPreviousLines = Math.max(currentLine, maxPreviousLines);
                 currentLine = 0;
                 continue;
             }
 
-            Glyph glyph = locateGlyph(c);
-            currentLine += glyph == null ? 0 : glyph.width();
+            currentLine += metrics.get(c).width();
         }
 
         return Math.max(currentLine, maxPreviousLines) / 2;
@@ -393,16 +413,16 @@ public class FontRenderer implements QuickImports {
         float previous = 0;
 
         String source = text.isEmpty() ? " " : text;
-        for (int i = 0, n = source.length(); i < n; i++) {
-            char c = source.charAt(i);
+        TextCursor cursor = new TextCursor(source);
+        while (cursor.advance()) {
+            char c = source.charAt(cursor.index - 1);
             if (c == '\n') {
-                currentLine = (currentLine == 0 ? locateGlyph(' ').height() : currentLine);
+                currentLine = (currentLine == 0 ? metrics.get(' ').height() : currentLine);
                 previous += currentLine;
                 currentLine = 0;
                 continue;
             }
-            Glyph glyph = locateGlyph(c);
-            currentLine = Math.max(glyph == null ? 0 : glyph.height(), currentLine);
+            currentLine = Math.max(metrics.get(c).height(), currentLine);
         }
 
         return currentLine + previous;

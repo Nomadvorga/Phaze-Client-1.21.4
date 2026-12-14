@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.block.enums.CameraSubmersionType;
 import net.minecraft.client.render.BackgroundRenderer;
 import net.minecraft.client.render.Camera;
@@ -15,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.CustomFog;
+import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
 /**
  * Custom fog colour + distance override. We rebuild the final
@@ -27,6 +29,19 @@ import vorga.phazeclient.implement.features.modules.other.CustomFog;
  */
 @Mixin(BackgroundRenderer.class)
 public class BackgroundRendererCustomFogMixin {
+
+    @ModifyExpressionValue(method = "getFogColor", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/world/ClientWorld;getRainGradient(F)F"), require = 1)
+    private static float phaze$visualRainFog(float original) {
+        return WeatherChanger.visualRain(original);
+    }
+
+    @ModifyExpressionValue(method = "getFogColor", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/world/ClientWorld;getThunderGradient(F)F"), require = 1)
+    private static float phaze$visualThunderFog(float original) {
+        WeatherChanger weather = WeatherChanger.getInstance();
+        return weather.isWeatherOverrideActive() ? weather.getThunderGradient() : original;
+    }
 
     @Unique
     private static boolean phaze$shouldntApplyCustomFog(Camera camera, BackgroundRenderer.FogType fogType) {

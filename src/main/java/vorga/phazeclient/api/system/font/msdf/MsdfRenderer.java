@@ -117,7 +117,7 @@ public final class MsdfRenderer {
 
         try (TextRenderState state = new TextRenderState()) {
             RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
+            vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
             RenderSystem.disableCull();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);

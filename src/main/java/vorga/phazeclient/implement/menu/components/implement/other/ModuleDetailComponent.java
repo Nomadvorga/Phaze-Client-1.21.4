@@ -7,6 +7,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -257,6 +258,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, scissorX, scissorY, scissorWidth, scissorHeight);
 
+        if (!inViewport(mouseX, mouseY, scissorX, scissorY, scissorWidth, scissorHeight)) {
+            mouseX = mouseY = INACTIVE_MOUSE;
+        }
+
         float[] columnOffsets = new float[]{0.0F, 0.0F};
         // Visible-band cull: any setting whose row strip falls
         // entirely outside [innerY, innerY + innerHeight] won't be
@@ -271,8 +276,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         // "invisible setting still steals my hover" interaction bug.
         float visibleTop = scissorY;
         float visibleBottom = scissorY + scissorHeight;
-        for (AbstractSettingComponent component : settingComponents) {
-            if (!shouldRenderSetting(component.getSetting())) {
+        for (int index = 0; index < settingComponents.size(); index++) {
+            AbstractSettingComponent component = settingComponents.get(index);
+            if (!shouldRenderSetting(component.getSetting())
+                    || (component.getSetting() instanceof SectionSetting && !hasVisibleRows(index))) {
                 continue;
             }
 
@@ -326,6 +333,15 @@ public class ModuleDetailComponent extends AbstractComponent {
         smoothedScroll = MathUtil.interpolateSmooth(2, smoothedScroll, scroll);
     }
 
+    private boolean hasVisibleRows(int headerIndex) {
+        for (int i = headerIndex + 1; i < settingComponents.size(); i++) {
+            Setting row = settingComponents.get(i).getSetting();
+            if (row instanceof SectionSetting) break;
+            if (shouldRenderSetting(row)) return true;
+        }
+        return false;
+    }
+
     private boolean shouldRenderSetting(Setting setting) {
         return setting != null && setting.isVisible();
     }
@@ -343,6 +359,12 @@ public class ModuleDetailComponent extends AbstractComponent {
      * collapse/expand) and an out-of-date cache would re-introduce
      * the "click absorbed by invisible row" bug we're fixing.
      */
+    private boolean isComponentVisible(AbstractSettingComponent component, double mouseX, double mouseY) {
+        if (!inViewport(mouseX, mouseY, settingsPanelX() + 2, settingsPanelY() - 4,
+                settingsPanelWidth() - 4, settingsPanelHeight() + 2)) return false;
+        return isComponentVisible(component);
+    }
+
     private boolean isComponentVisible(AbstractSettingComponent component) {
         float visibleTop = settingsPanelY() - 4.0F;
         float visibleBottom = visibleTop + settingsPanelHeight() + 4.0F;
@@ -391,7 +413,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         for (AbstractSettingComponent component : settingComponents) {
-            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component) && component.isHover(mouseX, mouseY)) {
+            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component, mouseX, mouseY) && component.isHover(mouseX, mouseY)) {
                 return true;
             }
         }
@@ -417,7 +439,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         for (AbstractSettingComponent component : settingComponents) {
-            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component) && component.isHover(mouseX, mouseY) && component.mouseClicked(mouseX, mouseY, button)) {
+            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component, mouseX, mouseY) && component.isHover(mouseX, mouseY) && component.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
         }
@@ -464,7 +486,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         for (AbstractSettingComponent component : settingComponents) {
-            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component) && component.isHover(mouseX, mouseY)) {
+            if (shouldRenderSetting(component.getSetting()) && isComponentVisible(component, mouseX, mouseY) && component.isHover(mouseX, mouseY)) {
                 component.mouseScrolled(mouseX, mouseY, amount);
             }
         }

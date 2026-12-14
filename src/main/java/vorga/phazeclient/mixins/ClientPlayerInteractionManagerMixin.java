@@ -13,7 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import vorga.phazeclient.implement.features.modules.hud.ReachHud;
-import vorga.phazeclient.implement.features.modules.other.AutoEat;
 import vorga.phazeclient.implement.features.modules.other.AutoGG;
 import vorga.phazeclient.implement.features.modules.other.ChangeHand;
 import vorga.phazeclient.implement.features.modules.other.HealthIndicator;
@@ -29,19 +28,7 @@ public class ClientPlayerInteractionManagerMixin {
             reachHud.recordHitDistance(player, target);
         }
 
-        // Shift Tap: only fire when the LEFT-click hits another
-        // PlayerEntity (PvP swing). Mob hits no longer trigger -
-        // sneak-tapping while farming feels jittery and was never
-        // the intended use case. Right-click / item-use no longer
-        // triggers either; the {@code interactItem} hook for shift
-        // tap was removed because the user reported sneak firing
-        // on every block / item interaction.
-        ShiftTap shiftTap = ShiftTap.getInstance();
-        if (shiftTap.isEnabled()
-                && target instanceof PlayerEntity victim
-                && !victim.equals(player)) {
-            shiftTap.triggerShiftTap();
-        }
+        if (target != player) ShiftTap.getInstance().triggerShiftTap();
 
         // Auto GG: stamp the target as recently attacked so the kill
         // detector can credit a follow-up death to the local player.
@@ -113,21 +100,6 @@ public class ClientPlayerInteractionManagerMixin {
                 vorga.phazeclient.implement.features.modules.other.PickaxeNotifier.getInstance();
         if (notifications != null) {
             notifications.onAttackBlock();
-        }
-    }
-
-    /**
-     * Vanilla calls {@code stopUsingItem} every tick that the use-key isn't
-     * held while the player has an item active. Auto Eat starts the use
-     * programmatically (no key held) so we have to suppress that automatic
-     * stop while a bite is in progress; the use will still finish naturally
-     * once {@code itemUseTimeLeft} reaches 0 via {@code Item.finishUsing}.
-     */
-    @Inject(method = "stopUsingItem", at = @At("HEAD"), cancellable = true)
-    private void phaze$preventStopWhileAutoEating(PlayerEntity player, CallbackInfo ci) {
-        AutoEat autoEat = AutoEat.getInstance();
-        if (autoEat != null && autoEat.isAutoEating()) {
-            ci.cancel();
         }
     }
 

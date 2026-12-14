@@ -175,7 +175,7 @@ public final class GuiBatch {
                 RenderSystem.setShaderTexture(i, i < slots ? textures[i] : slots > 0 ? textures[0] : 0);
             }
             RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
+            vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
             RenderSystem.enableDepthTest();
             RenderSystem.disableCull();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);

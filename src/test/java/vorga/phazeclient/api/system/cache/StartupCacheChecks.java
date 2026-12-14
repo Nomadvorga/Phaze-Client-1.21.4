@@ -20,6 +20,8 @@ public final class StartupCacheChecks {
             check(cache.read("font", "source-a") == null, "cold miss");
             cache.write("font", "source-a", data);
             check(Arrays.equals(cache.read("font", "source-a"), data), "lossless warm hit");
+            check(Arrays.equals(new StartupCache(cache.directory(), "build-a").read("font", "source-a"), data),
+                    "new cache instance restores persisted data");
             byte[] before = Files.readAllBytes(cache.file("font"));
             var stamp = Files.getLastModifiedTime(cache.file("font"));
             for (int i = 0; i < 10; i++) check(Arrays.equals(cache.read("font", "source-a"), data), "repeat hit");
@@ -42,6 +44,19 @@ public final class StartupCacheChecks {
             cache.write("font", "source-a", data);
             check(Arrays.equals(cache.read("font", "source-a"), data), "corrupt cache regenerates");
             check(cache.hits() == 12 && cache.misses() == 7, "cache counters include all requests");
+            byte[] version = before.clone();
+            version[7] ^= 1;
+            Files.write(cache.file("font"), version);
+            check(cache.read("font", "source-a") == null, "format version invalidates");
+            try (var output = new java.io.DataOutputStream(Files.newOutputStream(cache.file("font")))) {
+                output.writeInt(0x50485A43); output.writeInt(1);
+                output.writeUTF("build-a"); output.writeUTF("source-a");
+                output.writeInt(StartupCache.MAX_ENTRY_BYTES + 1); output.writeLong(0);
+            }
+            check(cache.read("font", "source-a") == null, "declared oversized payload is rejected before allocation");
+            long writes = cache.writes();
+            cache.write("oversized", "source-a", new byte[StartupCache.MAX_ENTRY_BYTES + 1]);
+            check(cache.writes() == writes && !Files.exists(cache.file("oversized")), "entry size bound enforced");
 
             Path blocked = root.resolve("not-a-directory");
             Files.writeString(blocked, "occupied");
@@ -54,14 +69,16 @@ public final class StartupCacheChecks {
                 new Random(i).nextBytes(random);
                 bounded.write("asset-" + i, "source", random);
             }
-            try (var files = Files.list(bounded.directory())) {
-                long size = files.mapToLong(path -> {
-                    try { return Files.size(path); } catch (IOException error) { throw new RuntimeException(error); }
-                }).sum();
-                check(size <= 2048, "disk budget enforced");
-            }
-            bounded.write("oversized", "source", new byte[4096]);
+            check(size(bounded.directory()) <= 2048, "disk budget enforced");
+            bounded.write("compressible", "source", new byte[4096]);
             check(bounded.writes() >= 10, "compressible payload fits stored budget");
+            Path previews = Files.createDirectories(bounded.directory().resolve("panoramas"));
+            Files.write(previews.resolve("old-preview.png"), new byte[3000]);
+            bounded.trim();
+            check(size(bounded.directory()) <= 2048, "panorama previews share the total budget");
+            try (var files = Files.walk(bounded.directory())) {
+                check(files.noneMatch(path -> path.toString().endsWith(".tmp")), "atomic writes clean up temporary files");
+            }
             StartupCache disabled = new StartupCache(root.resolve("disabled"), "build", 0);
             disabled.write("asset", "source", data);
             check(!Files.exists(disabled.directory()), "zero budget writes nothing");
@@ -73,12 +90,23 @@ public final class StartupCacheChecks {
                 check(Arrays.equals(binary, FontData.decode(binary).encode()), "font binary round trip: " + font);
                 try { FontData.decode(Arrays.copyOf(binary, binary.length - 1)); throw new AssertionError("Truncated font accepted"); }
                 catch (IOException expected) { checks++; }
+                byte[] trailing = Arrays.copyOf(binary, binary.length + 1);
+                try { FontData.decode(trailing); throw new AssertionError("Trailing font bytes accepted"); }
+                catch (IOException expected) { checks++; }
             }
             System.out.println("Startup cache checks passed: " + checks);
         } finally {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
+        }
+    }
+
+    private static long size(Path root) throws IOException {
+        try (var files = Files.walk(root)) {
+            return files.filter(Files::isRegularFile).mapToLong(path -> {
+                try { return Files.size(path); } catch (IOException error) { throw new RuntimeException(error); }
+            }).sum();
         }
     }
 

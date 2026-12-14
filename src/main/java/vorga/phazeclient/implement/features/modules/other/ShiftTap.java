@@ -17,9 +17,8 @@ public final class ShiftTap extends Module {
             .range(MIN_DURATION, MAX_DURATION)
             .setValue(50);
 
-    // Runtime state
-    private long shiftTapEndTime = 0L;
-    private boolean moduleControllingSneak = false;
+    private int remainingSamples;
+    private int playerId;
 
     private ShiftTap() {
         super("shifttap", "Shift Tap", ModuleCategory.UTILITIES);
@@ -52,55 +51,26 @@ public final class ShiftTap extends Module {
         return ServerUtil.isShiftTapSupported();
     }
 
-    public void onTick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        
-        if (!isEnabled()) {
-            stopShiftTap();
-            return;
-        }
-
-        if (mc.player == null || mc.player.isSpectator() || !isWorldSupported()) {
-            stopShiftTap();
-            return;
-        }
-
-        if (moduleControllingSneak && System.currentTimeMillis() >= shiftTapEndTime) {
-            stopShiftTap();
-        }
-    }
-
     public void triggerShiftTap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        
-        if (!isEnabled() || mc.player == null || !isWorldSupported()) {
-            return;
-        }
-
-        shiftTapEndTime = System.currentTimeMillis() + sneakDuration.getInt();
-        if (!moduleControllingSneak) {
-            mc.options.sneakKey.setPressed(true);
-            moduleControllingSneak = true;
-        }
+        var player = MinecraftClient.getInstance().player;
+        if (!isEnabled() || player == null || player.isSpectator() || !isServerAllowed()) return;
+        remainingSamples = Math.ceilDiv(sneakDuration.getInt(), 50);
+        playerId = player.getId();
     }
 
-    public void stopShiftTap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        
-        if (!moduleControllingSneak) {
-            return;
+    public boolean sampleSneak() {
+        if (remainingSamples == 0) return false;
+        var player = MinecraftClient.getInstance().player;
+        if (player == null || playerId != player.getId() || player.isSpectator() || !isEnabled() || !isServerAllowed()) {
+            deactivate();
+            return false;
         }
-
-        mc.options.sneakKey.setPressed(false);
-        moduleControllingSneak = false;
-        shiftTapEndTime = 0L;
+        remainingSamples--;
+        return true;
     }
 
-    private boolean isWorldSupported() {
-        return ServerUtil.isShiftTapSupported();
-    }
-
-    protected void onDisable() {
-        stopShiftTap();
+    @Override
+    public void deactivate() {
+        remainingSamples = 0;
     }
 }

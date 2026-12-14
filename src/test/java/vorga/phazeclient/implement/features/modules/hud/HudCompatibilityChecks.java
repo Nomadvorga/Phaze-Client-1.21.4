@@ -13,7 +13,6 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.VarInsnNode;
 import vorga.phazeclient.implement.features.modules.other.TrapTimer;
 
 import java.io.InputStream;
@@ -39,7 +38,28 @@ public final class HudCompatibilityChecks {
         packTextFormatting();
         hudScaleLimits();
         hudBackgroundOpacity();
+        comboTimeout();
         System.out.println("HUD compatibility checks passed: " + checks);
+    }
+
+    private static void comboTimeout() throws Exception {
+        ComboCounterHud hud = ComboCounterHud.getInstance();
+        Field lastHit = field(ComboCounterHud.class, "lastHitNanos");
+        Field combo = field(ComboCounterHud.class, "combo");
+        try {
+            hud.resetCombo();
+            combo.setInt(hud, 4);
+            lastHit.setLong(hud, System.nanoTime());
+            check(hud.getCombo() == 4, "recent combo remains active");
+            lastHit.setLong(hud, System.nanoTime() - 5_000_000_000L);
+            check(hud.getCombo() == 0 && hud.getComboText().equals("No Combo"), "five idle seconds expire a combo");
+            hud.onHitByEnemy();
+            check(!hud.getComboText().equals("No Combo"), "received hit displays zero before timeout");
+            lastHit.setLong(hud, System.nanoTime() - 5_000_000_000L);
+            check(hud.getComboText().equals("No Combo"), "received hit also expires");
+        } finally {
+            hud.resetCombo();
+        }
     }
 
     private static void debugTextHooks() throws Exception {
@@ -165,24 +185,10 @@ public final class HudCompatibilityChecks {
         ClassNode moduleClass = readClass("vorga/phazeclient/implement/features/modules/hud/PackDisplayHud");
         MethodNode render = method(readClass("vorga/phazeclient/implement/hud/CustomHudRenderer"), "renderPackDisplayText");
         List<MethodInsnNode> renderCalls = calls(render);
-        MethodInsnNode left = renderCalls.stream().filter(call -> call.name.equals("getTextStartX")).findFirst().orElseThrow();
-        AbstractInsnNode store = left.getNext();
-        while (store != null && !(store instanceof VarInsnNode variable && variable.getOpcode() == Opcodes.ISTORE)) {
-            store = store.getNext();
-        }
-        check(store != null, "pack text calculates its shared left edge once");
-        int textX = ((VarInsnNode) store).var;
+        check(renderCalls.stream().filter(call -> call.name.equals("getLineX")).count() == 2, "pack title and description alignment");
         List<MethodInsnNode> draws = renderCalls.stream().filter(call -> call.name.equals("drawText")).toList();
         check(draws.size() == 2, "one title draw and one cached description-line draw");
-        for (MethodInsnNode draw : draws) {
-            boolean sharedLeft = false;
-            AbstractInsnNode argument = draw.getPrevious();
-            for (int i = 0; argument != null && i < 20; i++, argument = argument.getPrevious()) {
-                sharedLeft |= argument instanceof VarInsnNode variable && variable.getOpcode() == Opcodes.ILOAD && variable.var == textX;
-            }
-            check(sharedLeft, "title and every description line use exactly the same left coordinate");
-        }
-        for (MethodNode hotPath : List.of(render, method(moduleClass, "getPanelBaseWidth"))) {
+        for (MethodNode hotPath : List.of(render, method(moduleClass, "getPanelBaseWidth"), method(moduleClass, "getLineX"))) {
             check(calls(hotPath).stream().noneMatch(call -> call.name.equals("getWidth") || call.name.equals("split")
                             || call.name.equals("splitDescription") || call.name.equals("literal")),
                     "pack text layout and rendering use cached styled lines and measured widths");
@@ -193,7 +199,7 @@ public final class HudCompatibilityChecks {
         PackDisplayHud module = PackDisplayHud.getInstance();
         Map<Field, Object> saved = new HashMap<>();
         for (String name : List.of("cachedIcon", "cachedTextWidth", "cachedDescriptionWidth", "cachedDescription",
-                "cachedDescriptionLines")) {
+                "cachedDescriptionLines", "cachedLineWidths")) {
             Field field = field(PackDisplayHud.class, name);
             saved.put(field, field.get(module));
         }
@@ -210,6 +216,10 @@ public final class HudCompatibilityChecks {
                     field(PackDisplayHud.class, "cachedIcon").set(module, present ? Identifier.of("phaze", "test/pack_icon") : null);
                     for (boolean showIcon : new boolean[]{false, true}) {
                         module.displayPackIcon.setValue(showIcon);
+                        field(PackDisplayHud.class, "cachedLineWidths").set(module, new int[]{widths[1]});
+                        int panel = Math.max(widths[0], widths[1]) + 8;
+                        check(module.getLineX(panel, -1) == (showIcon ? 32 : (panel - widths[0]) / 2)
+                                && module.getLineX(panel, 0) == (showIcon ? 32 : (panel - widths[1]) / 2), "pack lines center independently without icon");
                         float leftEdge = showIcon ? PackDisplayHud.ICON_SIZE + 4 : 4;
                         check(module.getTextStartX() == leftEdge,
                                 "text keeps a 4px inset beside the icon slot, reserved even while the icon decodes");
@@ -330,7 +340,10 @@ public final class HudCompatibilityChecks {
         String savedPreset = armor.backgroundPreset.getSelected();
         float savedOpacity = armor.backgroundOpacity.getValue();
         try {
-            for (String preset : List.of("Lunar Blue", "Custom Color", "Gradient")) {
+            armor.backgroundPreset.setSelected("Gradient");
+            check(armor.backgroundPreset.isSelected("Vanilla") && !armor.backgroundPreset.getList().contains("Gradient"),
+                    "retired preset falls back to Vanilla when loading an older profile");
+            for (String preset : List.of("Lunar Blue", "Custom Color")) {
                 armor.backgroundPreset.setSelected(preset);
                 int rgb = armor.getResolvedBackgroundColor(null) & 0x00FFFFFF;
                 for (int opacity : new int[]{0, 20, 50, 100}) {

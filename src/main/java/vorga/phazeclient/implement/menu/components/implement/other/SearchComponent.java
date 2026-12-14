@@ -14,6 +14,7 @@ import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
+import vorga.phazeclient.api.system.font.msdf.MsdfTextMetrics;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -48,12 +49,9 @@ public class SearchComponent extends AbstractComponent {
     private static final float ICON_X_INSET = 4.0F;
     private static final float SEARCH_HEIGHT = 14;
     private static final float SEARCH_TEXT_SIZE = 6.0F;
-    private static final float MSDF_GLYPH_TRACKING = 0.05F * 0.5F * SEARCH_TEXT_SIZE;
+    private static final float MSDF_GLYPH_TRACKING = MsdfTextMetrics.DEFAULT_GLYPH_SPACING * SEARCH_TEXT_SIZE;
     private static final Identifier SEARCH_ICON = Identifier.ofVanilla("textures/search_lunar.png");
-    private static final float INPUT_SCISSOR_X_OFFSET = 7.0F;
     private static final float INPUT_SCISSOR_RIGHT_INSET = 2.0F;
-    private static final float SELECTION_X_OFFSET = 0.0F;
-    private static final float SELECTION_EXPANSION = 1.5F;
     private final Animation hoverAnimation = new DecelerateAnimation().setMs(200).setValue(0.15f);
     private final Animation selectAnimation = new DecelerateAnimation().setMs(200).setValue(1);
 
@@ -112,12 +110,11 @@ public class SearchComponent extends AbstractComponent {
             selectionEnd = cursorPosition;
         }
 
-        updateXOffset(font, cursorPosition);
-
         float targetWidth = typing ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
         animatedWidth = MathHelper.lerp(delta * 0.5F, animatedWidth, targetWidth);
 
         width = animatedWidth;
+        updateXOffset(font, cursorPosition);
         height = SEARCH_HEIGHT;
 
         boolean isSearchSelected = MenuScreen.INSTANCE.getCategory() == ModuleCategory.SEARCH;
@@ -145,17 +142,8 @@ public class SearchComponent extends AbstractComponent {
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(2).thickness(3.0F).softness(1).outlineColor(applyGlobalAlpha(outlineColor)).color(0).build());
 
-        float iconX;
+        float iconX = x + ICON_X_INSET;
         float iconY = y + (height - ICON_SIZE) / 2;
-
-        if (animatedWidth < EXPANDED_WIDTH - 1) {
-            float progress = (animatedWidth - COLLAPSED_WIDTH) / (EXPANDED_WIDTH - COLLAPSED_WIDTH);
-            float collapsedIconX = x + ICON_X_INSET;
-            float expandedIconX = x + ICON_X_INSET;
-            iconX = MathHelper.lerp(progress, collapsedIconX, expandedIconX);
-        } else {
-            iconX = x + ICON_X_INSET;
-        }
 
         UiMsdfIconAtlas.renderIcon(context, SEARCH_ICON, iconX, iconY, ICON_SIZE, ICON_SIZE,
                 applyGlobalAlpha(iconColor), true);
@@ -170,17 +158,15 @@ public class SearchComponent extends AbstractComponent {
             float inputTextY = MenuStyle.centerMsdfTextY(SEARCH_TEXT_SIZE, y, height);
 
             ScissorManager scissor = Main.getInstance().getScissorManager();
-            scissor.push(matrix.peek().getPositionMatrix(), x + INPUT_SCISSOR_X_OFFSET, y,
-                    width - INPUT_SCISSOR_X_OFFSET - INPUT_SCISSOR_RIGHT_INSET, height);
+            float clipInset = textInset - MsdfTextMetrics.PEN_OFFSET_X - MenuStyle.SELECTION_PADDING;
+            scissor.push(matrix.peek().getPositionMatrix(), x + clipInset, y,
+                    width - clipInset - INPUT_SCISSOR_RIGHT_INSET, height);
 
                 if (typing && hasSelection()) {
                     int s = Math.max(0, Math.min(selStart(), text.length()));
                     int e = Math.max(0, Math.min(selEnd(), text.length()));
                     if (s < e) {
-                        float selX0 = textX + font.getWidth(text.substring(0, s), SEARCH_TEXT_SIZE)
-                                + SELECTION_X_OFFSET - SELECTION_EXPANSION;
-                        float selX1 = textX + font.getWidth(text.substring(0, e), SEARCH_TEXT_SIZE)
-                                + SELECTION_X_OFFSET + SELECTION_EXPANSION;
+                        var selection = MenuStyle.selection(font, SEARCH_TEXT_SIZE, text, s, e);
                         // Center the selection band on the input rect
                         // itself rather than on the baseline-shifted
                         // text position. Using the rect centre keeps
@@ -193,7 +179,7 @@ public class SearchComponent extends AbstractComponent {
                         // rendered glyph height.
                         float selH = 8.0F;
                         float selY = y + (height - selH) * 0.5F;
-                        rectangle.render(ShapeProperties.create(matrix, selX0, selY, selX1 - selX0, selH)
+                        rectangle.render(ShapeProperties.create(matrix, textX + selection.x(), selY, selection.width(), selH)
                                 .color(MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, applyGlobalAlpha(textAlpha)))
                                 .build());
                     }
@@ -236,7 +222,7 @@ public class SearchComponent extends AbstractComponent {
                 boolean focused = typing && (currentTime % 1000 < 500);
 
                 if (focused && textAlpha > 0.5F && !hasSelection()) {
-                    float cursorX = font.getWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
+                    float cursorX = font.getRenderedWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
                     int cursorColor = (int) (applyGlobalAlpha(textAlpha) * 255) << 24 | 0xFFFFFF;
                     float cursorHeight = 7.0F;
                     rectangle.render(ShapeProperties.create(matrix, x + textInset - xOffset + cursorX, y + (height - cursorHeight) * 0.5F, 0.5F, cursorHeight)
@@ -257,7 +243,7 @@ public class SearchComponent extends AbstractComponent {
         // every glyph. getWidth() intentionally reports only glyph advances,
         // so using it for the split autocomplete text placed the hint a few
         // pixels to the left of the already rendered input.
-        return font.getWidth(value, SEARCH_TEXT_SIZE) + value.length() * MSDF_GLYPH_TRACKING;
+        return font.getRenderedWidth(value, SEARCH_TEXT_SIZE) + MSDF_GLYPH_TRACKING;
     }
 
     
@@ -339,7 +325,7 @@ public class SearchComponent extends AbstractComponent {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
-        if (typing && MsdfFonts.bold().getWidth(text, SEARCH_TEXT_SIZE) < maxTextWidth) {
+        if (typing && (hasSelection() || MsdfFonts.bold().getRenderedWidth(text, SEARCH_TEXT_SIZE) < maxTextWidth)) {
             if ((chr == '/' || chr == '.') && text.isEmpty()) {
                 return true;
             }
@@ -388,7 +374,7 @@ public class SearchComponent extends AbstractComponent {
                             deleteSelectedText();
                             float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
                             for (char c : clip.toCharArray()) {
-                                if (MsdfFonts.bold().getWidth(text, SEARCH_TEXT_SIZE) >= maxTextWidth) break;
+                                if (MsdfFonts.bold().getRenderedWidth(text, SEARCH_TEXT_SIZE) >= maxTextWidth) break;
                                 text = text.substring(0, cursorPosition) + c + text.substring(cursorPosition);
                                 cursorPosition++;
                             }
@@ -466,7 +452,7 @@ public class SearchComponent extends AbstractComponent {
         float relativeX = (float) mouseX - x - inputTextXOffset(font) + xOffset;
         int position = 0;
         while (position < text.length()) {
-            float textWidth = font.getWidth(text.substring(0, position + 1), SEARCH_TEXT_SIZE);
+            float textWidth = font.getRenderedWidth(text.substring(0, position + 1), SEARCH_TEXT_SIZE);
             if (textWidth > relativeX) {
                 break;
             }
@@ -477,8 +463,9 @@ public class SearchComponent extends AbstractComponent {
 
     
     private void updateXOffset(MsdfFont font, int cursorPosition) {
-        float cursorX = font.getWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
-        float availableWidth = width - ICON_SIZE - 17;
+        float cursorX = font.getRenderedWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
+        float availableWidth = Math.max(0, width - ICON_SIZE - 17);
+        xOffset = Math.min(xOffset, Math.max(0, font.getRenderedWidth(text, SEARCH_TEXT_SIZE) - availableWidth));
         if (cursorX < xOffset) {
             xOffset = cursorX;
         } else if (cursorX - xOffset > availableWidth) {

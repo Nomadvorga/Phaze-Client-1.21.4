@@ -1127,7 +1127,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("24 Hour Format", "24-часовой формат");
         SETTING_TRANSLATIONS.put("Abilities", "Способности");
         SETTING_TRANSLATIONS.put("Adds a stats panel to the death screen with killer / weapon / session counters", "Добавляет панель статистики на экран смерти: убийца, оружие, счётчик сессии");
-        SETTING_TRANSLATIONS.put("Adds smooth UI animations: chat message fade-in, tab list slide-in/out", "Плавные анимации UI: затухание сообщений чата, выезд таб-листа");
+        SETTING_TRANSLATIONS.put("Adds smooth animations for chat messages and the tab list", "Плавные анимации сообщений чата и списка игроков");
         SETTING_TRANSLATIONS.put("Adds tier-coloured ping, version, and raw MOTD to the vanilla multiplayer server list", "Добавляет цветной пинг, версию и сырой MOTD в ванильный список серверов");
         SETTING_TRANSLATIONS.put("Advanced", "Расширенное");
         SETTING_TRANSLATIONS.put("Affect Clouds", "Влиять на облака");
@@ -1155,7 +1155,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Aspect Ratio", "Соотношение сторон");
         SETTING_TRANSLATIONS.put("Audio", "Звук");
         SETTING_TRANSLATIONS.put("Auto", "Авто");
-        SETTING_TRANSLATIONS.put("Auto Eat", "Авто-еда");
         SETTING_TRANSLATIONS.put("Auto Respawn", "Авто-возрождение");
         SETTING_TRANSLATIONS.put("Auto Sprint", "Авто-спринт");
         SETTING_TRANSLATIONS.put("Auto Swap", "Авто-смена");
@@ -1163,12 +1162,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Auto Walk", "Авто-ходьба");
         SETTING_TRANSLATIONS.put("Auto-Detect Source", "Авто-определение источника");
         SETTING_TRANSLATIONS.put("Auto-translate incoming chat messages and post the translation as a new row below the original", "Авто-перевод входящих сообщений: перевод появляется отдельной строкой под оригиналом");
-        SETTING_TRANSLATIONS.put("Automatically drinks potions when effects expire", "Автоматически пьёт зелья при истечении эффектов");
-        SETTING_TRANSLATIONS.put("Automatically eats food (or runs /feed) when hunger drops below the threshold", "Автоматически ест еду (или /feed) при падении голода ниже порога");
-        SETTING_TRANSLATIONS.put("Automatically executes /near max command", "Автоматически выполняет команду /near max");
-        SETTING_TRANSLATIONS.put("Automatically reissues your auction items on FunTime", "Автоматически перевыставляет ваши лоты на FunTime");
         SETTING_TRANSLATIONS.put("Basic", "Основные");
-        SETTING_TRANSLATIONS.put("Delay before the first /ah click and between reissue cycles in seconds", "Задержка до первого клика в /ah и между циклами перевыставления в секундах");
         SETTING_TRANSLATIONS.put("Automatically respawns and optionally runs a command after death", "Автовозрождение и опциональная команда после смерти");
         SETTING_TRANSLATIONS.put("Automatically sprints while holding forward", "Автоматический спринт при движении вперёд");
         SETTING_TRANSLATIONS.put("Automatically taps shift for short duration", "Автоматически нажимает Shift на короткое время");
@@ -1177,10 +1171,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Background Opacity", "Прозрачность фона");
         SETTING_TRANSLATIONS.put("Background Preset", "Стиль фона");
         SETTING_TRANSLATIONS.put("Custom Background Color", "Свой цвет");
-        SETTING_TRANSLATIONS.put("Gradient Start Color", "Первый цвет градиента");
-        SETTING_TRANSLATIONS.put("Gradient End Color", "Второй цвет градиента");
-        SETTING_TRANSLATIONS.put("Gradient Speed", "Скорость градиента");
-        SETTING_TRANSLATIONS.put("Gradient Direction", "Направление градиента");
         SETTING_TRANSLATIONS.put("Base Color", "Базовый цвет");
         SETTING_TRANSLATIONS.put("Batches all 2D HUD elements into a single FBO and refreshes at a throttled rate", "Объединяет 2D-элементы HUD в один FBO и ограничивает частоту обновления");
         SETTING_TRANSLATIONS.put("Better Death", "Улучшенная смерть");
@@ -1216,7 +1206,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Change the weather in the world (client-side, works on any server)", "Меняет погоду в мире (клиентски, работает на любом сервере)");
         SETTING_TRANSLATIONS.put("Changes the visual properties of your hands - position, scale, and active side", "Меняет вид рук: позицию, масштаб и активную сторону");
         SETTING_TRANSLATIONS.put("Chat", "Чат");
-        SETTING_TRANSLATIONS.put("Chat Fade", "Затухание чата");
         SETTING_TRANSLATIONS.put("Chat Height", "Высота чата");
         SETTING_TRANSLATIONS.put("Chat History", "История чата");
         SETTING_TRANSLATIONS.put("Chat Notify", "Уведомление в чат");
@@ -1376,7 +1365,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Glow Pulsate", "Пульсация свечения");
         SETTING_TRANSLATIONS.put("Glow Strength", "Сила свечения");
         SETTING_TRANSLATIONS.put("Glowing", "Свечение");
-        SETTING_TRANSLATIONS.put("Gradient", "Градиент");
         SETTING_TRANSLATIONS.put("Hand", "Рука");
         SETTING_TRANSLATIONS.put("Hand Depth Threshold", "Порог глубины руки");
         SETTING_TRANSLATIONS.put("Hand Sway", "Покачивание руки");
@@ -1424,7 +1412,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("HP Prefix", "Префикс HP");
         SETTING_TRANSLATIONS.put("HUD Length", "Длина HUD");
         SETTING_TRANSLATIONS.put("Hunger", "Голод");
-        SETTING_TRANSLATIONS.put("Hunger Threshold", "Порог голода");
         SETTING_TRANSLATIONS.put("Impact Marker", "Маркер попадания");
         SETTING_TRANSLATIONS.put("Cloud", "облако");
         SETTING_TRANSLATIONS.put("Imported from cloud", "Импортировано из облака");
@@ -1463,13 +1450,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Mocha Gold", "Мокка с золотом");
         SETTING_TRANSLATIONS.put("Custom Color", "Свой цвет");
         SETTING_TRANSLATIONS.put("Gradient", "Градиент");
-        SETTING_TRANSLATIONS.put("Left to Right", "Слева направо");
-        SETTING_TRANSLATIONS.put("Right to Left", "Справа налево");
-        SETTING_TRANSLATIONS.put("Top to Bottom", "Сверху вниз");
-        SETTING_TRANSLATIONS.put("Bottom to Top", "Снизу вверх");
-        SETTING_TRANSLATIONS.put("Diagonal Down", "По диагонали вниз");
-        SETTING_TRANSLATIONS.put("Diagonal Up", "По диагонали вверх");
-        SETTING_TRANSLATIONS.put("Pulse", "Пульсация");
         SETTING_TRANSLATIONS.put("Rose Quartz", "Розовый кварц");
         SETTING_TRANSLATIONS.put("Emerald Frost", "Изумрудный иней");
         SETTING_TRANSLATIONS.put("Arctic Mint", "Арктическая мята");
@@ -1947,7 +1927,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Smooth Speed", "Скорость сглаживания");
         SETTING_TRANSLATIONS.put("Smoothness", "Плавность");
         SETTING_TRANSLATIONS.put("Sneak Duration", "Длительность сжатия Shift");
-        SETTING_TRANSLATIONS.put("Snezhok Zamorozka Name", "Имя «Снежок заморозки»");
+        SETTING_TRANSLATIONS.put("Snezhok Zamorozka Name", "Имя «Снежок заморозка»");
         SETTING_TRANSLATIONS.put("Snow Density", "Плотность снега");
         SETTING_TRANSLATIONS.put("Snowball Tracker", "Отслеживание снежков");
         SETTING_TRANSLATIONS.put("Solid", "Сплошной");
@@ -2070,7 +2050,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Twilight", "Сумерки");
         SETTING_TRANSLATIONS.put("Underline", "Подчёркивание");
         SETTING_TRANSLATIONS.put("Upon Impact", "При ударе");
-        SETTING_TRANSLATIONS.put("Use /feed Command", "Использовать /feed");
         SETTING_TRANSLATIONS.put("Use Held Item", "Использовать предмет в руке");
         SETTING_TRANSLATIONS.put("Use Preset", "Использовать пресет");
         SETTING_TRANSLATIONS.put("Vanilla", "Ванилла");
@@ -2124,8 +2103,8 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Experience Bottle", "Бутылка опыта");
         SETTING_TRANSLATIONS.put("Fire Vortex", "Огненный смерч");
         SETTING_TRANSLATIONS.put("Fire Vortex Name", "Имя «Огненный смерч»");
-        SETTING_TRANSLATIONS.put("Freeze Snowball", "Снежок заморозки");
-        SETTING_TRANSLATIONS.put("Freeze Snowball Name", "Имя «Снежок заморозки»");
+        SETTING_TRANSLATIONS.put("Freeze Snowball", "Снежок заморозка");
+        SETTING_TRANSLATIONS.put("Freeze Snowball Name", "Имя «Снежок заморозка»");
         SETTING_TRANSLATIONS.put("Fog Mix", "Смешивание с туманом");
         SETTING_TRANSLATIONS.put("Golden Apple", "Золотое яблоко");
         SETTING_TRANSLATIONS.put("Enchanted Golden Apple", "Зачарованное золотое яблоко");
@@ -2338,7 +2317,6 @@ public final class Lang {
                         + ". Запасное значение: {ping|--}. Название мира и координаты требуют включения опций в разделе «Приватность».");
 
         SETTING_TRANSLATIONS.put("Auto Sprint", "Авто-спринт");
-        SETTING_TRANSLATIONS.put("Auto Eat", "Авто-еда");
         SETTING_TRANSLATIONS.put("Auto Respawn", "Авто-возрождение");
         SETTING_TRANSLATIONS.put("Auto Swap", "Авто-смена");
         SETTING_TRANSLATIONS.put("Better F3", "Улучшенный F3");

@@ -325,7 +325,7 @@ public class PlayerListHudMixin {
             ExordiumAnimationBridge.recordTabElement(context, x, y, x + size, y + size);
         }
         phaze$withTabTextureAlpha(context, () ->
-                operation.call(context, texture, x, y, size, drawHat, upsideDown, phaze$applyTabAlpha(color))
+                operation.call(context, texture, x, y, size, drawHat, upsideDown, color)
         );
     }
 
@@ -354,10 +354,11 @@ public class PlayerListHudMixin {
         if (entry != null && PhazeBadgeUtil.isPhazeUser(entry.getProfile().getName())) {
             context.draw();
             boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(entry.getProfile().getName());
-            PhazeBadgeUtil.drawGuiBadge(
-                    context, x, y, PhazeBadgeUtil.TAB_BADGE_SIZE,
-                    PhazeBadgeUtil.alphaWhite(fadedColor), codeBadge
-            );
+            // Draw in the same local coordinates as the name, including fractional TAB scales.
+            int size = (int) PhazeBadgeUtil.TAB_BADGE_SIZE;
+            context.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured,
+                    codeBadge ? PhazeBadgeUtil.CODE_BADGE_ICON : PhazeBadgeUtil.BADGE_ICON,
+                    x, y, 0.0F, 0.0F, size, size, 16, 16, 16, 16, PhazeBadgeUtil.alphaWhite(fadedColor));
         }
         if (!TabEditor.getInstance().drawsNameShadow()) {
             return context.drawText(renderer, text, x, y, fadedColor, false);
@@ -465,17 +466,15 @@ public class PlayerListHudMixin {
         if (baseAlpha == 0 && (color & 0x00FFFFFF) != 0) {
             baseAlpha = 0xFF;
         }
-        int scaledAlpha = Math.max(0, Math.min(255, Math.round(baseAlpha * alphaMultiplier)));
+        int scaledAlpha = Math.max(4, Math.min(255, Math.round(baseAlpha * alphaMultiplier)));
         return (color & 0x00FFFFFF) | (scaledAlpha << 24);
     }
 
     @Unique
     private static int phaze$applyTabFillAlpha(int color) {
-        // The animation may fade text, heads and icons, but the vanilla TAB
-        // background must keep its original opacity throughout the motion.
-        // Returning the existing color is also the cheapest possible path:
-        // no extra fill, framebuffer or blend-state pass.
-        return color;
+        Animations module = Animations.getInstance();
+        if (module == null || !module.isTabSlideEnabled()) return color;
+        return (color & 0xFFFFFF) | (Math.round((color >>> 24) * module.currentTabAlpha()) << 24);
     }
 
     @Unique

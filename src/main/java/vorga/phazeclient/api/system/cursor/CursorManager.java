@@ -384,6 +384,10 @@ public final class CursorManager {
         };
     }
 
+    public static int requestedShape() { return requestedShape; }
+    public static int requestedPriority() { return requestedPriority; }
+    public static void replayRequest(int shape, int priority) { requestShape(shape, priority); }
+
     private static void requestShape(int shape, int priority) {
         if (priority < requestedPriority) {
             return;

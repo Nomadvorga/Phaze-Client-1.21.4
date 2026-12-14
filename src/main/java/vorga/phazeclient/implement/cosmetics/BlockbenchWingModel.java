@@ -1259,6 +1259,11 @@ final class BlockbenchWingModel {
         catalogBuffers.clear();
     }
 
+    /** Unpublished worker results have no GPU resources. */
+    void discardDecoded() {
+        closeDecodedTextures(textures);
+    }
+
     void close() {
         closeCatalogBuffers();
         closeDecodedTextures(textures);

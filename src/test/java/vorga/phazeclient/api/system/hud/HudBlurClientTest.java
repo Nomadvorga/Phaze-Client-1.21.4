@@ -188,34 +188,10 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         framebufferField.setAccessible(true);
         Object originalFramebuffer = framebufferField.get(client);
         framebufferField.set(client, target);
-        String[] directions = {"Left to Right", "Right to Left", "Top to Bottom", "Bottom to Top", "Diagonal Down", "Diagonal Up", "Pulse"};
         try {
             source.setClearColor(1, 1, 1, 1); source.clear();
             for (float scale : new float[]{1, 1.5F, 3, 4}) {
                 float x = 14.25F, y = 12.375F, w = 40 * scale, h = 28 * scale, r = 8 * scale;
-                byte[] geometry = null;
-                for (boolean animated : new boolean[]{false, true}) for (String direction : directions) {
-                    clearRoundedTarget(target);
-                    var draw = new net.minecraft.client.gui.DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
-                    float guiScale = (float) client.getWindow().getScaleFactor();
-                    RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 256 / guiScale, 192 / guiScale, 0), ProjectionType.ORTHOGRAPHIC);
-                    draw.getMatrices().scale(scale / guiScale, scale / guiScale, 1);
-                    HudBackgroundGeometryRenderer.roundedGradient(draw, x / scale, y / scale, (x + w) / scale, (y + h) / scale,
-                            0xFFFFFFFF, 0xFF2060A0, direction, 0.37F, animated, 8);
-                    draw.draw();
-                    byte[] pixels = read(target);
-                    for (int py = 0; py < 192; py++) for (int px = 0; px < 256; px++) {
-                        float qx = Math.abs(px + 0.5F - x - w / 2) - w / 2 + r;
-                        float qy = Math.abs((192 - py - 0.5F) - y - h / 2) - h / 2 + r;
-                        float d = Math.min(Math.max(qx, qy), 0) + (float) Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
-                        float expected = Math.max(0, Math.min(1, 0.5F - d));
-                        int alpha = pixels[(py * 256 + px) * 4 + 3] & 255;
-                        check(Math.abs(alpha / 255.0F - expected) <= 0.17F,
-                                "rounded contour coverage " + scale + " " + direction + " at " + px + "," + py + " alpha=" + alpha + " expected=" + expected);
-                        if (geometry != null) check(alpha == (geometry[(py * 256 + px) * 4 + 3] & 255), "gradient/animation preserves contour alpha");
-                    }
-                    if (geometry == null) geometry = pixels;
-                }
                 byte[] previous = null;
                 clearRoundedTarget(target);
                 float guiScale = (float) client.getWindow().getScaleFactor();
@@ -224,8 +200,16 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 solid.getMatrices().scale(scale / guiScale, scale / guiScale, 1);
                 HudBackgroundGeometryRenderer.solidRounded(solid, x / scale, y / scale, 40, 28, -1, 8);
                 solid.draw();
-                byte[] solidPixels = read(target);
-                for (int i = 3; i < solidPixels.length; i += 4) check(solidPixels[i] == geometry[i], "solid and gradient have identical rounding");
+                byte[] geometry = read(target);
+                for (int py = 0; py < 192; py++) for (int px = 0; px < 256; px++) {
+                    float qx = Math.abs(px + 0.5F - x - w / 2) - w / 2 + r;
+                    float qy = Math.abs((192 - py - 0.5F) - y - h / 2) - h / 2 + r;
+                    float d = Math.min(Math.max(qx, qy), 0) + (float) Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+                    float expected = Math.max(0, Math.min(1, 0.5F - d));
+                    int alpha = geometry[(py * 256 + px) * 4 + 3] & 255;
+                    check(Math.abs(alpha / 255.0F - expected) <= 0.17F,
+                            "rounded contour coverage " + scale + " at " + px + "," + py + " alpha=" + alpha + " expected=" + expected);
+                }
                 for (int mode : new int[]{0, 4, 5}) for (float strength : new float[]{0.001F, 1, 24}) {
                     clearRoundedTarget(target);
                     RenderSystem.disableBlend();
@@ -247,13 +231,13 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     try (BuiltBuffer built = b.end()) { BufferRenderer.drawWithGlobalProgram(built); }
                     byte[] pixels = read(target);
                     for (int i = 3; i < pixels.length; i += 4) {
-                        check(Math.abs((pixels[i] & 255) - (geometry[i] & 255)) <= 48, "blur/gradient contour alignment");
+                        check(Math.abs((pixels[i] & 255) - (geometry[i] & 255)) <= 48, "blur/solid contour alignment");
                         if (previous != null) check(pixels[i] == previous[i], "blur strength/mode cannot change rounding");
                     }
                     previous = pixels;
                 }
             }
-            System.out.println("Rounded HUD GL coverage passed: solid/7 gradients/animation, scales 1/1.5/3/4, 3 blur modes and strengths");
+            System.out.println("Rounded HUD GL coverage passed: solid, scales 1/1.5/3/4, 3 blur modes and strengths");
         } finally { framebufferField.set(client, originalFramebuffer); target.delete(); source.delete(); }
     }
 

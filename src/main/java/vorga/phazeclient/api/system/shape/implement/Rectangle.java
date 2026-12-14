@@ -48,7 +48,7 @@ public class Rectangle implements Shape, QuickImports {
         if (window() == null) return;
         try (Render2DState state = Render2DState.join()) {
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
         RenderSystem.enableDepthTest();
         RenderSystem.enableCull();
 

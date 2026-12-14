@@ -83,8 +83,12 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             int channelShift = column == 3 ? 0 : 16;
             int straightEdge = pixels.getColorArgb(left + SIZE / 2, top);
             int roundedCorner = pixels.getColorArgb(left + 5, top + 5);
-            check(channel(straightEdge, channelShift) > 24,
-                    "sub-2px outline remains visible at the clipped viewport edge");
+            // At the pixel centre the 1.2px stroke covers 0.284 of the sample.
+            // Over black with alpha 170/255 this yields 24 (grey) or 48 (blue).
+            int expected = column == 3 ? 48 : 24;
+            int actual = channel(straightEdge, channelShift);
+            check(Math.abs(actual - expected) <= 1,
+                    "clipped edge row=" + row + " tile=" + column + " expected=" + expected + " actual=" + actual);
             check(Math.abs(channel(straightEdge, channelShift) - channel(roundedCorner, channelShift)) <= 35,
                     "1.2px SDF stroke has comparable coverage on the straight edge and rounded corner");
         }

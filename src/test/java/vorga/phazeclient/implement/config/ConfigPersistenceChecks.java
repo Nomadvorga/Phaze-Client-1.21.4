@@ -16,6 +16,9 @@ import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
 import vorga.phazeclient.implement.features.modules.client.Settings;
 import vorga.phazeclient.implement.features.modules.other.DiscordRpc;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.other.FTHelper;
+import vorga.phazeclient.implement.features.modules.other.HolyWorldHelper;
+import vorga.phazeclient.implement.menu.profile.MenuProfileManager;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -51,6 +54,7 @@ public final class ConfigPersistenceChecks {
         gameDirectory.set(loader, root.toAbsolutePath());
         try {
             shapeAndImportedMarker(root.resolve("shape"));
+            legacyNameSettings(root.resolve("legacy-names"));
             discordTemplates(root.resolve("discord-templates"));
             colorCorrection(root.resolve("color-correction"));
             hudLayoutRestart(root.resolve("hud-layout"));
@@ -126,6 +130,72 @@ public final class ConfigPersistenceChecks {
         check(!decode(manager.exportCurrentToString()).has("imported"), "portable snapshot does not inherit file-local imported marker");
         manager.saveConfig("local-copy");
         check(!read(manager.getConfigFile("local-copy").toPath()).has("imported"), "saving a fresh local copy does not inherit imported marker");
+    }
+
+    private static void legacyNameSettings(Path root) throws Exception {
+        OfflineModule module = new OfflineModule();
+        TextSetting text = FTHelper.getInstance().snezhokZamorozkaName;
+        for (Module helper : List.of(FTHelper.getInstance(), HolyWorldHelper.getInstance())) {
+            var names = helper.settings().stream().filter(TextSetting.class::isInstance).map(TextSetting.class::cast).toList();
+            check(names.size() == (helper instanceof FTHelper ? 8 : 4) && names.stream().allMatch(name ->
+                    name.isNameOverride() && Character.isUpperCase(name.getDefaultText().codePointAt(0))),
+                    helper.getName() + " marks each capitalized name override");
+        }
+        // Supply fixed-selection defaults without initializing the Minecraft item registry offline.
+        ItemPickerSetting picker = new ItemPickerSetting("Freeze Snowball", "", 0xADD8E5);
+        Field defaultId = ItemPickerSetting.class.getDeclaredField("defaultItemId");
+        Field defaultMatch = ItemPickerSetting.class.getDeclaredField("defaultMatchName");
+        defaultId.setAccessible(true);
+        defaultMatch.setAccessible(true);
+        defaultId.set(picker, "minecraft:snowball");
+        defaultMatch.set(picker, "снежок заморозка");
+        picker.setLegacyMatchName("снежок заморозки");
+        picker.setSerializedState(true, "minecraft:snowball", "", "снежок заморозки");
+        module.setup(text, picker);
+        ConfigManager manager = new ConfigManager(root.toFile(), () -> List.of(module));
+        manager.saveCurrentConfig();
+
+        Path config = manager.getConfigFile("default").toPath();
+        JsonObject saved = read(config);
+        JsonObject values = saved.getAsJsonObject("modules").getAsJsonObject(module.getName())
+                .getAsJsonObject("settings");
+        values.addProperty(text.getRawName(), "снежок%%заморозки");
+        JsonObject item = values.getAsJsonObject(picker.getRawName());
+        item.addProperty("matchName", "снежок заморозки");
+        item.addProperty("enabled", false);
+        item.addProperty("highlightColor", 0x123456);
+        Files.writeString(config, saved.toString());
+
+        manager.loadCurrentConfig();
+        check(text.getText().equals("Снежок заморозка"),
+                "legacy FT text default migrates when loading a config");
+        check(picker.getMatchName().equals("снежок заморозка") && !picker.isEnabled()
+                        && picker.getHighlightColor() == 0x123456,
+                "legacy FT item-picker match migrates when loading a config");
+
+        text.setText("temporary");
+        picker.setSerializedState(true, "minecraft:stone", "", "temporary");
+
+        var loadProfileSetting = MenuProfileManager.class.getDeclaredMethod(
+                "loadSetting", Setting.class, JsonObject.class);
+        loadProfileSetting.setAccessible(true);
+        loadProfileSetting.invoke(MenuProfileManager.getInstance(), text, values);
+        loadProfileSetting.invoke(MenuProfileManager.getInstance(), picker, values);
+        check(text.getText().equals("Снежок заморозка"),
+                "legacy FT text default migrates when loading a menu profile");
+        check(picker.getMatchName().equals("снежок заморозка"),
+                "legacy FT item-picker match migrates when loading a menu profile");
+
+        values.addProperty(text.getRawName(), "Любое%%имя");
+        item.addProperty("matchName", "Любое имя");
+        loadProfileSetting.invoke(MenuProfileManager.getInstance(), text, values);
+        loadProfileSetting.invoke(MenuProfileManager.getInstance(), picker, values);
+        check(text.getText().equals("Любое имя") && picker.getMatchName().equals("Любое имя"),
+                "migration preserves user-customized FT names");
+        picker.setSerializedState(true, "minecraft:stone", "", "снежок заморозки", true, 0);
+        check(picker.getMatchName().equals("снежок заморозки"), "legacy name on another item is preserved");
+        text.reset();
+        picker.reset();
     }
 
     private static void hudLayoutRestart(Path root) throws Exception {

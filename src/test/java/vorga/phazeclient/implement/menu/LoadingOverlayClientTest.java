@@ -26,25 +26,12 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
         Screen saved = context.computeOnClient(client -> client.currentScreen);
+        boolean customLoading = MenuUiSettings.isCustomLoadingScreenEnabled();
         TestReload reload = new TestReload();
         AtomicInteger callbacks = new AtomicInteger();
-        SplashOverlay overlay = context.computeOnClient(client -> {
-            verifyGlState();
-            // Reinitialize programs and atlases with progress ZERO and a reload
-            // that cannot complete. No font/shader readiness threshold can pass.
-            BootstrapLoadingRenderer.close();
-            SplashOverlay result = new SplashOverlay(client, reload, failure -> {
-                check(failure.isEmpty(), "successful reload callback");
-                callbacks.incrementAndGet();
-            }, false);
-            check(!startupOverlay(result), "an overlay created after startup does not own the preloader");
-            // Replay initial-overlay painting without resetting the process-wide startup state.
-            field(result, "phaze$startupOverlay", true);
-            client.setScreen(null);
-            client.setOverlay(result);
-            return result;
-        });
         try {
+            context.runOnClient(client -> MenuUiSettings.syncCustomLoadingScreenEnabled(true));
+            SplashOverlay overlay = installStartupOverlay(context, reload, callbacks);
             screenshot(context, "loading-first-frame-zero", 0);
             check(callbacks.get() == 0, "zero progress does not complete reload");
             context.runOnClient(client -> {
@@ -67,15 +54,36 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
             context.waitFor(client -> client.getOverlay() == null);
             check(callbacks.get() == 1, "completion callback fires exactly once and overlay closes");
             verifyReloadOverlays(context);
-            verifyFailureAndReplacement(context, true);
-            verifyFailureAndReplacement(context, false);
+            for (boolean custom : new boolean[]{true, false}) {
+                for (boolean startup : new boolean[]{true, false}) verifyFailureAndReplacement(context, custom, startup);
+            }
             System.out.println("Loading overlay startup/reload MSDF/rounded pixels/phase visibility/lifecycle checks PASSED");
         } finally {
             context.runOnClient(client -> {
+                MenuUiSettings.syncCustomLoadingScreenEnabled(customLoading);
                 client.setOverlay(null);
                 client.setScreen(saved);
             });
         }
+    }
+
+    private static SplashOverlay installStartupOverlay(ClientGameTestContext context, TestReload reload, AtomicInteger callbacks) {
+        return context.computeOnClient(client -> {
+            verifyGlState();
+            // Reinitialize programs and atlases with progress ZERO and a reload
+            // that cannot complete. No font/shader readiness threshold can pass.
+            BootstrapLoadingRenderer.close();
+            SplashOverlay result = new SplashOverlay(client, reload, failure -> {
+                check(failure.isEmpty(), "successful reload callback");
+                callbacks.incrementAndGet();
+            }, false);
+            check(!startupOverlay(result), "an overlay created after startup does not own the preloader");
+            // Replay initial-overlay painting without resetting the process-wide startup state.
+            field(result, "phaze$startupOverlay", true);
+            client.setScreen(null);
+            client.setOverlay(result);
+            return result;
+        });
     }
 
     private static void screenshot(ClientGameTestContext context, String name, float progress) {
@@ -178,6 +186,8 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
                     callbacks.incrementAndGet();
                 }, reloading);
                 check(!startupOverlay(result), "later overlays never own startup warmup");
+                field(result, "reloading", !reloading);
+                check(!startupOverlay(result), "startup ownership retains the constructor flag");
                 client.setScreen(null);
                 client.setOverlay(result);
                 return result;
@@ -209,8 +219,11 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void verifyFailureAndReplacement(ClientGameTestContext context, boolean startup) {
+    private static void verifyFailureAndReplacement(ClientGameTestContext context, boolean custom, boolean startup) {
         context.runOnClient(client -> {
+            MenuUiSettings.syncCustomLoadingScreenEnabled(custom);
+            int generation = StartupPreloader.generation();
+            var timings = StartupPreloader.timings();
             TestReload failed = new TestReload();
             failed.failure = new IllegalStateException("Expected loading regression failure");
             failed.complete = true;
@@ -227,6 +240,13 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
                     client.getBufferBuilders().getEntityVertexConsumers()), 0, 0, 0);
             check(errors.get() == 1, "failure callback fires once");
             check(client.getOverlay() == replacement, "recovery overlay is not cleared by old reload");
+            var draw = new net.minecraft.client.gui.DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+            original.render(draw, 0, 0, 0);
+            field(original, "reloadCompleteTime", Util.getMeasuringTimeMs() - 3000L);
+            original.render(draw, 0, 0, 0);
+            check(errors.get() == 1 && client.getOverlay() == replacement, "stale overlay cannot close recovery or repeat callback");
+            check(StartupPreloader.generation() == generation && StartupPreloader.timings().equals(timings),
+                    "a resource failure does not run optional startup preparation");
             client.setOverlay(null);
         });
     }

@@ -45,7 +45,6 @@ import static vorga.phazeclient.api.system.animation.Direction.FORWARDS;
 @Getter
 public class MenuScreen extends Screen implements QuickImports {
     private static final double PREFERRED_OVERLAY_SCALE = 2.0D;
-    private static final double MIN_OVERLAY_SCALE = 1.0D;
     private static final int DEFAULT_WIDTH = 462;
     private static final int DEFAULT_HEIGHT = 300;
     private static final int MIN_WIDTH = 382;
@@ -79,6 +78,8 @@ public class MenuScreen extends Screen implements QuickImports {
     private final MessengerViewComponent messengerView = new MessengerViewComponent();
     private final vorga.phazeclient.implement.menu.components.implement.other.WaypointEditorModal waypointEditor =
             new vorga.phazeclient.implement.menu.components.implement.other.WaypointEditorModal();
+    @Getter(lombok.AccessLevel.NONE)
+    private final MenuFrameCache frameCache = new MenuFrameCache();
     public final Animation animation = new LinearAnimation().setMs(200).setValue(1);
     private final Animation topTabTransitionAnimation =
             new DecelerateAnimation().setMs(TOP_TAB_TRANSITION_MS).setValue(1);
@@ -165,16 +166,6 @@ public class MenuScreen extends Screen implements QuickImports {
         super.render(context, mouseX, mouseY, delta);
         int overlayMouseX = (int) Math.round(toMenuCoordinateX(mouseX));
         int overlayMouseY = (int) Math.round(toMenuCoordinateY(mouseY));
-        width = Math.min(DEFAULT_WIDTH, Math.max(MIN_WIDTH, getOverlayViewportWidth() - SCREEN_MARGIN));
-        height = Math.min(DEFAULT_HEIGHT, Math.max(MIN_HEIGHT, getOverlayViewportHeight() - SCREEN_MARGIN));
-
-        if (customX != -1 && customY != -1) {
-            x = customX;
-            y = customY;
-        } else {
-            x = getOverlayViewportWidth() / 2 - width / 2;
-            y = getOverlayViewportHeight() / 2 - height / 2;
-        }
 
         backgroundComponent.position(x, y).size(width, height);
 
@@ -187,92 +178,142 @@ public class MenuScreen extends Screen implements QuickImports {
         searchComponent.position(searchX, y + CATEGORY_ROW_Y);
 
         context.getMatrices().push();
-        float guiScale = vorga.phazeclient.implement.menu.MenuUiSettings.getInstance().getGuiScale();
-        float menuCenterX = x + width / 2.0F;
-        float menuCenterY = y + height / 2.0F;
-        // Convert overlay coordinates before scaling around their center.
-        // Input applies the inverse in this order as well.
-        context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
-        context.getMatrices().translate(menuCenterX, menuCenterY, 0.0F);
-        context.getMatrices().scale(guiScale, guiScale, 1.0F);
-        context.getMatrices().translate(-menuCenterX, -menuCenterY, 0.0F);
-        float scaleAnimation = getScaleAnimation();
-        float alphaAnimation = getAlphaAnimation();
-
-        // Open a BatchedRectangle scope for the entire component +
-        // window-manager render pass. While this scope is active,
-        // every {@code rectangle.render(props)} from any sub-component
-        // (cards, settings, color pickers, search bar, sidebar, etc.)
-        // routes into a shared BufferBuilder instead of issuing its
-        // own draw call. The flush hooks installed in MsdfRenderer,
-        // Image, FontRenderer.drawGlyphs, Blur and ScissorManager
-        // drain the queue at every text/image/blur/scissor boundary
-        // so the on-screen draw order is identical to the legacy
-        // eager path - cards still appear under text, hover overlays
-        // still appear over base fills, scissor clipping is honored,
-        // etc. The outermost endScope() at the bottom of this lambda
-        // performs the final drain so nothing leaks past the menu's
-        // matrix-pop into whatever renders next on the frame.
-        vorga.phazeclient.api.system.shape.batched.BatchedRectangle.beginScope();
         try {
-            // Inside the scope, so the backdrop joins its GL state boundary instead of snapshotting its own.
-            MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> renderGuiRegionBlur(context));
-            MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> {
-                boolean moduleDetailOpen = moduleDetailComponent.isOpen();
-                boolean configsViewOpen = configsView.isActive();
-                boolean cosmeticsViewOpen = cosmeticsView.isOpen();
-                boolean messengerViewOpen = messengerView.isOpen();
-                boolean configModalVisible = configShareModal.shouldRender();
-                boolean windowVisible = windowManager.hasVisibleWindows();
-                boolean backgroundBlocked = configModalVisible || windowVisible || waypointEditor.shouldRender();
-                int routedMouseX = backgroundBlocked ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX;
-                int routedMouseY = backgroundBlocked ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY;
-                for (AbstractComponent component : components) {
-                    if ((moduleDetailOpen || configsViewOpen || cosmeticsViewOpen || messengerViewOpen)
-                            && (component == searchComponent || component == categoryContainerComponent || component == moduleDescriptionComponent)) {
-                        continue;
+            float guiScale = vorga.phazeclient.implement.menu.MenuUiSettings.getInstance().getGuiScale();
+            float menuCenterX = x + width / 2.0F;
+            float menuCenterY = y + height / 2.0F;
+            // Convert overlay coordinates before scaling around their center.
+            // Input applies the inverse in this order as well.
+            context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
+            context.getMatrices().translate(menuCenterX, menuCenterY, 0.0F);
+            context.getMatrices().scale(guiScale, guiScale, 1.0F);
+            context.getMatrices().translate(-menuCenterX, -menuCenterY, 0.0F);
+            float scaleAnimation = getScaleAnimation();
+            float alphaAnimation = getAlphaAnimation();
+
+            // Open a BatchedRectangle scope for the entire component +
+            // window-manager render pass. While this scope is active,
+            // every {@code rectangle.render(props)} from any sub-component
+            // (cards, settings, color pickers, search bar, sidebar, etc.)
+            // routes into a shared BufferBuilder instead of issuing its
+            // own draw call. The flush hooks installed in MsdfRenderer,
+            // Image, FontRenderer.drawGlyphs, Blur and ScissorManager
+            // drain the queue at every text/image/blur/scissor boundary
+            // so the on-screen draw order is identical to the legacy
+            // eager path - cards still appear under text, hover overlays
+            // still appear over base fills, scissor clipping is honored,
+            // etc. The outermost endScope() at the bottom of this lambda
+            // performs the final drain so nothing leaks past the menu's
+            // matrix-pop into whatever renders next on the frame.
+            vorga.phazeclient.api.system.shape.batched.BatchedRectangle.beginScope();
+            try {
+                // Inside the scope, so the backdrop joins its GL state boundary instead of snapshotting its own.
+                MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> renderGuiRegionBlur(context));
+                boolean cacheable = isFrameCacheable();
+                long frameKey = cacheable ? frameCacheKey(overlayMouseX, overlayMouseY, guiScale, scaleAnimation, alphaAnimation) : 0;
+                frameCache.render(context, frameKey, cacheable, () -> MathUtil.scale(
+                        context.getMatrices(), menuCenterX, menuCenterY, scaleAnimation, () -> {
+                    // The legacy text controls blink on wall-clock half-second boundaries.
+                    if (SearchComponent.typing || moduleDetailComponent.isOpen() || messengerView.isOpen()) {
+                        vorga.phazeclient.api.system.animation.FrameRepaint.blink(500L);
                     }
-                    component.globalAlpha = alphaAnimation;
-                    component.render(context, routedMouseX, routedMouseY, delta);
-                }
-                if (configsView.shouldRender()) {
-                    configsView.position(x, y).size(width, height);
-                    configsView.globalAlpha = alphaAnimation;
-                    configsView.render(context, routedMouseX, routedMouseY, delta);
-                }
-                if (cosmeticsView.shouldRender()) {
-                    cosmeticsView.position(x, y).size(width, height);
-                    cosmeticsView.globalAlpha = alphaAnimation;
-                    cosmeticsView.render(context, routedMouseX, routedMouseY, delta);
-                }
-                if (messengerView.shouldRender()) {
-                    messengerView.position(x, y).size(width, height);
-                    messengerView.globalAlpha = alphaAnimation;
-                    messengerView.render(context, routedMouseX, routedMouseY, delta);
-                }
-                // Below the window layer: its colour picker opens on top of it.
-                waypointEditor.position(x, y).size(width, height);
-                waypointEditor.globalAlpha = alphaAnimation;
-                waypointEditor.render(context, configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
-                        configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
-                windowManager.render(context, configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
-                        configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
-                // ConfigShare modal renders LAST so it floats above
-                // the windowManager output (window dialogs, etc.) and
-                // its dim layer covers the entire menu canvas. We
-                // re-anchor its bounds to the menu rect on every
-                // frame so the centred modal stays centred when the
-                // user resizes the window.
-                configShareModal.position(x, y).size(width, height);
-                configShareModal.globalAlpha = alphaAnimation;
-                configShareModal.render(context, overlayMouseX, overlayMouseY, delta);
-            });
+                    boolean moduleDetailOpen = moduleDetailComponent.isOpen();
+                    boolean configsViewOpen = configsView.isActive();
+                    boolean cosmeticsViewOpen = cosmeticsView.isOpen();
+                    boolean messengerViewOpen = messengerView.isOpen();
+                    boolean configModalVisible = configShareModal.shouldRender();
+                    boolean windowVisible = windowManager.hasVisibleWindows();
+                    boolean backgroundBlocked = configModalVisible || windowVisible || waypointEditor.shouldRender();
+                    int routedMouseX = backgroundBlocked ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX;
+                    int routedMouseY = backgroundBlocked ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY;
+                    for (AbstractComponent component : components) {
+                        if ((moduleDetailOpen || configsViewOpen || cosmeticsViewOpen || messengerViewOpen)
+                                && (component == searchComponent || component == categoryContainerComponent || component == moduleDescriptionComponent)) {
+                            continue;
+                        }
+                        component.globalAlpha = alphaAnimation;
+                        component.render(context, routedMouseX, routedMouseY, delta);
+                    }
+                    if (configsView.shouldRender()) {
+                        configsView.position(x, y).size(width, height);
+                        configsView.globalAlpha = alphaAnimation;
+                        configsView.render(context, routedMouseX, routedMouseY, delta);
+                    }
+                    if (cosmeticsView.shouldRender()) {
+                        cosmeticsView.position(x, y).size(width, height);
+                        cosmeticsView.globalAlpha = alphaAnimation;
+                        cosmeticsView.render(context, routedMouseX, routedMouseY, delta);
+                    }
+                    if (messengerView.shouldRender()) {
+                        messengerView.position(x, y).size(width, height);
+                        messengerView.globalAlpha = alphaAnimation;
+                        messengerView.render(context, routedMouseX, routedMouseY, delta);
+                    }
+                    // Below the window layer: its colour picker opens on top of it.
+                    waypointEditor.position(x, y).size(width, height);
+                    waypointEditor.globalAlpha = alphaAnimation;
+                    waypointEditor.render(context, configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
+                            configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
+                    windowManager.render(context, configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
+                            configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
+                    // ConfigShare modal renders LAST so it floats above
+                    // the windowManager output (window dialogs, etc.) and
+                    // its dim layer covers the entire menu canvas. We
+                    // re-anchor its bounds to the menu rect on every
+                    // frame so the centred modal stays centred when the
+                    // user resizes the window.
+                    configShareModal.position(x, y).size(width, height);
+                    configShareModal.globalAlpha = alphaAnimation;
+                    configShareModal.render(context, overlayMouseX, overlayMouseY, delta);
+                }));
+            } finally {
+                vorga.phazeclient.api.system.shape.batched.BatchedRectangle.endScope();
+            }
         } finally {
-            vorga.phazeclient.api.system.shape.batched.BatchedRectangle.endScope();
+            context.getMatrices().pop();
         }
-        context.getMatrices().pop();
         renderCenterGuides(context, mouseX, mouseY);
     }
+
+    private long frameCacheKey(int mouseX, int mouseY, float guiScale, float scaleAnimation, float alphaAnimation) {
+        Window window = MinecraftClient.getInstance().getWindow();
+        long h = 17L;
+        h = h * 31L + x;
+        h = h * 31L + y;
+        h = h * 31L + width;
+        h = h * 31L + height;
+        h = h * 31L + mouseX;
+        h = h * 31L + mouseY;
+        h = h * 31L + Float.floatToIntBits(overlayRenderScale);
+        h = h * 31L + Float.floatToIntBits(guiScale);
+        h = h * 31L + Float.floatToIntBits(scaleAnimation);
+        h = h * 31L + Float.floatToIntBits(alphaAnimation);
+        h = h * 31L + (window != null ? window.getFramebufferWidth() : 0);
+        h = h * 31L + (window != null ? window.getFramebufferHeight() : 0);
+        h = h * 31L + activeTopTab.ordinal();
+        h = h * 31L + category.ordinal();
+        h = h * 31L + System.identityHashCode(moduleDetailComponent.isOpen() ? moduleDetailComponent.getModule() : null);
+        h = h * 31L + (configsView.isActive() ? 1 : 0) + (cosmeticsView.isOpen() ? 2 : 0)
+                + (messengerView.isOpen() ? 4 : 0) + (messengerView.shouldRender() ? 8 : 0);
+        // Published message/error updates must be visible even with a stationary pointer.
+        var messenger = vorga.phazeclient.base.util.MessengerService.getInstance();
+        h = h * 31L + messenger.messagesVersion();
+        h = h * 31L + messenger.getStatusChangedAt();
+        h = h * 31L + System.identityHashCode(messenger.getConversations());
+        h = h * 31L + System.identityHashCode(messenger.getGroups());
+        h = h * 31L + System.identityHashCode(messenger.getRequests());
+        h = h * 31L + System.identityHashCode(messenger.getOutgoingRequests());
+        h = h * 31L + System.identityHashCode(messenger.getGroupInvites());
+        return h;
+    }
+
+    /** Windows/modals sample the frame below them, including while their closing animations are visible. */
+    private boolean isFrameCacheable() {
+        return !startupWarmup && !windowManager.hasVisibleWindows() && !configShareModal.shouldRender()
+                && !waypointEditor.shouldRender() && !menuDragging;
+    }
+
+    private void invalidateFrame() { frameCache.invalidate(); }
 
     private void renderGuiRegionBlur(DrawContext context) {
         float blurRadius = Theme.getInstance().getMenuBlurRadius() * getScaleAnimation();
@@ -342,6 +383,7 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     public void openGui() {
+        invalidateFrame();
         updateOverlayMetrics();
         animation.setDirection(Direction.FORWARDS);
         categoryContainerComponent.ensureCategoryComponentsInitialized();
@@ -617,6 +659,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        invalidateFrame();
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_CLICK", mouseX, mouseY, "button=" + button);
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
@@ -733,6 +776,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        invalidateFrame();
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_RELEASE", mouseX, mouseY, "button=" + button);
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
@@ -774,6 +818,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        invalidateFrame();
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_DRAG", mouseX, mouseY,
                 "button=" + button + " dx=" + deltaX + " dy=" + deltaY);
         updateOverlayMetrics();
@@ -837,6 +882,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        invalidateFrame();
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_SCROLL", mouseX, mouseY,
                 "horizontal=" + horizontal + " vertical=" + vertical);
         // Dynamic cursor: announce the wheel event to the cursor
@@ -903,6 +949,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        invalidateFrame();
         // Modal owns key input while open so Esc closes it and the
         // text field gets every keystroke before menu hotkeys.
         if (configShareModal.shouldRender()) {
@@ -958,6 +1005,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        invalidateFrame();
         if (configShareModal.shouldRender()) {
             return true;
         }
@@ -977,6 +1025,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        invalidateFrame();
         if (configShareModal.shouldRender()) {
             if (configShareModal.isOpen()) configShareModal.charTyped(chr, modifiers);
             return true;
@@ -1007,6 +1056,16 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean shouldPause() {
         return false;
+    }
+
+    @Override
+    public void removed() {
+        try {
+            closeCosmeticsView();
+        } finally {
+            frameCache.release();
+            super.removed();
+        }
     }
 
     @Override
@@ -1047,10 +1106,30 @@ public class MenuScreen extends Screen implements QuickImports {
         double maxScaleByHeight = framebufferHeight / (double) (MIN_HEIGHT + SCREEN_MARGIN);
         double safePreferredScale = Math.min(PREFERRED_OVERLAY_SCALE, Math.min(maxScaleByWidth, maxScaleByHeight));
 
-        overlayScaleFactor = Math.max(MIN_OVERLAY_SCALE, safePreferredScale);
+        width = Math.min(DEFAULT_WIDTH, Math.max(MIN_WIDTH, (int) (framebufferWidth / safePreferredScale) - SCREEN_MARGIN));
+        height = Math.min(DEFAULT_HEIGHT, Math.max(MIN_HEIGHT, (int) (framebufferHeight / safePreferredScale) - SCREEN_MARGIN));
+        // Keep the same logical layout when zoomed in. Fit the rendered bounds instead.
+        float zoom = MenuUiSettings.getInstance().getGuiScale();
+        overlayScaleFactor = Math.min(safePreferredScale, Math.min(
+                framebufferWidth / (width * (double) zoom + 2), framebufferHeight / (height * (double) zoom + 2)));
         overlayRenderScale = (float) (overlayScaleFactor / currentWindow.getScaleFactor());
         overlayViewportWidth = Math.max(1, (int) Math.floor(framebufferWidth / overlayScaleFactor));
         overlayViewportHeight = Math.max(1, (int) Math.floor(framebufferHeight / overlayScaleFactor));
+
+        // Resolve the zoom pivot before converting any mouse coordinates.
+        if (customX != -1 && customY != -1) {
+            x = customX = fitMenu(customX, width, overlayViewportWidth, zoom);
+            y = customY = fitMenu(customY, height, overlayViewportHeight, zoom);
+        } else {
+            x = (overlayViewportWidth - width) / 2;
+            y = (overlayViewportHeight - height) / 2;
+        }
+        for (var popup : windowManager.getWindows()) popup.fitToViewport();
+    }
+
+    private static int fitMenu(int position, int size, int viewport, float zoom) {
+        int inset = Math.max(0, (int) Math.ceil(size * (zoom - 1.0) / 2));
+        return Math.max(inset, Math.min(position, viewport - size - inset));
     }
 
     public int getOverlayViewportWidth() {
@@ -1064,11 +1143,19 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     public int clampOverlayX(double value, float elementWidth) {
-        return (int) Math.max(0, Math.min(value, getOverlayViewportWidth() - elementWidth));
+        return fitPopup(value, elementWidth, x + width / 2.0, getOverlayViewportWidth());
     }
 
     public int clampOverlayY(double value, float elementHeight) {
-        return (int) Math.max(0, Math.min(value, getOverlayViewportHeight() - elementHeight));
+        return fitPopup(value, elementHeight, y + height / 2.0, getOverlayViewportHeight());
+    }
+
+    private static int fitPopup(double value, float size, double pivot, int viewport) {
+        // Invert the menu's pivot transform to get the screen edges in popup coordinates.
+        double zoom = MenuUiSettings.getInstance().getGuiScale();
+        double min = Math.ceil(pivot - pivot / zoom);
+        double max = Math.floor(pivot + (viewport - pivot) / zoom - size);
+        return (int) Math.max(min, Math.min(value, max));
     }
 
     public float toOverlayCoordinate(double value) {

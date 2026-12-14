@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.SplashOverlay;
@@ -31,7 +32,7 @@ public abstract class SplashOverlayMixin {
     @Unique private boolean phaze$completingVanilla;
     @Unique private boolean phaze$startupOverlay;
 
-    @Inject(method = "<init>", at = @At("RETURN"))
+    @Inject(method = "<init>", at = @At("RETURN"), require = 1)
     private void phaze$captureInitialLoad(MinecraftClient client, ResourceReload reload,
                                           Consumer<Optional<Throwable>> exceptionHandler,
                                           boolean reloading, CallbackInfo ci) {
@@ -39,17 +40,22 @@ public abstract class SplashOverlayMixin {
         phaze$startupOverlay = !reloading && !StartupPreloader.isComplete();
     }
 
+    // 1.21.4 checks for completion at the end of render, after drawing the vanilla frame.
+    @ModifyExpressionValue(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/resource/ResourceReload;isComplete()Z"), require = 1)
+    private boolean phaze$waitForPreparation(boolean done) {
+        if (!done || !phaze$startupOverlay || StartupPreloader.isComplete()) return done;
+        try { reload.throwException(); }
+        catch (Throwable failure) { return true; }
+        return false;
+    }
+
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V",
             at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$renderLoadingScreen(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         boolean custom = MenuUiSettings.isCustomLoadingScreenEnabled();
-        if (!custom) {
-            // Preserve vanilla rendering/ownership when disabled, preparing before its completion callback.
-            if (phaze$startupOverlay && reloadCompleteTime == -1L && reload.isComplete()) {
-                try { reload.throwException(); }
-                catch (Throwable failure) { return; }
-                while (!StartupPreloader.advance(client, context)) { }
-            }
+        if (client.getOverlay() != (Object) this) {
+            ci.cancel();
             return;
         }
         phaze$completingVanilla = false;
@@ -61,7 +67,8 @@ public abstract class SplashOverlayMixin {
             } catch (Throwable throwable) {
                 failed = true;
             }
-            if (!failed && phaze$startupOverlay && !StartupPreloader.advance(client, context)) {
+            if (!failed && phaze$startupOverlay && !StartupPreloader.isComplete() && !StartupPreloader.advance(client, context)) {
+                if (!custom) return;
                 ci.cancel();
                 progress = Math.max(progress, 0.8F + 0.2F * StartupPreloader.progress());
                 context.draw();
@@ -69,6 +76,7 @@ public abstract class SplashOverlayMixin {
                         client.getWindow().getFramebufferHeight(), progress, 1.0F, StartupPreloader.status());
                 return;
             }
+            if (!custom) return;
             // Run vanilla's completion path so other mods' completion injections also execute.
             // In particular DashLoader saves its metadata at this point, after the callback.
             reloadStartTime = now - 1001L;
@@ -76,6 +84,7 @@ public abstract class SplashOverlayMixin {
             return;
         }
 
+        if (!custom) return;
         ci.cancel();
 
         float alpha = 1.0F;
@@ -84,6 +93,7 @@ public abstract class SplashOverlayMixin {
             if (client.currentScreen != null) {
                 client.currentScreen.render(context, 0, 0, delta);
             }
+            if (client.getOverlay() != (Object) this) return;
             // A short full-opacity hold shows the completed bar before fading.
             alpha = 1.0F - MathHelper.clamp((elapsed - 0.2F) / 0.4F, 0.0F, 1.0F);
             if (elapsed >= 0.6F) {

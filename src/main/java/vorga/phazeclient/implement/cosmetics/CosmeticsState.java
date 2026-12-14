@@ -37,18 +37,17 @@ public final class CosmeticsState {
     private String selectedWing = DEFAULT_WING;
     private String selectedCape = NONE;
     private String selectedHat = NONE;
-    private String selectedPet = NONE;
     private final java.util.EnumMap<CosmeticType, String> limbSelections = new java.util.EnumMap<>(CosmeticType.class);
     private final java.util.EnumSet<CosmeticType> equippedLimbs = java.util.EnumSet.noneOf(CosmeticType.class);
     private boolean wingEquipped = true;
     private boolean capeEquipped;
     private boolean hatEquipped;
-    private boolean petEquipped;
     private boolean hideElytra = true;
     private float wingMotion = 5.5F;
     private Visibility visibility = Visibility.EVERYONE;
     private float petFollowIntensity = 0.75F;
     private List<CosmeticEntry> catalog = List.of();
+    private volatile java.util.Map<String, Path> capeFiles = java.util.Map.of();
     private volatile java.util.Map<String, CosmeticEntry> fastLookup = java.util.Map.of();
     private final java.util.Map<Path, Boolean> fileExists = new java.util.HashMap<>();
     private long fileExistsCheckedMs = Long.MIN_VALUE / 2;
@@ -267,6 +266,22 @@ public final class CosmeticsState {
             lookup.put(entry.name().toLowerCase(Locale.ROOT), entry);
         }
         fastLookup = java.util.Map.copyOf(lookup);
+        // Keep image assets separate from the curated model slots and attachment types.
+        java.util.Map<String, Path> capes = new java.util.TreeMap<>();
+        try (var files = Files.list(directory)) {
+            files.sorted().forEach(file -> {
+                String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+                if ((!name.endsWith(".png") && !name.endsWith(".gif")) || !Files.isRegularFile(file)) return;
+                Path path = file.toAbsolutePath().normalize();
+                capes.put(name, path);
+                capes.putIfAbsent(name.substring(0, name.length() - 4), path);
+            });
+        } catch (java.io.IOException | java.io.UncheckedIOException ignored) {
+            // The local cosmetics directory may be unavailable.
+        }
+        capes.keySet().removeAll(lookup.keySet());
+        capes.remove(NONE.toLowerCase(Locale.ROOT));
+        capeFiles = java.util.Map.copyOf(capes);
         fileExists.clear();
         fileExistsCheckedMs = Long.MIN_VALUE / 2;
     }
@@ -378,6 +393,7 @@ public final class CosmeticsState {
             }
 
             selectedCape = NONE;
+            PetProfile.migrate(object);
             for (CosmeticType type : CosmeticType.values()) {
                 if (type == CosmeticType.WING || type == CosmeticType.HAT) continue;
                 String key = type.name().toLowerCase(Locale.ROOT);
@@ -387,9 +403,7 @@ public final class CosmeticsState {
                     if (booleanValue(object, "equipped_" + key, false)) equippedLimbs.add(type);
                 }
             }
-            selectedPet = NONE;
             capeEquipped = false;
-            petEquipped = false;
             hideElytra = booleanValue(object, "hideElytra", true);
             visibility = Visibility.fromStoredValue(stringValue(object, "visibility", "everyone"));
             wingMotion = Math.max(0.0F, Math.min(16.0F, floatValue(object, "wingMotion", 5.5F)));
@@ -397,6 +411,16 @@ public final class CosmeticsState {
                     floatValue(object, "petFollowIntensity", 0.75F)));
         } catch (Throwable ignored) {
             // A malformed local preference file must never prevent startup.
+        }
+    }
+
+    static final class PetProfile {
+        static void migrate(JsonObject profile) {
+            if (profile.has("selected_pet") || !profile.has("selectedPet")) return;
+            profile.add("selected_pet", profile.get("selectedPet"));
+            if (!profile.has("equipped_pet")) {
+                profile.add("equipped_pet", profile.get("petEquipped"));
+            }
         }
     }
 
@@ -446,7 +470,7 @@ public final class CosmeticsState {
             object.addProperty("selectedWing", selectedWing);
             object.addProperty("selectedCape", NONE);
             object.addProperty("selectedHat", selectedHat);
-            object.addProperty("selectedPet", NONE);
+            object.addProperty("selectedPet", getSelectedPet());
             for (CosmeticType type : limbSelections.keySet()) {
                 String key = type.name().toLowerCase(Locale.ROOT);
                 object.addProperty("selected_" + key, limbSelections.get(type));
@@ -455,7 +479,7 @@ public final class CosmeticsState {
             object.addProperty("wingEquipped", wingEquipped);
             object.addProperty("capeEquipped", false);
             object.addProperty("hatEquipped", hatEquipped);
-            object.addProperty("petEquipped", false);
+            object.addProperty("petEquipped", isPetEquipped());
             object.addProperty("hideElytra", hideElytra);
             object.addProperty("visibility", visibility.name().toLowerCase(Locale.ROOT));
             object.addProperty("wingMotion", wingMotion);
@@ -466,8 +490,21 @@ public final class CosmeticsState {
         }
     }
 
+    CosmeticEntry catalogEntry(String selection) {
+        return selection == null ? null : fastLookup.get(selection.toLowerCase(Locale.ROOT));
+    }
+
+    Path capeFile(String selection) {
+        return selection == null ? null : capeFiles.get(selection.toLowerCase(Locale.ROOT));
+    }
+
+    public List<String> capeSelections() {
+        return capeFiles.keySet().stream().filter(name -> name.endsWith(".png") || name.endsWith(".gif"))
+                .sorted().toList();
+    }
+
     public static boolean isCape(String cosmetic) {
-        return false;
+        return getInstance().capeFile(cosmetic) != null;
     }
 
     public static boolean isWing(String cosmetic) {

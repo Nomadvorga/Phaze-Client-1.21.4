@@ -104,6 +104,7 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      * the {@link IMixinConfigPlugin} contract passes in.
      */
     private static final Set<String> VANILLA_ONLY = Set.of(
+            "vorga.phazeclient.mixins.WorldRendererAspectMixin",
             "vorga.phazeclient.mixins.CosmeticsBufferBuilderMixin",
             "vorga.phazeclient.mixins.WorldRendererChunkAnimatorMixin"
     );

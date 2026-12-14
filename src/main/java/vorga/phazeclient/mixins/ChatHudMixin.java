@@ -20,7 +20,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.base.util.PhazeBadgeUtil;
 import vorga.phazeclient.base.util.animation.Interpolation;
 import vorga.phazeclient.api.system.hud.ChatAnimationFrameAccess;
@@ -35,15 +34,8 @@ import vorga.phazeclient.implement.features.modules.other.Translator;
 import java.util.List;
 
 /**
- * Consolidated mixin for {@link ChatHud}. Combines the previous seven
- * sibling mixins (Collapse, FadeIn, HistoryLimit, MentionHighlight,
- * MessageSlide, NickHider, Translator) into a single class to cut the
- * mixin-config entry count without changing semantics. Every original
- * injector is preserved verbatim with a unique {@code phaze$} method
- * name; the shadowed fields belong to MessageSlide and are unused by
- * the other modules. {@code ChatHudAccessor} (interface) stays as a
- * separate file because Mixin doesn't allow merging accessor
- * interfaces with class-form mixins.
+ * Consolidated mixin for {@link ChatHud}: Collapse, HistoryLimit,
+ * MentionHighlight, MessageSlide, NickHider and Translator.
  */
 @Mixin(ChatHud.class)
 public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
@@ -153,32 +145,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
     // ---------------------------------------------------------------
-    // ChatHudFadeInMixin
-    // ---------------------------------------------------------------
-
-    @Inject(method = "getMessageOpacityMultiplier", at = @At("RETURN"), cancellable = true)
-    private static void phaze$applyFadeIn(int messageAge, CallbackInfoReturnable<Double> cir) {
-        Animations module = Animations.getInstance();
-        if (module == null || !module.isChatFadeEnabled()) {
-            return;
-        }
-        // Exordium's source texture must contain the final full-opacity row.
-        // The cached row receives a smooth per-display-frame alpha later.
-        if (ExordiumAnimationBridge.isCapturingChat()) {
-            return;
-        }
-        float fadeIn = module.computeChatFadeInMultiplier(messageAge);
-        if (fadeIn >= 1.0F) {
-            return;
-        }
-        Double original = cir.getReturnValue();
-        if (original == null) {
-            return;
-        }
-        cir.setReturnValue(original * fadeIn);
-    }
-
-    // ---------------------------------------------------------------
     // ChatHudHistoryLimitMixin
     // ---------------------------------------------------------------
 
@@ -236,14 +202,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
         float lifetimeMs = (System.nanoTime() - phaze$lastMessageNanos) / 1_000_000.0F;
 
-        // Vanilla-facing Chat Fade uses four 20 TPS steps. The cached row is
-        // instead multiplied continuously between the same endpoints, keeping
-        // the same ~200 ms duration without visible 20/30 FPS stepping.
-        float cachedRowAlpha = 1.0F;
-        if (module.isChatFadeEnabled() && lifetimeMs < 200.0F) {
-            cachedRowAlpha = Math.max(0.0F, Math.min(1.0F, (lifetimeMs + 50.0F) / 200.0F));
-        }
-
         if (module.isChatSmoothScrollEnabled()
                 && !ChatScrollState.suppressSlide
                 && scrolledLines == 0) {
@@ -273,7 +231,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         ExordiumAnimationBridge.updateChatAnimation(
                 phaze$frameDx,
                 phaze$frameDy,
-                cachedRowAlpha,
+                1.0F,
                 phaze$frameActive
         );
     }

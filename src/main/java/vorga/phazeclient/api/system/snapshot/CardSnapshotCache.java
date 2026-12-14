@@ -500,7 +500,7 @@ public final class CardSnapshotCache {
         int color = (alphaByte << 24) | 0x00FFFFFF;
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
         RenderSystem.setShaderTexture(0, snapshot.fbo.getColorAttachment());
         if (saturation < 0) {
             RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);

@@ -83,6 +83,10 @@ public final class Render2DState implements AutoCloseable {
     /** Always snapshot: framebuffer capture and offscreen refresh must restore their immediate caller. */
     public static Render2DState capture() { return new Render2DState(true); }
 
+    public static boolean isDrawTarget(int framebuffer) {
+        return GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) == framebuffer;
+    }
+
     /** Snapshot only for a standalone draw; HUD/menu primitives share their outer boundary. */
     public static Render2DState join() { return depth > 0 ? JOINED : capture(); }
 

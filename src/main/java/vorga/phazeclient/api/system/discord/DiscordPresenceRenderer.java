@@ -31,7 +31,20 @@ public final class DiscordPresenceRenderer {
         }
     }
 
-    public record Privacy(boolean showServerName, boolean showWorldName, boolean showCoordinates) { }
+    public record Privacy(boolean showServerName, boolean showWorldName, boolean showCoordinates) {
+        private boolean allows(String name) {
+            return switch (name) {
+                case "server", "server_name" -> showServerName;
+                case "world_name" -> showWorldName;
+                case "x", "y", "z" -> showCoordinates;
+                default -> true;
+            };
+        }
+
+        public List<String> availableTokens() {
+            return TOKENS.stream().filter(token -> allows(token.substring(1, token.length() - 1))).toList();
+        }
+    }
 
     public record Templates(String menuDetails, String menuState,
                             String singleplayerDetails, String singleplayerState,
@@ -50,7 +63,28 @@ public final class DiscordPresenceRenderer {
             case SINGLEPLAYER -> templates.singleplayerState();
             case MULTIPLAYER -> templates.stateTemplate();
         };
-        return new Lines(render(details, context, privacy), render(state, context, privacy));
+        return new Lines(activityLine(details, context, privacy), activityLine(state, context, privacy));
+    }
+
+    // Discord rejects the entire activity if either supplied field is shorter than two characters.
+    private static String activityLine(String template, Context context, Privacy privacy) {
+        String text = render(template, context, privacy);
+        if (text.isEmpty()) return "";
+        Matcher token = TOKEN.matcher(template.strip());
+        if (token.matches() && text.chars().allMatch(Character::isDigit)
+                && !value(token.group(1), context, privacy).isBlank()) {
+            if (token.group(1).equals("ping")) return text + " ms";
+            if (text.length() == 1) {
+                return switch (token.group(1)) {
+                    case "fps" -> text + " FPS";
+                    case "health" -> text + " HP";
+                    case "players" -> text.equals("1") ? "1 player" : text + " players";
+                    case "x", "y", "z" -> token.group(1) + "=" + text;
+                    default -> "";
+                };
+            }
+        }
+        return text.codePointCount(0, text.length()) < 2 ? "" : text;
     }
 
     /** Unknown tokens remain literal; fallback and substituted values are never parsed again. */
@@ -73,6 +107,7 @@ public final class DiscordPresenceRenderer {
     }
 
     private static String value(String token, Context context, Privacy privacy) {
+        if (!privacy.allows(token)) return "";
         Mode mode = context.mode();
         if (token.equals("activity")) {
             return switch (mode) {
@@ -83,12 +118,10 @@ public final class DiscordPresenceRenderer {
         }
         if (mode == Mode.MENU && !GLOBAL.contains(token)) return "";
         if (token.equals("server")) {
-            if (!privacy.showServerName()) return "";
             if (mode == Mode.SINGLEPLAYER) return "Singleplayer";
         }
-        if (token.equals("server_name") && (mode != Mode.MULTIPLAYER || !privacy.showServerName())) return "";
-        if (token.equals("world_name") && (mode != Mode.SINGLEPLAYER || !privacy.showWorldName())) return "";
-        if ((token.equals("x") || token.equals("y") || token.equals("z")) && !privacy.showCoordinates()) return "";
+        if (token.equals("server_name") && mode != Mode.MULTIPLAYER) return "";
+        if (token.equals("world_name") && mode != Mode.SINGLEPLAYER) return "";
         return context.values().getOrDefault(token, "");
     }
 

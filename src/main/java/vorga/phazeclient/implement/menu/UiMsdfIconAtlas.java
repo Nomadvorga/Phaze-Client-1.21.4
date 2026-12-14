@@ -64,17 +64,28 @@ public final class UiMsdfIconAtlas {
     private UiMsdfIconAtlas() {
     }
 
-    public static void warmup() {
-        synchronized (UiMsdfIconAtlas.class) {
-            ensureAtlasLoaded();
+    public static synchronized void warmup() {
+        if (RenderSystem.isOnRenderThread() && ensureAtlasLoaded()) {
+            prepareTexture();
         }
     }
 
-    /** Resource reloads reset the atlas sampler parameters in-place. */
+    private static void prepareTexture() {
+        if (!filterApplied && atlasTexture != null) {
+            atlasTexture.setFilter(true, false);
+            filterApplied = true;
+        }
+    }
+
     public static synchronized void onResourcesReloaded() {
         filterApplied = false;
         atlasTexture = null;
         atlasLoaded = false;
+        globalFailed = false;
+        distanceRange = DEFAULT_DISTANCE_RANGE;
+        ATLAS_ICONS.clear();
+        MISSING_ICONS.clear();
+        ASPECT_RATIO_CACHE.clear();
     }
 
     public static void registerTexture(String texture) {
@@ -418,10 +429,7 @@ public final class UiMsdfIconAtlas {
             float smoothness
     ) {
         float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);
-        if (!filterApplied && atlasTexture != null) {
-            atlasTexture.setFilter(true, false);
-            filterApplied = true;
-        }
+        prepareTexture();
 
         if (atlasTexture != null && MsdfBatch.canDefer()) {
             GuiBatch.Run run = MsdfBatch.beginIcon(atlasTexture.getGlId(), distanceRange, thickness, iconSmoothness);

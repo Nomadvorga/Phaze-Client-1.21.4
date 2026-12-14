@@ -32,7 +32,7 @@ public class Arc implements Shape, QuickImports {
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
         RenderSystem.enableDepthTest();
         RenderSystem.enableCull();
 

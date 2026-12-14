@@ -34,7 +34,7 @@ public class Image implements Shape, QuickImports {
         MatrixStack matrix = shape.getMatrix();
 
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
 
         // Parsing validates every path character; menus re-render the same few textures each frame.
         Identifier textureId = IDENTIFIERS.computeIfAbsent(texture, Identifier::of);

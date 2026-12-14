@@ -16,11 +16,20 @@ public final class MenuPanoramaRenderer {
 
     private final CubeMapRenderer cubeMap;
     private final Identifier[] faceTextures;
+    private final Identifier cubeMapBase;
+    private final boolean resourceBacked;
     private long lastFrameTimeNs = -1L;
     private int preparedResourceGeneration = Integer.MIN_VALUE;
+    private boolean cubeMapReady;
     private float pitch;
 
     public MenuPanoramaRenderer(Identifier cubeMapBase) {
+        this(cubeMapBase, true);
+    }
+
+    MenuPanoramaRenderer(Identifier cubeMapBase, boolean resourceBacked) {
+        this.resourceBacked = resourceBacked;
+        this.cubeMapBase = cubeMapBase;
         this.cubeMap = new CubeMapRenderer(cubeMapBase);
         this.faceTextures = IntStream.range(0, 6)
                 .mapToObj(face -> cubeMapBase.withPath(cubeMapBase.getPath() + "_" + face + ".png"))
@@ -33,6 +42,7 @@ public final class MenuPanoramaRenderer {
             return;
         }
         prepareTextures(client);
+        if (!cubeMapReady) return;
 
         long nowNs = System.nanoTime();
         float dtSeconds = lastFrameTimeNs > 0L
@@ -72,19 +82,20 @@ public final class MenuPanoramaRenderer {
     }
 
     public void prepareTextures(MinecraftClient client) {
-        if (client == null) {
-            return;
-        }
+        cubeMapReady = false;
+        if (client == null || MenuPanoramaRegistry.isStopped()) return;
         TextureManager textureManager = client.getTextureManager();
         if (textureManager == null) {
             return;
         }
+        cubeMapReady = resourceBacked || MenuPanoramaRegistry.prepareDynamicCubeMap(client, cubeMapBase);
+        if (!cubeMapReady) return;
         if (this.preparedResourceGeneration == resourceGeneration) {
             return;
         }
         textureManager.getTexture(OVERLAY_TEXTURE);
-        for (Identifier faceTexture : this.faceTextures) {
-            textureManager.getTexture(faceTexture);
+        if (resourceBacked) {
+            for (Identifier faceTexture : faceTextures) textureManager.getTexture(faceTexture);
         }
         this.preparedResourceGeneration = resourceGeneration;
         this.lastFrameTimeNs = -1L;
