@@ -19,6 +19,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.world.Difficulty;
 import org.lwjgl.opengl.GL11C;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 
 import java.lang.reflect.Field;
@@ -70,7 +71,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                 client.player.setVelocity(0, 0, 0);
                 client.player.setYaw(0); client.player.setPitch(0);
                 Theme.getInstance().hideAllOtherCosmetics.setValue(false);
-                CosmeticsState.getInstance().setVisibility(CosmeticsState.Visibility.EVERYONE);
             });
             context.waitTicks(400); // Let chunks and shaders settle for 20 seconds.
             if (!BASELINE) context.runOnClient(client -> {
@@ -267,17 +267,22 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         long lastVisible = context.computeOnClient(client -> {
             long last = (long) field(dragon, "lastFrame");
             require(last < (long) field(CosmeticsRenderer.class, "worldFrame"), "remote cosmetics switch hides pets");
-            CosmeticsState.getInstance().setVisibility(CosmeticsState.Visibility.MINE);
+            ((BooleanSetting) Theme.getInstance().get("Hide Pets")).setValue(true);
             Theme.getInstance().hideAllOtherCosmetics.setValue(false);
             return last;
         });
         context.waitTicks(3);
         context.runOnClient(client -> {
-            require((long) field(dragon, "lastFrame") == lastVisible, "mine-only visibility keeps remote pets hidden");
-            CosmeticsState.getInstance().setVisibility(CosmeticsState.Visibility.EVERYONE);
+            var contexts = (Map<?, ?>) field(CosmeticsRenderer.class, "PLAYER_CONTEXTS");
+            require(field(contexts.get(100_004), "pet") == null, "Hide Pets releases the remote pet");
+            ((BooleanSetting) Theme.getInstance().get("Hide Pets")).setValue(false);
         });
         context.waitTicks(3);
-        context.runOnClient(client -> require((long) field(dragon, "lastFrame") > lastVisible, "visible pets resume following"));
+        context.runOnClient(client -> {
+            var contexts = (Map<?, ?>) field(CosmeticsRenderer.class, "PLAYER_CONTEXTS");
+            Object pet = field(contexts.get(100_004), "pet");
+            require(pet != null && (long) field(pet, "lastFrame") > lastVisible, "visible pets resume following");
+        });
     }
 
     private void sendPet(int index, String id) {

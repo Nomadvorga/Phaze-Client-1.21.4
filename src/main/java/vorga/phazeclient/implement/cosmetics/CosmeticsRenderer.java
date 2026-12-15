@@ -23,7 +23,6 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.util.Arm;
-import net.minecraft.util.Util;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.FrustumIntersection;
@@ -31,7 +30,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import vorga.phazeclient.base.util.MessengerService;
 
 import net.minecraft.util.Identifier;
 import java.nio.file.Files;
@@ -40,7 +38,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +51,7 @@ public final class CosmeticsRenderer {
     private static final Map<String, CachedModel> MODELS = new HashMap<>();
     private static final Map<String, CosmeticsState.CosmeticEntry> ENTRIES = new ConcurrentHashMap<>();
     private static final double REMOTE_CUTOFF_DISTANCE_SQ = 64.0D * 64.0D;
+    private static final float WING_IDLE_AMPLITUDE = 5.5F;
     private static final double ANIMATION_LOD_NEAR_DISTANCE_SQ = 16.0D * 16.0D;
     private static final float PET_SIDE = .85F, PET_BEHIND = .45F;
     private static final double PET_RADIUS = Math.hypot(PET_SIDE, PET_BEHIND);
@@ -130,8 +128,6 @@ public final class CosmeticsRenderer {
     private static final ThreadLocal<PreviewOptions> PREVIEW = new ThreadLocal<>();
     private static PlayerEntityModel catalogMannequin;
     private static PlayerEntityRenderState catalogMannequinState;
-    private static Set<String> friendNames = Set.of();
-    private static long friendNamesCheckedMs = Long.MIN_VALUE / 2;
     private static final ExecutorService PREWARM_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "phaze-cosmetics-prewarm");
         thread.setDaemon(true);
@@ -243,9 +239,9 @@ public final class CosmeticsRenderer {
                     ? Math.sqrt(Math.max(1.0D, (dx * dx + dy * dy + dz * dz) / (depth * depth))) : 1.0D;
             cachedEffectiveDistSq = worldFrameActive
                     ? CosmeticsLod.effectiveDistanceSq(depth, frameProjectionScale * offAxisScale) : 0.0D;
-            cachedRemoteAllowed = radialDistanceSq <= REMOTE_CUTOFF_DISTANCE_SQ
-                    && visibleWorld(position.x, position.y + player.getHeight() * 0.5D, position.z, 12.0F)
-                    && shouldRenderRemoteCosmeticsInternal(player);
+            cachedRemoteAllowed = !Settings.getInstance().hideAllOtherCosmetics.isValue()
+                    && radialDistanceSq <= REMOTE_CUTOFF_DISTANCE_SQ
+                    && visibleWorld(position.x, position.y + player.getHeight() * 0.5D, position.z, 12.0F);
         } else {
             cachedEffectiveDistSq = 0.0D;
             cachedRemoteAllowed = true;
@@ -350,29 +346,7 @@ public final class CosmeticsRenderer {
         if (worldFrameActive && client.world != null) {
             return resolvePlayerCached(client, player.getId()) != null && cachedRemoteAllowed;
         }
-        if (client.player != null && effectiveDistanceSq(player.squaredDistanceTo(client.player)) > REMOTE_CUTOFF_DISTANCE_SQ) {
-            return false;
-        }
-        return shouldRenderRemoteCosmeticsInternal(player);
-    }
-
-    private static boolean shouldRenderRemoteCosmeticsInternal(PlayerEntity player) {
-        if (player == null || Settings.getInstance().hideAllOtherCosmetics.isValue()) return false;
-        CosmeticsState.Visibility visibility = CosmeticsState.getInstance().getVisibility();
-        if (visibility == CosmeticsState.Visibility.EVERYONE) return true;
-        if (visibility == CosmeticsState.Visibility.MINE) return false;
-        // Messenger friends are keyed by chat account id; usernames are their Minecraft identity.
-        // Snapshot once per second rather than sorting/copying the friend list per cosmetic draw.
-        long now = Util.getMeasuringTimeMs();
-        if (now - friendNamesCheckedMs >= 1_000L) {
-            Set<String> names = new java.util.HashSet<>();
-            for (MessengerService.Friend friend : MessengerService.getInstance().getFriends()) {
-                if (friend.username() != null) names.add(friend.username().toLowerCase(Locale.ROOT));
-            }
-            friendNames = Set.copyOf(names);
-            friendNamesCheckedMs = now;
-        }
-        return friendNames.contains(player.getGameProfile().getName().toLowerCase(Locale.ROOT));
+        return client.player != null && effectiveDistanceSq(player.squaredDistanceTo(client.player)) <= REMOTE_CUTOFF_DISTANCE_SQ;
     }
 
     static double effectiveAnimationTime(double distSq, double rawTime) {
@@ -392,7 +366,7 @@ public final class CosmeticsRenderer {
         boolean nearLod = preview || effectiveDistSq <= ANIMATION_LOD_NEAR_DISTANCE_SQ;
         float detailThreshold = preview ? 0.0F : CosmeticsLod.detailThreshold(effectiveDistSq);
         CosmeticsPhysics.Pose physics = CosmeticsPhysics.getInstance().sample(player, state, preview,
-                CosmeticsState.getInstance().getWingMotion(), effectiveDistSq);
+                WING_IDLE_AMPLITUDE, effectiveDistSq);
         model.animate("idle", nearLod ? animationTime() : effectiveAnimationTime(effectiveDistSq, animationTime()));
         matrices.push();
         try {

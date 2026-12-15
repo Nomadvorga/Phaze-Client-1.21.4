@@ -42,9 +42,6 @@ public final class CosmeticsState {
     private boolean wingEquipped = true;
     private boolean capeEquipped;
     private boolean hatEquipped;
-    private boolean hideElytra = true;
-    private float wingMotion = 5.5F;
-    private Visibility visibility = Visibility.EVERYONE;
     private float petFollowIntensity = 0.75F;
     private List<CosmeticEntry> catalog = List.of();
     private volatile java.util.Map<String, Path> capeFiles = java.util.Map.of();
@@ -187,35 +184,6 @@ public final class CosmeticsState {
         }
         save();
         CosmeticsSyncService.getInstance().publishLocalState();
-    }
-
-    public synchronized boolean isHideElytra() {
-        return hideElytra;
-    }
-
-    public synchronized void setHideElytra(boolean hideElytra) {
-        this.hideElytra = hideElytra;
-        save();
-    }
-
-    public synchronized float getWingMotion() {
-        return wingMotion;
-    }
-
-    public synchronized void setWingMotion(float wingMotion) {
-        this.wingMotion = Math.max(0.0F, Math.min(16.0F, wingMotion));
-        save();
-    }
-
-    /** Local display preference; it does not change the cosmetics sync payload. */
-    public synchronized Visibility getVisibility() {
-        return visibility;
-    }
-
-    public synchronized void setVisibility(Visibility visibility) {
-        if (visibility == null || this.visibility == visibility) return;
-        this.visibility = visibility;
-        save();
     }
 
     /** Controls how quickly the companion catches up with the player. */
@@ -403,9 +371,6 @@ public final class CosmeticsState {
                 }
             }
             capeEquipped = false;
-            hideElytra = booleanValue(object, "hideElytra", true);
-            visibility = Visibility.fromStoredValue(stringValue(object, "visibility", "everyone"));
-            wingMotion = Math.max(0.0F, Math.min(16.0F, floatValue(object, "wingMotion", 5.5F)));
             petFollowIntensity = Math.max(0.0F, Math.min(1.0F,
                     floatValue(object, "petFollowIntensity", 0.75F)));
         } catch (Throwable ignored) {
@@ -479,9 +444,6 @@ public final class CosmeticsState {
             object.addProperty("capeEquipped", false);
             object.addProperty("hatEquipped", hatEquipped);
             object.addProperty("petEquipped", isPetEquipped());
-            object.addProperty("hideElytra", hideElytra);
-            object.addProperty("visibility", visibility.name().toLowerCase(Locale.ROOT));
-            object.addProperty("wingMotion", wingMotion);
             object.addProperty("petFollowIntensity", petFollowIntensity);
             Files.writeString(file, GSON.toJson(object), StandardCharsets.UTF_8);
         } catch (Throwable ignored) {
@@ -558,21 +520,6 @@ public final class CosmeticsState {
         /** Legacy constructor defaults to wing metadata; catalog entries use explicit metadata. */
         public CosmeticEntry(String name, Path file, String textureVariant) {
             this(name, file, textureVariant, CosmeticType.WING, CosmeticsCatalog.Category.WINGS, "", 0.0F);
-        }
-    }
-
-    public enum Visibility {
-        EVERYONE,
-        MINE,
-        FRIENDS;
-
-        public static Visibility fromStoredValue(String value) {
-            if (value == null) return EVERYONE;
-            try {
-                return valueOf(value.trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ignored) {
-                return EVERYONE;
-            }
         }
     }
 

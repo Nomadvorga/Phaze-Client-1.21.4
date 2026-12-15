@@ -46,9 +46,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 client.getWindow().getWidth(), client.getWindow().getHeight(), client.options.getPerspective(),
                 client.options.getEnableVsync().getValue(), client.options.getMaxFps().getValue(),
                 CosmeticsState.getInstance().getSelectedWing(), CosmeticsState.getInstance().getSelectedHat(),
-                CosmeticsState.getInstance().isWingEquipped(), CosmeticsState.getInstance().isHatEquipped(),
-                CosmeticsState.getInstance().isHideElytra(), CosmeticsState.getInstance().getWingMotion(),
-                CosmeticsState.getInstance().getVisibility()));
+                CosmeticsState.getInstance().isWingEquipped(), CosmeticsState.getInstance().isHatEquipped()));
         try (var world = context.worldBuilder().adjustSettings(creator -> {
             creator.setWorldName("Phaze Cosmetics Page Test");
             creator.setGameMode(WorldCreator.Mode.CREATIVE);
@@ -167,7 +165,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.runOnClient(client -> check((int) call(layout(), "columns") == 2,
                         "minimum window uses two readable catalog columns"));
                 screenshot(context, "cosmetics-redesign-ru-minimum");
-                screenshotSettings(context, "cosmetics-redesign-settings-ru-minimum");
                 resize(context, 1280, 720);
                 screenshot(context, "cosmetics-redesign-ru-1280");
                 resize(context, 1920, 1080);
@@ -184,7 +181,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 });
                 context.waitTicks(10);
                 screenshot(context, "cosmetics-redesign-snow-scale-0.9");
-                screenshotSettings(context, "cosmetics-redesign-settings-snow-scale-0.9");
                 context.runOnClient(client -> {
                     Settings.getInstance().menuTheme.setSelected("Lunar Blue");
                     MenuUiSettings.getInstance().setGuiScale(1.0F);
@@ -224,9 +220,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 cosmetics.setSelectedHat(saved.selectedHat());
                 cosmetics.setEquipped(saved.selectedWing(), saved.wingEquipped());
                 cosmetics.setEquipped(saved.selectedHat(), saved.hatEquipped());
-                cosmetics.setHideElytra(saved.hideElytra());
-                cosmetics.setWingMotion(saved.wingMotion());
-                cosmetics.setVisibility(saved.visibility());
             });
         }
         System.out.println("Cosmetics page client checks passed: " + checks);
@@ -532,7 +525,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         exerciseCatalogControls(context);
         clickCategory(context, "WINGS");
         exerciseSelection(context, 1);
-        exerciseSettings(context);
         float yaw = context.computeOnClient(client -> (float) read(page(), "previewYaw"));
         float pitch = context.computeOnClient(client -> (float) read(page(), "previewPitch"));
         drag(context, () -> center(rect("playerViewport")), () -> {
@@ -645,133 +637,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         clickCategory(context, "ALL");
         selectCard(context, 0);
         exercisePreviewControls(context);
-    }
-
-    private static void exerciseSettings(ClientGameTestContext context) {
-        openSettingsForTest(context);
-        context.runOnClient(client -> {
-            check((boolean) call(settingsPanel(), "isOpen"), "existing cosmetic settings still render independently of the removed gear");
-            checkSettingsLayout();
-        });
-        context.getInput().setCursorPos(0, 0);
-        context.waitTicks(5);
-        captureSettings(context, "cosmetics-redesign-settings-top");
-        String category = context.computeOnClient(client -> (String) read(page(), "category"));
-        click(context, () -> center(call(layout(), "categoryRect", new Class<?>[]{int.class}, 0)));
-        context.runOnClient(client -> check(category.equals(read(page(), "category")),
-                "settings modal prevents clicks from changing the underlying category"));
-        boolean hidden = context.computeOnClient(client -> CosmeticsState.getInstance().isHideElytra());
-        float motion = context.computeOnClient(client -> CosmeticsState.getInstance().getWingMotion());
-        List<String> equipped = context.computeOnClient(client -> equipment());
-        click(context, () -> center(settingsRect("toggle")));
-        context.runOnClient(client -> check(CosmeticsState.getInstance().isHideElytra() != hidden,
-                "hide-elytra switch receives the pointer"));
-        click(context, () -> center(settingsRect("toggle")));
-        drag(context, () -> sliderPoint(0.1), () -> sliderPoint(0.75));
-        context.runOnClient(client -> {
-            float updated = CosmeticsState.getInstance().getWingMotion();
-            check(Math.abs(updated - 12.0F) < 0.6F && updated * 2 == Math.round(updated * 2),
-                    "settings wing motion slider follows dragging and keeps half-degree steps");
-            check(equipped.equals(equipment()), "adjusting settings preserves equipped cosmetics");
-            check((int) read(settingsPanel(), "draggingSlider") == -1, "releasing the pointer ends the settings slider drag");
-        });
-        float draggedMotion = context.computeOnClient(client -> CosmeticsState.getInstance().getWingMotion());
-        CosmeticsState.Visibility visibility = context.computeOnClient(client -> CosmeticsState.getInstance().getVisibility());
-        for (int i = 0; i < CosmeticsState.Visibility.values().length; i++) {
-            int option = i;
-            revealSettingsControl(context, () -> call(call(settingsPanel(), "layout"), "visibilityRect", new Class<?>[]{int.class}, option));
-            click(context, () -> center(call(call(settingsPanel(), "layout"), "visibilityRect", new Class<?>[]{int.class}, option)));
-            context.runOnClient(client -> check(CosmeticsState.getInstance().getVisibility() == CosmeticsState.Visibility.values()[option],
-                    "visibility option receives the pointer: " + CosmeticsState.Visibility.values()[option]));
-        }
-        for (int i = 0; i < 4; i++) {
-            int index = i;
-            revealSettingsControl(context, () -> call(call(settingsPanel(), "layout"), "extraSliderRect", new Class<?>[]{int.class}, index));
-            drag(context, () -> extraSliderPoint(index, 0.15), () -> extraSliderPoint(index, 0.8));
-            context.runOnClient(client -> {
-                float value = ((Number) call(settingsPanel(), "getExtraSliderValue", new Class<?>[]{int.class}, index)).floatValue();
-                check(Math.abs(value - 0.8F) < 0.04F, "additional slider follows pointer dragging: " + index);
-                check(CosmeticsState.getInstance().getWingMotion() == draggedMotion && equipped.equals(equipment()),
-                        "additional slider preserves motion and equipped cosmetics: " + index);
-            });
-        }
-        context.runOnClient(client -> CosmeticsState.getInstance().setVisibility(visibility));
-        context.getInput().setCursorPos(0, 0);
-        context.waitTicks(5);
-        captureSettings(context, "cosmetics-redesign-settings");
-        click(context, () -> center(settingsRect("close")));
-        context.runOnClient(client -> {
-            check(!(boolean) call(settingsPanel(), "isOpen"), "settings close button dismisses the panel");
-            CosmeticsState.getInstance().setWingMotion(motion);
-        });
-        context.waitTicks(5);
-    }
-
-    private static void revealSettingsControl(ClientGameTestContext context, Supplier<Object> control) {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            int direction = context.computeOnClient(client -> {
-                Object bounds = control.get();
-                Object viewport = settingsRect("viewport");
-                if (number(bounds, "y") < number(viewport, "y")) return 1;
-                if (number(bounds, "bottom") > number(viewport, "bottom")) return -1;
-                return 0;
-            });
-            if (direction == 0) return;
-            double[] point = cursor(context, () -> center(settingsRect("viewport")));
-            context.getInput().setCursorPos(point[0], point[1]);
-            context.getInput().scroll(0, direction);
-            context.waitTicks(2);
-        }
-        throw new AssertionError("Settings scrolling did not reveal the requested control");
-    }
-
-    private static void screenshotSettings(ClientGameTestContext context, String name) {
-        openSettingsForTest(context);
-        context.runOnClient(client -> {
-            check((boolean) call(settingsPanel(), "isOpen"), "settings render at the current size and GUI scale");
-            checkSettingsLayout();
-        });
-        context.getInput().setCursorPos(0, 0);
-        context.waitTicks(6);
-        captureSettings(context, name);
-        click(context, () -> center(settingsRect("close")));
-        context.runOnClient(client -> check(!(boolean) call(settingsPanel(), "isOpen"),
-                "settings close receives clicks at the current size and GUI scale"));
-        context.waitTicks(5);
-    }
-
-    private static void openSettingsForTest(ClientGameTestContext context) {
-        context.runOnClient(client -> {
-            call(page(), "positionSettingsPanel");
-            call(settingsPanel(), "open");
-        });
-    }
-
-    private static void captureSettings(ClientGameTestContext context, String name) {
-        Path capture = context.takeScreenshot(name);
-        System.out.println("Cosmetics settings screenshot: " + capture);
-        double[] point = cursor(context, () -> {
-            Object panel = settingsRect("panel");
-            return new double[]{number(panel, "x") + 4, number(panel, "y") + 36};
-        });
-        int expected = context.computeOnClient(client -> MenuStyle.PANEL_CONTENT | 0xFF000000);
-        double[] heldIcon = name.endsWith("with-held-item")
-                ? cursor(context, () -> center(rect("itemPicker"))) : null;
-        try {
-            var image = ImageIO.read(capture.toFile());
-            int actual = image.getRGB((int) Math.round(point[0]), (int) Math.round(point[1]));
-            for (int shift : new int[]{0, 8, 16}) {
-                check(Math.abs(((actual >> shift) & 255) - ((expected >> shift) & 255)) <= 10,
-                        "settings background covers the underlying catalog: " + name);
-                if (heldIcon != null) {
-                    int coveredIcon = image.getRGB((int) Math.round(heldIcon[0]), (int) Math.round(heldIcon[1]));
-                    check(Math.abs(((coveredIcon >> shift) & 255) - ((expected >> shift) & 255)) <= 10,
-                            "settings cover the vanilla held-item icon at its positive GUI depth");
-                }
-            }
-        } catch (java.io.IOException failure) {
-            throw new AssertionError("Cannot inspect settings screenshot " + capture, failure);
-        }
     }
 
     private static void exerciseCatalogControls(ClientGameTestContext context) {
@@ -970,12 +835,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     "rendering a preview item restores the actual player's held item");
         });
         screenshot(context, "cosmetics-redesign-held-item");
-        openSettingsForTest(context);
-        context.getInput().setCursorPos(0, 0);
-        context.waitTicks(6);
-        captureSettings(context, "cosmetics-redesign-settings-with-held-item");
-        click(context, () -> center(settingsRect("close")));
-        context.waitTicks(5);
         click(context, () -> visibleCardPoint(0));
         context.runOnClient(client -> {
             String cleared = (String) read(page(), "previewSelection");
@@ -1362,32 +1221,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void checkSettingsLayout() {
-        Object hide = settingsRect("hideRow");
-        Object toggle = settingsRect("toggle");
-        Object motion = settingsRect("motionRow");
-        Object slider = settingsRect("slider");
-        check(number(toggle, "x") >= number(hide, "x") && number(toggle, "right") <= number(hide, "right"),
-                "hide-elytra toggle fits inside its settings row");
-        check(number(slider, "width") > 0 && number(slider, "y") >= number(motion, "y")
-                        && number(slider, "bottom") <= number(motion, "bottom"),
-                "wing motion slider fits inside its settings row");
-        for (int i = 0; i < 4; i++) {
-            Object extra = call(call(settingsPanel(), "layout"), "extraSliderRect", new Class<?>[]{int.class}, i);
-            check(number(extra, "width") > 0 && number(extra, "height") > 0,
-                    "extra motion slider has a usable hit target: " + i);
-        }
-        for (int i = 0; i < CosmeticsState.Visibility.values().length; i++) {
-            Object visibility = call(call(settingsPanel(), "layout"), "visibilityRect", new Class<?>[]{int.class}, i);
-            check(number(visibility, "width") > 0 && number(visibility, "height") > 0,
-                    "visibility option has a usable hit target: " + i);
-        }
-    }
-
     private static Object layout() { return call(page(), "layout"); }
     private static Object rect(String name) { return call(layout(), name); }
-    private static Object settingsPanel() { return read(page(), "settingsPanel"); }
-    private static Object settingsRect(String name) { return call(call(settingsPanel(), "layout"), name); }
     private static double number(Object owner, String accessor) { return ((Number) call(owner, accessor)).doubleValue(); }
     private static double[] center(Object rectangle) { return new double[]{number(rectangle, "centerX"), number(rectangle, "centerY")}; }
     private static Object card(int index) {
@@ -1400,15 +1235,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 (Math.max(number(card, "y"), number(viewport, "y"))
                         + Math.min(number(card, "bottom"), number(viewport, "bottom"))) / 2};
     }
-    private static double[] sliderPoint(double progress) {
-        Object slider = settingsRect("slider");
-        return new double[]{number(slider, "x") + number(slider, "width") * progress, number(slider, "centerY")};
-    }
-    private static double[] extraSliderPoint(int index, double progress) {
-        Object slider = call(call(settingsPanel(), "layout"), "extraSliderRect", new Class<?>[]{int.class}, index);
-        return new double[]{number(slider, "x") + number(slider, "width") * progress, number(slider, "centerY")};
-    }
-
     private static CosmeticsViewComponent page() {
         try {
             Field field = MenuScreen.class.getDeclaredField("cosmeticsView");
@@ -1496,6 +1322,5 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     private record Saved(String language, String theme, float scale, int width, int height,
                          Perspective perspective, boolean vsync, int maxFps,
                          String selectedWing, String selectedHat,
-                         boolean wingEquipped, boolean hatEquipped, boolean hideElytra,
-                         float wingMotion, CosmeticsState.Visibility visibility) { }
+                         boolean wingEquipped, boolean hatEquipped) { }
 }

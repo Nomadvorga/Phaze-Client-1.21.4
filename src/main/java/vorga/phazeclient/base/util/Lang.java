@@ -432,8 +432,6 @@ public final class Lang {
         en("cosmetics.preview", "Preview");
         en("cosmetics.rotate", "Rotating");
         en("cosmetics.drag_to_rotate", "Drag to rotate");
-        en("cosmetics.hide_elytra", "Hide elytra");
-        en("cosmetics.wing_motion", "Wing motion");
         en("cosmetics.equip", "Equip");
         en("cosmetics.remove", "Remove");
         en("cosmetics.enter_world", "Enter a world to preview");
@@ -930,8 +928,6 @@ public final class Lang {
         ru("cosmetics.preview", "Предпросмотр");
         ru("cosmetics.rotate", "Поворот");
         ru("cosmetics.drag_to_rotate", "Потяните для поворота");
-        ru("cosmetics.hide_elytra", "Скрывать элитры");
-        ru("cosmetics.wing_motion", "Движение крыльев");
         ru("cosmetics.equip", "Надеть");
         ru("cosmetics.remove", "Снять");
         ru("cosmetics.enter_world", "Войдите в мир для просмотра");

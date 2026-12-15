@@ -32,13 +32,11 @@ public abstract class ElytraFeatureRendererMixin {
             float limbDistance,
             CallbackInfo ci
     ) {
-        CosmeticsState cosmetics = CosmeticsState.getInstance();
         MinecraftClient client = MinecraftClient.getInstance();
         if (!(state instanceof PlayerEntityRenderState playerState)
-                || client.player == null || client.world == null
-                || !cosmetics.isHideElytra()) return;
+                || client.player == null || client.world == null) return;
         if (playerState.id == client.player.getId()) {
-            if (cosmetics.isEquipped() || CosmeticsRenderer.isRenderingPreview()) {
+            if (CosmeticsState.getInstance().isWingEquipped() || CosmeticsRenderer.isRenderingPreview()) {
                 ci.cancel();
             }
             return;

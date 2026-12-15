@@ -52,10 +52,7 @@ import java.util.Set;
 import java.text.Collator;
 import java.util.Comparator;
 
-/**
- * Standalone COSMETICS top-tab. It owns selection, preview and cosmetic
- * settings without exposing cosmetics as a module in the Mods catalog.
- */
+/** Standalone cosmetics catalog and fitting room. */
 public final class CosmeticsViewComponent extends AbstractComponent {
     // All page geometry uses the same four-unit rhythm. Layout owns both
     // drawing bounds and hit targets, including the compact minimum size.
@@ -118,7 +115,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private long lastPlayerPreviewCaptureNs;
     private boolean playerPreviewValidated;
     private boolean livePlayerPreview;
-    private final CosmeticsSettingsPanel settingsPanel = new CosmeticsSettingsPanel();
     private String searchQuery = "";
     private boolean searchFocused;
     private boolean searchSelectAll;
@@ -177,7 +173,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         pageAnimation.setDirectionAndFinish(Direction.BACKWARDS);
         draggingPreview = false;
         draggingCatalogScrollbar = false;
-        settingsPanel.close();
         sortOpen = false;
         sortAnimation.setDirectionAndFinish(Direction.BACKWARDS);
         searchFocused = false;
@@ -201,36 +196,21 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         // Hand prewarmed (background-decoded) assets to the GL side a couple
         // at a time; keeps first-open frames free of upload spikes.
         if (CosmeticsRenderer.uploadPrewarmed(2) > 0) FrameRepaint.now();
-        if (settingsPanel.shouldRender() || draggingPreview || draggingCatalogScrollbar) FrameRepaint.now();
+        if (draggingPreview || draggingCatalogScrollbar) FrameRepaint.now();
         if (searchFocused) FrameRepaint.blink(500L);
 
         float inheritedAlpha = globalAlpha;
         globalAlpha *= pageAnimation.getOutputFloat();
         Layout layout = layout();
         try {
-            boolean modal = settingsPanel.shouldRender();
-            int pointerX = modal || sortOpen ? INACTIVE_MOUSE : mouseX;
-            int pointerY = modal || sortOpen ? INACTIVE_MOUSE : mouseY;
+            int pointerX = sortOpen ? INACTIVE_MOUSE : mouseX;
+            int pointerY = sortOpen ? INACTIVE_MOUSE : mouseY;
             renderTitle(context, layout);
             renderCategories(context, layout, pointerX, pointerY);
             renderCatalog(context, layout, pointerX, pointerY);
             renderPreview(context, layout, pointerX, pointerY);
             renderItemPicker(context, layout, pointerX, pointerY);
-            renderToolbar(context, layout, modal ? INACTIVE_MOUSE : mouseX, modal ? INACTIVE_MOUSE : mouseY);
-            if (settingsPanel.shouldRender()) {
-                positionSettingsPanel();
-                settingsPanel.globalAlpha = globalAlpha;
-                BatchedRectangle.flushIfBatching();
-                context.getMatrices().push();
-                try {
-                    // Vanilla held-item icons and equipped badges use positive GUI depth.
-                    context.getMatrices().translate(0, 0, 1000);
-                    settingsPanel.render(context, mouseX, mouseY, delta);
-                    BatchedRectangle.flushIfBatching();
-                } finally {
-                    context.getMatrices().pop();
-                }
-            }
+            renderToolbar(context, layout, mouseX, mouseY);
         } finally {
             globalAlpha = inheritedAlpha;
         }
@@ -537,8 +517,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 + CosmeticsState.typeOf(selection).ordinal();
         long now = System.nanoTime();
         boolean needsCapture = !snapshot.populated || snapshot.hash != visualHash;
-        boolean idleRefresh = !settingsPanel.shouldRender()
-                && now - catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, 0L) >= CATALOG_IDLE_REFRESH_NS;
+        boolean idleRefresh = now - catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, 0L) >= CATALOG_IDLE_REFRESH_NS;
         if ((needsCapture || idleRefresh) && catalogCaptureBudget > 0) {
             // Several synchronous captures + GPU readbacks in a single frame
             // is what stuttered while scrolling; defer the rest to next frame.
@@ -577,9 +556,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
         // Keep the two-card upload budget moving, then wake at the next visible model's deadline.
         if (!snapshot.populated || snapshot.hash != visualHash) FrameRepaint.now();
-        else if (!settingsPanel.shouldRender()) {
-            FrameRepaint.at(catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, now) + CATALOG_IDLE_REFRESH_NS);
-        }
+        else FrameRepaint.at(catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, now) + CATALOG_IDLE_REFRESH_NS);
         CardSnapshotCache.blit(
                 context, snapshot,
                 previewX, previewY, previewW, previewH,
@@ -869,11 +846,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void positionSettingsPanel() {
-        settingsPanel.position(x + INSET, y + HEADER_OFFSET);
-        settingsPanel.size(width - INSET * 2, height - HEADER_OFFSET - INSET);
-    }
-
     private void renderToolbar(DrawContext context, Layout layout, int mouseX, int mouseY) {
         fill(context, layout.search, MenuStyle.PANEL_CHIP, UNIT);
         String query = searchQuery.isEmpty() ? tr("Поиск...", "Search...") : searchQuery;
@@ -1125,11 +1097,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open || button != 0) return false;
-        if (settingsPanel.shouldRender()) {
-            positionSettingsPanel();
-            if (settingsPanel.isOpen()) settingsPanel.mouseClicked(mouseX, mouseY, button);
-            return true;
-        }
         Layout layout = layout();
         if (sortOpen) {
             if (layout.sort.contains(mouseX, mouseY)) {
@@ -1253,7 +1220,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (!open || button != 0) return false;
-        if (settingsPanel.shouldRender()) return settingsPanel.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
         if (draggingPreview) {
             previewYaw = (previewYaw - (float) (mouseX - previewDragX) * 2.2F) % 360.0F;
             previewPitch = (previewPitch - (float) (mouseY - previewDragY) * 2.2F) % 360.0F;
@@ -1271,7 +1237,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (settingsPanel.shouldRender()) return settingsPanel.mouseReleased(mouseX, mouseY, button);
         if (button == 0 && (draggingPreview || draggingCatalogScrollbar)) {
             draggingPreview = false;
             draggingCatalogScrollbar = false;
@@ -1283,10 +1248,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            settingsPanel.mouseScrolled(mouseX, mouseY, amount);
-            return true;
-        }
         Layout layout = layout();
         if (!layout.catalog.contains(mouseX, mouseY)) {
             return false;
@@ -1308,10 +1269,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            if (settingsPanel.isOpen()) settingsPanel.charTyped(chr, modifiers);
-            return true;
-        }
         if (!searchFocused) return false;
         if (!Character.isISOControl(chr) && (searchSelectAll || searchQuery.length() < 128)) {
             if (searchSelectAll) searchQuery = "";
@@ -1325,10 +1282,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            if (settingsPanel.isOpen()) settingsPanel.keyPressed(keyCode, scanCode, modifiers);
-            return true;
-        }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (sortOpen || itemPickerOpen || searchFocused) {
                 sortOpen = false;
