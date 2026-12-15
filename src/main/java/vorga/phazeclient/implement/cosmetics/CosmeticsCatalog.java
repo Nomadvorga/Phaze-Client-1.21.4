@@ -50,15 +50,16 @@ public final class CosmeticsCatalog {
             new Definition(0x20d, "witch", "witch.bbmodel",
                     CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
 
-            // Accessories are represented as HAT models for attachment/rendering.
             new Definition(0x20e, "angel", "angel.bbmodel",
-                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
+                    CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
             new Definition(0x20f, "cat_black", "cat_black.bbmodel",
-                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
+                    CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
             new Definition(0x210, "cat_headphones", "cat_headphones.bbmodel",
-                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
+                    CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
             new Definition(0x211, "devil", "devil.bbmodel",
-                    CosmeticsState.CosmeticType.HAT, Category.ACCESSORIES, ""),
+                    CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
+
+            // Hand effects
             new Definition(0x401, "dark_flame", "dark_flame.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
             new Definition(0x402, "void_rings", "void_rings.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
             new Definition(0x403, "spectral_mist", "spectral_mist.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
