@@ -147,7 +147,6 @@ class Session:
         place(self.lead,at,tone*exp(-t*6.9)*env(t,.002,.04),amp,pan)
 
     def harmony(self):
-        # F# minor, voiced to keep the repeating C# high above the sub.
         chords=[(30,[54,61,64,68]), (26,[50,57,61,66]), (33,[52,57,61,68]), (28,[52,59,63,66])]
         pattern=[0,0,1,0,0,1,2,3,0,1,3,0]
         for i,index in enumerate(pattern):
@@ -164,7 +163,6 @@ class Session:
                 self.bass(at,root,1.89,.36)
                 self.bass(at+self.b*2.,root+12,.39,.22)
                 self.bass(at+self.b*2.5,root,1.43,.44)
-        # A three-note hook, answered in the higher octave over the sky reveal.
         melody=[[(0,73),(1.5,76),(2.25,68),(2.75,69)],
                 [(0,66),(.75,73),(1.5,76),(2.5,73),(3.25,68)],
                 [(0,69),(1.5,73),(2,69),(3,76),(3.75,73)],
@@ -200,7 +198,6 @@ class Session:
     def hit(self,frame,volume,pan):
         t=time(.92)
         at=frame/self.cues['fps']
-        # Sub impact, mid-range knock, a short high-frequency snap, then chips.
         boom=sin(TAU*(39*t+1.8*(1-exp(-t*37))))*exp(-5.8*t)
         thump=self.noise(t,82,410)*exp(-t*32)+self.noise(t,510,4600)*exp(-t*76)
         place(self.fx,at,drive(.66*boom+.59*thump,1.82)*env(t,.00055),volume*.74,pan)
@@ -251,7 +248,6 @@ class Session:
             ratio=t/dur
             riser=sum(sin(TAU*hz(42+i)*dur*(2**(3*ratio)-1)/(3*np.log(2))) for i in [0,7,12])*.44
             place(self.fx,end-dur,(riser+self.noise(t,660,7700))*ratio**2*env(t,.09,.056),.117)
-        # Low wind during the open landscape, audible above the sustained notes.
         for side in [-1,1]:
             t=time(7.2)
             place(self.fx,10.4,self.noise(t,150,1490)*env(t,.32,.22)*(.016+.006*sin(5*t)),1,side*.9)
@@ -271,7 +267,6 @@ class Session:
                         [.40,.63,.81,.76,.51,.69,.86,.80,.47,.84,.72,.76,.33,.75,.60,.32,.1])
         music=band(music,27,18900)*(level*fade*rest)[:,None]
         fx=band(fx,31,18800)*(.97*fade*rest)[:,None]
-        # Apply the same soft limiter gain to both stems so they reconstruct the master.
         peaks=ndimage.maximum_filter1d(np.abs(music+fx).max(axis=1),size=1101)
         envelope=ndimage.gaussian_filter1d(np.minimum(1.,1.26/np.maximum(.001,peaks)),sigma=129)
         total=(music+fx)*envelope[:,None]

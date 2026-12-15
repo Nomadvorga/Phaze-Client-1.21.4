@@ -77,7 +77,6 @@ const Combo = ({f,h,w,v,plate}: Shot) => {
   </AbsoluteFill>;
 };
 
-// One-frame star, then tapered ink trails and an expanding ring over the 3D particles.
 export const Impact = ({f,w,h,anchor}: Shot) => {
   const n=hits.filter(k=>f>=k).length;
   const age=f-hits[n-1];

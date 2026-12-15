@@ -6,7 +6,6 @@ import net.minecraft.client.gl.Framebuffer;
 import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 
-/** A capture is published only after an explicit commit; close aborts partial output. */
 public final class HudCapture implements AutoCloseable {
     private static HudCapture active;
     private final HudCapture parent;
@@ -35,7 +34,6 @@ public final class HudCapture implements AutoCloseable {
 
     public void accumulateAlpha() { accumulateAlpha = true; }
 
-    /** Vanilla replaces destination alpha. Transparent menu layers need source-over coverage too. */
     public static void guiBlendFunc() {
         if (active != null && active.accumulateAlpha
                 && CardSnapshotCache.getActiveCaptureFramebuffer() == null) {
@@ -51,12 +49,10 @@ public final class HudCapture implements AutoCloseable {
         close();
     }
 
-    /** Lifecycle disposal must unwind children before their framebuffer-owning parents. */
     static void abortAll() {
         abortThrough(null);
     }
 
-    /** Abort nested captures up to and including the owner, preserving any outer pass. */
     public static void abortThrough(HudCapture owner) {
         if (owner != null && owner.closed) return;
         Throwable failure = null;

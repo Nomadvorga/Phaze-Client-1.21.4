@@ -30,7 +30,6 @@ out vec2 texCoord0;
 void main() {
     int base = PaletteOffset + (BoneIndex >> 3) * 6;
     vec4 normal2 = texelFetch(BoneData, base + 5);
-    // Exact power-of-two buckets and strict < match GeometryBatch.hidden, including zoom boundaries.
     int detail = BoneIndex & 7;
     if (detail > 0 && exp2(float(detail - 7)) < normal2.w) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -49,7 +48,6 @@ void main() {
     vec3 normal = vec3(dot(normal0, Normal), dot(normal1, Normal), dot(normal2.xyz, Normal));
     float lengthSq = dot(normal, normal);
     if (abs(lengthSq - 1.0) > 0.001 && lengthSq > 0.0000000001) normal *= inversesqrt(lengthSq);
-    // Preserve vanilla's signed-byte normals and therefore the same directional lighting.
     normal = trunc(clamp(normal, -1.0, 1.0) * 127.0) / 127.0;
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
     vertexDistance = fog_distance(position, FogShape);

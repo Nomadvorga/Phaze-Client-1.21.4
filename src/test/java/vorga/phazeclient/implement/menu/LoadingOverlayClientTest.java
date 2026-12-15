@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Exercises the real mixin with an incomplete reload, not a completed preview screen. */
 public final class LoadingOverlayClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -70,15 +69,12 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
     private static SplashOverlay installStartupOverlay(ClientGameTestContext context, TestReload reload, AtomicInteger callbacks) {
         return context.computeOnClient(client -> {
             verifyGlState();
-            // Reinitialize programs and atlases with progress ZERO and a reload
-            // that cannot complete. No font/shader readiness threshold can pass.
             BootstrapLoadingRenderer.close();
             SplashOverlay result = new SplashOverlay(client, reload, failure -> {
                 check(failure.isEmpty(), "successful reload callback");
                 callbacks.incrementAndGet();
             }, false);
             check(!startupOverlay(result), "an overlay created after startup does not own the preloader");
-            // Replay initial-overlay painting without resetting the process-wide startup state.
             field(result, "phaze$startupOverlay", true);
             client.setScreen(null);
             client.setOverlay(result);
@@ -91,7 +87,6 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
     }
 
     private static void screenshot(ClientGameTestContext context, String name, float progress, boolean startup) {
-        // setOverlay/progress changes run between frames; don't inspect the previous menu frame.
         context.waitTicks(2);
         Path screenshot = context.takeScreenshot(name);
         try (var input = Files.newInputStream(screenshot); NativeImage pixels = NativeImage.read(input)) {

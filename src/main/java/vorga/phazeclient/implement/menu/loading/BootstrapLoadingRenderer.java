@@ -10,17 +10,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.lwjgl.opengl.GL32C.*;
 
-/**
- * Resource-reload-independent loading artwork, including the very first loading frame.
- * Call on the render thread with its OpenGL 3.2 core context current, after flushing any
- * queued GUI work. The currently bound draw framebuffer is used; dimensions are real
- * framebuffer pixels, not scaled GUI units. No Minecraft singleton or shader loader is used.
- * Programs, geometry and bundled font atlases survive resource reloads; call {@link #close()}
- * before destroying the context. A later render after close initializes a fresh cache.
- */
 public final class BootstrapLoadingRenderer {
     private static final String SHADERS = "/assets/phaze/shaders/loading/";
-    /** Texture-unit index reserved for the bootstrap MSDF atlases. */
     public static final int ATLAS_TEXTURE_INDEX = LoadingGlState.ATLAS_TEXTURE_INDEX;
     private static BootstrapLoadingRenderer instance;
 
@@ -35,7 +26,6 @@ public final class BootstrapLoadingRenderer {
 
     private BootstrapLoadingRenderer() { }
 
-    /** Progress and alpha are clamped to [0, 1]; minimized (zero-sized) targets are skipped. */
     public static void render(int framebufferWidth, int framebufferHeight, float progress, float alpha) {
         render(framebufferWidth, framebufferHeight, progress, alpha, "Starting Phaze Client");
     }
@@ -44,7 +34,6 @@ public final class BootstrapLoadingRenderer {
         render(framebufferWidth, framebufferHeight, progress, alpha, status, true);
     }
 
-    /** Resource reloads use the same logo, a double-width bar and no startup phase label. */
     public static void renderReload(int framebufferWidth, int framebufferHeight, float progress, float alpha) {
         render(framebufferWidth, framebufferHeight, progress, alpha, null, false);
     }
@@ -77,7 +66,6 @@ public final class BootstrapLoadingRenderer {
         }
     }
 
-    /** Idempotent. Must run on the owning render thread/context, outside a render call. */
     public static void close() {
         if (instance == null) return;
         instance.checkContext();
@@ -116,7 +104,6 @@ public final class BootstrapLoadingRenderer {
         shapes.use(width, height);
         rectangle(0, 0, width, height, 0, 79 / 255.0F, 157 / 255.0F, 118 / 255.0F, alpha, 0, 0);
 
-        // Same responsive proportions/limits as SplashOverlayMixin, in framebuffer coordinates.
         float titleSize = Math.min(clamp(height * 0.16F, 32, 180), width * 0.7F / bold.width);
         float subtitleSize = titleSize * 0.36F;
         float gap = Math.max(2, titleSize * 0.035F);
@@ -164,8 +151,6 @@ public final class BootstrapLoadingRenderer {
     private void word(LoadingFont font, LoadingFont.Layout layout, float size, int screenWidth, float boxTop, float boxHeight) {
         float x = (screenWidth - layout.width() * size) / 2 - layout.left() * size;
         float baseline = boxTop + (boxHeight - layout.height() * size) / 2 - layout.top() * size;
-        // Do not bypass GlStateManager's texture binding cache. The loading
-        // atlas is temporary, while the GL context is shared with Minecraft.
         RenderSystem.activeTexture(LoadingGlState.ATLAS_TEXTURE_UNIT);
         RenderSystem.bindTexture(font.texture());
         glUniform1f(text.uniform("DistanceRange"), font.range);

@@ -47,7 +47,6 @@ public final class MsdfRenderer {
         render(font, text, size, color, matrix, x, y, z, thickness, smoothness, 0, 0, 0, 0, 0);
     }
 
-    /** One glyph submission with a continuous per-fragment fade, not repeated scissor bands. */
     public static void renderTextFaded(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                                        float x, float y, float z, float left, float right,
                                        float fadeWidth, float leftStrength, float rightStrength) {
@@ -59,7 +58,6 @@ public final class MsdfRenderer {
         return lastFailure != null;
     }
 
-    /** Last diagnostic, retained until resource reload so failures are not silently permanent. */
     public static Throwable getLastFailure() {
         return lastFailure;
     }
@@ -71,7 +69,6 @@ public final class MsdfRenderer {
         close();
     }
 
-    /** Releases only this renderer's owned native buffer; atlas textures belong to Minecraft. */
     public static void close() {
         RenderSystem.assertOnRenderThread();
         if (glyphAllocator != null) {
@@ -93,13 +90,6 @@ public final class MsdfRenderer {
         if (text == null || text.isEmpty() || (color >>> 24) == 0 || !Float.isFinite(size) || size <= 0) return;
         RenderSystem.assertOnRenderThread();
         if (isUsingFallback() || font == null) {
-            // Fallback uses vanilla TextRenderer which immediately
-            // submits its own draw call against the same render thread
-            // - the batched rect queue must be drained first or those
-            // pending rects would render over (i.e. after) the
-            // fallback text. Same reason as the non-fallback path
-            // below: any draw that emits its own primitives into the
-            // current GL pipeline has to come AFTER our cached batch.
             BatchedRectangle.flushIfBatching();
             fallback(font, text, size, thickness, color, matrix, x, y, z);
             return;
@@ -111,7 +101,6 @@ public final class MsdfRenderer {
             return;
         }
 
-        // Text must paint over all previously submitted rectangles.
         BatchedRectangle.flushIfBatching();
         GuiDrawStats.msdfDraws++;
 
@@ -143,13 +132,11 @@ public final class MsdfRenderer {
 
             drawGlyphs(font, text, size, thickness, color, matrix, x, y, z);
         } catch (Exception failure) {
-            // State and buffer cleanup have already run before fallback starts.
             reportFailure(failure);
             fallback(font, text, size, thickness, color, matrix, x, y, z);
         }
     }
 
-    /** Appends the string to the shared GUI batch. */
     private static void defer(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                               float x, float y, float z, float thickness, float smoothness,
                               float left, float right, float fadeWidth, float leftStrength, float rightStrength) {
@@ -161,7 +148,6 @@ public final class MsdfRenderer {
         try {
             font.applyGlyphs(matrix, run, text, size, spacing, 0.0F, penX, baseline, z, color);
         } catch (RuntimeException | Error failure) {
-            // A partially written quad would corrupt every later quad of this batch.
             BatchedRectangle.discardPending();
             throw failure;
         }
@@ -175,7 +161,6 @@ public final class MsdfRenderer {
 
     private static void drawGlyphs(MsdfFont font, String text, float size, float thickness, int color,
                                    Matrix4f matrix, float x, float y, float z) {
-        // Owned allocator: a partial/failed glyph never poisons Minecraft's shared tessellator.
         if (glyphAllocator == null) glyphAllocator = new BufferAllocator(4096);
         try {
             BufferBuilder builder = new BufferBuilder(glyphAllocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
@@ -184,9 +169,7 @@ public final class MsdfRenderer {
                 if (builtBuffer != null) BufferRenderer.drawWithGlobalProgram(builtBuffer);
             }
         } finally {
-            // endNullable may itself throw on an incomplete vertex. Drain the raw allocation too.
             try (var unused = glyphAllocator.getAllocated()) {
-                // Closing returns even unfinished vertex bytes to the allocator.
             }
             glyphAllocator.clear();
         }
@@ -201,9 +184,7 @@ public final class MsdfRenderer {
         float scaleX = MsdfTextMetrics.fallbackScaleX(targetWidth, textRenderer.getWidth(text), scaleY);
         Matrix4f scaled = new Matrix4f(matrix).translate(x, y, z).scale(scaleX, scaleY, 1);
         try (TextRenderState state = new TextRenderState(true); BufferAllocator allocator = new BufferAllocator(4096)) {
-            // Vanilla upgrades vertex alpha 1..3 to opaque. Use the shader multiplier instead.
             RenderSystem.setShaderColor(1, 1, 1, (color >>> 24) / 255.0F);
-            // Private provider preserves draw order without flushing unrelated vanilla/HUD consumers.
             VertexConsumerProvider.Immediate consumers = VertexConsumerProvider.immediate(allocator);
             textRenderer.draw(text, 0, 0, color | 0xFF000000, false, scaled, consumers, TextRenderer.TextLayerType.NORMAL, 0, 15728880);
             consumers.draw();

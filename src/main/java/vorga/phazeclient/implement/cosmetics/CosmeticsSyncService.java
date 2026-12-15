@@ -31,33 +31,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Lightweight cross-server cosmetic presence.
- *
- * <p>The backend stores and pushes only a UUID, catalog id and enabled bit.
- * Models, textures, physics and rendering remain client-side.
- *
- * <h3>Traffic model</h3>
- * Cosmetic state is global per player UUID, and every change is pushed over
- * the Phaze SSE stream. Batched reads reconcile missed events, including
- * cached absences. Reconnects invalidate confirmations while keeping the
- * last known outfits visible until the next successful read.
- */
 public final class CosmeticsSyncService {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeCosmeticsSync");
     private static final CosmeticsSyncService INSTANCE = new CosmeticsSyncService();
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 15_000;
-    /** Server-side cap for {@code /api/cosmetics/query}. */
     private static final int MAX_QUERY_PLAYERS = 200;
     private static final int MAX_CACHED_PLAYERS = 4096;
     private static final long ROSTER_CHECK_MS = 200L;
-    /** Lets players that load in the same moment share one request. */
     private static final long BATCH_WINDOW_MS = 150L;
-    /**
-     * The server allows 30 queries per minute per IP, and players behind one
-     * NAT share that budget, so a single client stays well below it.
-     */
     private static final long MIN_QUERY_INTERVAL_MS = 5_000L;
     private static final long LIVE_STALE_MS = 30_000L;
     private static final long OFFLINE_STALE_MS = 6_000L;
@@ -66,16 +48,13 @@ public final class CosmeticsSyncService {
     private static final long RATE_LIMITED_BACKOFF_MS = 65_000L;
 
     private final ExecutorService io =
-            // One read and one write may overlap. A slow roster must not delay an equip.
             Executors.newFixedThreadPool(2, r -> {
                 Thread thread = new Thread(r, "phaze-cosmetics-sync");
                 thread.setDaemon(true);
                 return thread;
             });
     private final Map<UUID, RemoteCosmetic> states = new ConcurrentHashMap<>();
-    /** Local time a UUID's state was last confirmed, present or absent. */
     private final Map<UUID, Long> confirmedAt = new ConcurrentHashMap<>();
-    /** Last payload the server accepted per local UUID during this launch. */
     private final LinkedHashMap<UUID, Publication> publishedPayloads = new LinkedHashMap<>();
     private final AtomicBoolean queryInFlight = new AtomicBoolean(false);
     private int cacheEpoch;
@@ -103,7 +82,6 @@ public final class CosmeticsSyncService {
         return INSTANCE;
     }
 
-    /** Called from the regular client tick; it never performs network I/O. */
     public void tick(MinecraftClient client) {
         if (client == null || client.player == null || client.world == null
                 || client.getNetworkHandler() == null) {
@@ -153,7 +131,6 @@ public final class CosmeticsSyncService {
         if (query(unknown, roster, live)) pendingSinceMs = 0L;
     }
 
-    /** Snapshot the final outfit on the next tick, even during continuous changes. */
     public void publishLocalState() {
         publishAfterMs = 0L;
     }
@@ -162,7 +139,6 @@ public final class CosmeticsSyncService {
         return !publishInFlight && now >= publishAfterMs && now >= nextPublishAllowedMs;
     }
 
-    /** Called on SSE {@code hello}: anything may have changed while the stream was down. */
     public synchronized void requestRefresh() {
         requestRefresh(null);
     }
@@ -174,10 +150,8 @@ public final class CosmeticsSyncService {
         sequence = 0;
         cacheEpoch++;
         confirmedAt.clear();
-        // Keep the IP rate limit and HTTP backoff even if SSE repeatedly reconnects.
     }
 
-    /** Applies an immediate cosmetic SSE event; each one carries the player's full state. */
     public synchronized void acceptEvent(JsonObject event) {
         try {
             if (event.has("source") && !"phaze".equals(event.get("source").getAsString())) return;
@@ -241,8 +215,6 @@ public final class CosmeticsSyncService {
     private void sendLocalState(UUID playerUuid, Publication payload) {
         try {
             if (payload.equals(publishedPayloads.get(playerUuid))) return;
-            // An ambiguous timeout may have applied the write. A switch back to the
-            // last acknowledged outfit must still send a corrective publication.
             publishedPayloads.remove(playerUuid);
             nextPublishAllowedMs = System.currentTimeMillis() + 125L;
             JsonObject body = new JsonObject();
@@ -273,7 +245,6 @@ public final class CosmeticsSyncService {
         publishLocalState();
     }
 
-    /** Returns false when nothing was sent, so the caller keeps the batch pending. */
     private synchronized boolean query(List<UUID> playerUuids, Set<UUID> roster, boolean live) {
         if (!queryInFlight.compareAndSet(false, true)) return false;
         String apiBase = RemoteRulesService.getInstance().getApiBase();
@@ -289,7 +260,6 @@ public final class CosmeticsSyncService {
         String handle = live && needsWatchUpdate(roster) ? watchId : null;
         if (handle != null) {
             for (UUID uuid : roster) if (!watched.contains(uuid)) confirmedAt.remove(uuid);
-            // A timeout can leave a changed subscription on the server, even on world exit.
             watchUncertain = true;
         }
         long serial = ++sequence;
@@ -379,7 +349,6 @@ public final class CosmeticsSyncService {
 
     private synchronized void queryFailed(int epoch, List<UUID> requested, int status) {
         if (cacheEpoch != epoch) return;
-        // A timed-out request may already have replaced the server's watch.
         if (watchUncertain) {
             watched = Set.of();
             confirmedAt.clear();
@@ -431,7 +400,6 @@ public final class CosmeticsSyncService {
                 return parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
             }
         } finally {
-            // Closing a fully read stream returns its socket to the JDK keep-alive pool.
             if (!consumed) connection.disconnect();
         }
     }
@@ -441,7 +409,6 @@ public final class CosmeticsSyncService {
         for (AbstractClientPlayerEntity player : client.world.getPlayers()) {
             if (player == client.player) continue;
             UUID uuid = player.getUuid();
-            // Server-side NPC plugins mint version-2 UUIDs; real players are v3 (offline) or v4.
             if (uuid.version() == 2) continue;
             result.add(uuid);
         }

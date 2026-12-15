@@ -51,12 +51,9 @@ public class MenuScreen extends Screen implements QuickImports {
     private static final int MIN_HEIGHT = 248;
     private static final int SCREEN_MARGIN = 24;
     private static final float CATEGORY_START_X = MenuLayout.SIDEBAR_WIDTH + MenuLayout.CONTENT_INSET;
-    /** Visible gap between the content pane edge and the category/search row; the 1 px sidebar separator is not part of it. */
     private static final float CONTENT_EDGE_GAP = MenuLayout.CONTENT_INSET - 1.0F;
-    /** BackgroundComponent's 34 px header plus its 1 px bottom separator. */
     private static final float CONTENT_TOP = 35.0F;
     private static final float SEARCH_WIDTH = 82.0F;
-    /** The 1 px panel border plus the same gap the categories keep from the sidebar. */
     private static final float SEARCH_RIGHT_MARGIN = 1.0F + CONTENT_EDGE_GAP;
     private static final float CATEGORY_SEARCH_GAP = MenuLayout.PANEL_GAP + 4.0F;
     private static final float CATEGORY_ROW_Y = CONTENT_TOP + CONTENT_EDGE_GAP;
@@ -114,7 +111,6 @@ public class MenuScreen extends Screen implements QuickImports {
         INSTANCE.prewarmUiIconAtlas();
     }
 
-    /** Populate each category's layout, text and render resources without opening the screen. */
     public void prewarmCategory(DrawContext context, ModuleCategory warmCategory) {
         ModuleCategory previousCategory = category;
         startupWarmup = true;
@@ -182,8 +178,6 @@ public class MenuScreen extends Screen implements QuickImports {
             float guiScale = vorga.phazeclient.implement.menu.MenuUiSettings.getInstance().getGuiScale();
             float menuCenterX = x + width / 2.0F;
             float menuCenterY = y + height / 2.0F;
-            // Convert overlay coordinates before scaling around their center.
-            // Input applies the inverse in this order as well.
             context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
             context.getMatrices().translate(menuCenterX, menuCenterY, 0.0F);
             context.getMatrices().scale(guiScale, guiScale, 1.0F);
@@ -191,29 +185,13 @@ public class MenuScreen extends Screen implements QuickImports {
             float scaleAnimation = getScaleAnimation();
             float alphaAnimation = getAlphaAnimation();
 
-            // Open a BatchedRectangle scope for the entire component +
-            // window-manager render pass. While this scope is active,
-            // every {@code rectangle.render(props)} from any sub-component
-            // (cards, settings, color pickers, search bar, sidebar, etc.)
-            // routes into a shared BufferBuilder instead of issuing its
-            // own draw call. The flush hooks installed in MsdfRenderer,
-            // Image, FontRenderer.drawGlyphs, Blur and ScissorManager
-            // drain the queue at every text/image/blur/scissor boundary
-            // so the on-screen draw order is identical to the legacy
-            // eager path - cards still appear under text, hover overlays
-            // still appear over base fills, scissor clipping is honored,
-            // etc. The outermost endScope() at the bottom of this lambda
-            // performs the final drain so nothing leaks past the menu's
-            // matrix-pop into whatever renders next on the frame.
             vorga.phazeclient.api.system.shape.batched.BatchedRectangle.beginScope();
             try {
-                // Inside the scope, so the backdrop joins its GL state boundary instead of snapshotting its own.
                 MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> renderGuiRegionBlur(context));
                 boolean cacheable = isFrameCacheable();
                 long frameKey = cacheable ? frameCacheKey(overlayMouseX, overlayMouseY, guiScale, scaleAnimation, alphaAnimation) : 0;
                 frameCache.render(context, frameKey, cacheable, () -> MathUtil.scale(
                         context.getMatrices(), menuCenterX, menuCenterY, scaleAnimation, () -> {
-                    // The legacy text controls blink on wall-clock half-second boundaries.
                     if (SearchComponent.typing || moduleDetailComponent.isOpen() || messengerView.isOpen()) {
                         vorga.phazeclient.api.system.animation.FrameRepaint.blink(500L);
                     }
@@ -249,19 +227,12 @@ public class MenuScreen extends Screen implements QuickImports {
                         messengerView.globalAlpha = alphaAnimation;
                         messengerView.render(context, routedMouseX, routedMouseY, delta);
                     }
-                    // Below the window layer: its colour picker opens on top of it.
                     waypointEditor.position(x, y).size(width, height);
                     waypointEditor.globalAlpha = alphaAnimation;
                     waypointEditor.render(context, configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
                             configModalVisible || windowVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
                     windowManager.render(context, configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX,
                             configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY, delta);
-                    // ConfigShare modal renders LAST so it floats above
-                    // the windowManager output (window dialogs, etc.) and
-                    // its dim layer covers the entire menu canvas. We
-                    // re-anchor its bounds to the menu rect on every
-                    // frame so the centred modal stays centred when the
-                    // user resizes the window.
                     configShareModal.position(x, y).size(width, height);
                     configShareModal.globalAlpha = alphaAnimation;
                     configShareModal.render(context, overlayMouseX, overlayMouseY, delta);
@@ -295,7 +266,6 @@ public class MenuScreen extends Screen implements QuickImports {
         h = h * 31L + System.identityHashCode(moduleDetailComponent.isOpen() ? moduleDetailComponent.getModule() : null);
         h = h * 31L + (configsView.isActive() ? 1 : 0) + (cosmeticsView.isOpen() ? 2 : 0)
                 + (messengerView.isOpen() ? 4 : 0) + (messengerView.shouldRender() ? 8 : 0);
-        // Published message/error updates must be visible even with a stationary pointer.
         var messenger = vorga.phazeclient.base.util.MessengerService.getInstance();
         h = h * 31L + messenger.messagesVersion();
         h = h * 31L + messenger.getStatusChangedAt();
@@ -307,7 +277,6 @@ public class MenuScreen extends Screen implements QuickImports {
         return h;
     }
 
-    /** Windows/modals sample the frame below them, including while their closing animations are visible. */
     private boolean isFrameCacheable() {
         return !startupWarmup && !windowManager.hasVisibleWindows() && !configShareModal.shouldRender()
                 && !waypointEditor.shouldRender() && !menuDragging;
@@ -356,7 +325,6 @@ public class MenuScreen extends Screen implements QuickImports {
 
         RenderSystem.disableScissor();
         context.getMatrices().push();
-        // Above item/entity depth used inside the menu, still inside the GUI clip range.
         context.getMatrices().translate(0.0F, 0.0F, 5000.0F);
         if (horizontalAlpha > 0.0F) {
             drawGuideLine(context, windowWidth / 2, 0, 1, windowHeight, horizontalAlpha);
@@ -389,10 +357,6 @@ public class MenuScreen extends Screen implements QuickImports {
         categoryContainerComponent.ensureCategoryComponentsInitialized();
         prewarmUiIconAtlas();
         closeModuleDetail();
-        // Reset to MODS / ALL on every open. Without this, closing the
-        // GUI while in CONFIGS or SETTINGS would re-open the menu on
-        // the same view next time, which reads as "the menu doesn't
-        // remember the home tab".
         closeConfigsView();
         closeCosmeticsView();
         closeMessengerView();
@@ -407,7 +371,6 @@ public class MenuScreen extends Screen implements QuickImports {
         if (client != null) {
             client.setScreen(this);
         }
-        // Initialization and startup warmup must not consume the first opening animation.
         animation.reset();
     }
 
@@ -477,12 +440,6 @@ public class MenuScreen extends Screen implements QuickImports {
         configShareModal.openRename(configName, onRenamed);
     }
 
-    /**
-     * Opens the modal in IMPORT mode so the user can paste a
-     * share-key code and download a config from the server. Refreshes
-     * the configs view list once import completes so the new entry
-     * shows up without a manual reload.
-     */
     public void openConfigImportModal() {
         openConfigImportModal("");
     }
@@ -496,21 +453,18 @@ public class MenuScreen extends Screen implements QuickImports {
         return configShareModal.isOpen();
     }
 
-    /** Opens the waypoint dialog; {@code existing} edits a stored point, otherwise {@code waypoint} is a draft. */
     public void openWaypointEditor(String worldKey, vorga.phazeclient.implement.waypoints.Waypoint waypoint, boolean existing,
                                    String serverLabel) {
         prepareWaypointEditor();
         waypointEditor.open(worldKey, waypoint, existing, serverLabel);
     }
 
-    /** The same dialog in share mode: its primary button hands the configured point to {@code onSend}. */
     public void openWaypointSender(vorga.phazeclient.implement.waypoints.Waypoint draft,
                                    vorga.phazeclient.implement.menu.components.implement.other.WaypointEditorModal.CardSubmit onSend) {
         prepareWaypointEditor();
         waypointEditor.openForSend(draft, onSend);
     }
 
-    /** Our own chat point card: saving or deleting it changes it for everyone in the chat. */
     public void openWaypointCardEditor(String serverKey, String realm, vorga.phazeclient.implement.waypoints.Waypoint card,
                                        String serverLabel, vorga.phazeclient.implement.menu.components.implement.other.WaypointEditorModal.CardSubmit onSave, Runnable onDelete) {
         prepareWaypointEditor();
@@ -582,9 +536,6 @@ public class MenuScreen extends Screen implements QuickImports {
             return;
         }
 
-        // Top-level pages switch immediately. The former full-page mask
-        // faded to the vanilla panel color and made MODS/SETTINGS/COSMETICS/
-        // CONFIGS feel delayed even though their content was already ready.
         pendingTopTab = null;
         applyTopTab(requested);
         activeTopTab = requested;
@@ -667,7 +618,6 @@ public class MenuScreen extends Screen implements QuickImports {
         boolean insideMenu = MathUtil.isHovered(overlayMouseX, overlayMouseY, x, y, width, height);
         boolean clickInsideWindow = windowManager.isMouseOverAnyWindow(overlayMouseX, overlayMouseY);
 
-        // The top modal owns the entire canvas, including its dim backdrop.
         if (configShareModal.shouldRender()) {
             if (configShareModal.isOpen()) {
                 configShareModal.position(x, y).size(width, height);
@@ -686,10 +636,6 @@ public class MenuScreen extends Screen implements QuickImports {
             return true;
         }
 
-        // Top tabs are menu-global navigation. Route them before the open
-        // module detail or full-page views: those views intentionally claim
-        // most of the menu rectangle and could otherwise swallow a click on
-        // SETTINGS while MODS is open.
         if (backgroundComponent.mouseClicked(overlayMouseX, overlayMouseY, button)) {
             return true;
         }
@@ -699,18 +645,11 @@ public class MenuScreen extends Screen implements QuickImports {
             return true;
         }
 
-        // Configs view (CONFIGS top-tab content) sits between the
-        // background sidebar / footer and the rest of the menu.
-        // Route clicks here first so kebab pop-ups and row activates
-        // don't fall through to the category grid.
         if (configsView.isActive()) {
             configsView.position(x, y).size(width, height);
             if (configsView.mouseClicked(overlayMouseX, overlayMouseY, button)) {
                 return true;
             }
-            // Forward to BackgroundComponent so the sidebar (config
-            // list, NEW CONFIG button, top tabs) is still clickable
-            // while the configs view is open.
             if (backgroundComponent.mouseClicked(overlayMouseX, overlayMouseY, button)) {
                 return true;
             }
@@ -885,14 +824,6 @@ public class MenuScreen extends Screen implements QuickImports {
         invalidateFrame();
         vorga.phazeclient.api.system.logging.FullLogGui.input(this, "SCREEN_SCROLL", mouseX, mouseY,
                 "horizontal=" + horizontal + " vertical=" + vertical);
-        // Dynamic cursor: announce the wheel event to the cursor
-        // manager so it can flip the OS pointer to the vertical/
-        // horizontal resize shape for the duration of the spin. The
-        // global Mouse.onMouseScroll mixin would normally cover this,
-        // but calling directly from the screen path is the most
-        // reliable trigger - it runs on the render thread inside the
-        // active screen's scroll handler, so the resize shape is
-        // armed before the next render frame's endFrame() commits it.
         vorga.phazeclient.api.system.cursor.CursorManager.notifyScroll(horizontal, vertical);
 
         updateOverlayMetrics();
@@ -909,9 +840,6 @@ public class MenuScreen extends Screen implements QuickImports {
             if (windowManager.mouseScrolled(overlayMouseX, overlayMouseY, vertical)) {
                 return true;
             }
-            // The Settings page keeps the module detail panel open, but the
-            // config list remains visible in the sidebar. Give that viewport
-            // the wheel before the detail panel consumes the event.
             backgroundComponent.position(x, y).size(width, height);
             if (backgroundComponent.mouseScrolled(overlayMouseX, overlayMouseY, vertical)) {
                 return true;
@@ -920,11 +848,6 @@ public class MenuScreen extends Screen implements QuickImports {
             return true;
         }
 
-        // CONFIGS view owns the scroll wheel while open so its row
-        // list can pan past the visible window. Without this branch
-        // the wheel went to the category grid that sits underneath
-        // (which is hidden but still in the components list), so the
-        // user couldn't reach configs that overflow the bottom edge.
         if (configsView.isOpen()) {
             configsView.position(x, y).size(width, height);
             configsView.mouseScrolled(overlayMouseX, overlayMouseY, vertical);
@@ -950,8 +873,6 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         invalidateFrame();
-        // Modal owns key input while open so Esc closes it and the
-        // text field gets every keystroke before menu hotkeys.
         if (configShareModal.shouldRender()) {
             if (configShareModal.isOpen()) configShareModal.keyPressed(keyCode, scanCode, modifiers);
             return true;
@@ -1073,11 +994,6 @@ public class MenuScreen extends Screen implements QuickImports {
         if (animation.isFinished(BACKWARDS)) {
             SelectComponent.closeAllDropdowns();
             MultiSelectComponent.closeAllDropdowns();
-            // Clear the search bar so re-opening the GUI starts on
-            // a blank query. Without this, a user who typed something,
-            // closed the menu, and re-opened it would still see the
-            // old query (and an active SEARCH category), which reads
-            // as "the menu remembers stale typing across sessions".
             searchComponent.setText("");
             searchComponent.setCursorPosition(0);
             SearchComponent.typing = false;
@@ -1108,7 +1024,6 @@ public class MenuScreen extends Screen implements QuickImports {
 
         width = Math.min(DEFAULT_WIDTH, Math.max(MIN_WIDTH, (int) (framebufferWidth / safePreferredScale) - SCREEN_MARGIN));
         height = Math.min(DEFAULT_HEIGHT, Math.max(MIN_HEIGHT, (int) (framebufferHeight / safePreferredScale) - SCREEN_MARGIN));
-        // Keep the same logical layout when zoomed in. Fit the rendered bounds instead.
         float zoom = MenuUiSettings.getInstance().getGuiScale();
         overlayScaleFactor = Math.min(safePreferredScale, Math.min(
                 framebufferWidth / (width * (double) zoom + 2), framebufferHeight / (height * (double) zoom + 2)));
@@ -1116,7 +1031,6 @@ public class MenuScreen extends Screen implements QuickImports {
         overlayViewportWidth = Math.max(1, (int) Math.floor(framebufferWidth / overlayScaleFactor));
         overlayViewportHeight = Math.max(1, (int) Math.floor(framebufferHeight / overlayScaleFactor));
 
-        // Resolve the zoom pivot before converting any mouse coordinates.
         if (customX != -1 && customY != -1) {
             x = customX = fitMenu(customX, width, overlayViewportWidth, zoom);
             y = customY = fitMenu(customY, height, overlayViewportHeight, zoom);
@@ -1151,7 +1065,6 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     private static int fitPopup(double value, float size, double pivot, int viewport) {
-        // Invert the menu's pivot transform to get the screen edges in popup coordinates.
         double zoom = MenuUiSettings.getInstance().getGuiScale();
         double min = Math.ceil(pivot - pivot / zoom);
         double max = Math.floor(pivot + (viewport - pivot) / zoom - size);
@@ -1181,28 +1094,15 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     private boolean shouldStartMenuDrag(double overlayMouseX, double overlayMouseY, int button, boolean insideMenu) {
-        // While a kebab popup or the share/rename modal is up, the
-        // first click is meant to dismiss / interact with that
-        // overlay - it must NOT also start a menu drag, otherwise
-        // closing the popup also yanks the entire window across the
-        // screen.
         if (configShareModal.isOpen() || configsView.isPopupOpen()) {
             return false;
         }
         if (button != 0 || !insideMenu) {
             return false;
         }
-        // The cosmetics page owns its entire content area (category buttons,
-        // cards, preview and sliders). Treating an unhandled point there as a
-        // window-drag surface made empty categories such as Hats/Pets move the
-        // whole GUI instead of accepting the category click.
         if (cosmeticsView.isOpen() && overlayMouseY >= y + HEADER_DRAG_HEIGHT) {
             return false;
         }
-        // Full-page Messenger controls own every point below the header.
-        // An unhandled click on an empty chat area must never fall through
-        // to the window drag handler, otherwise the second client moves the
-        // whole GUI instead of activating its chat controls.
         if ((messengerView.isOpen() || configsView.isActive())
                 && overlayMouseY >= y + HEADER_DRAG_HEIGHT) {
             return false;

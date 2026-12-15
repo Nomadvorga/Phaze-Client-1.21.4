@@ -10,21 +10,7 @@ import java.nio.IntBuffer;
 
 import static org.lwjgl.opengl.GL32C.*;
 
-/**
- * Saves the state touched by the standalone renderer.
- *
- * <p>The loading renderer is intentionally independent from Minecraft's shader
- * loader, but it still runs in Minecraft's GL context. Its reserved texture
- * unit must therefore be changed through {@link RenderSystem}: GlStateManager
- * caches the active unit and its 2D bindings, and raw calls can leave that
- * cache out of sync even when the final OpenGL values look correct.</p>
- */
 final class LoadingGlState implements AutoCloseable {
-    /**
-     * Keep the bootstrap atlas away from Minecraft's primary sampler. OpenGL
-     * 3.2 guarantees at least 16 texture units, so unit 7 is available even
-     * with Sodium/Iris and does not interfere with the block atlas on unit 0.
-     */
     static final int ATLAS_TEXTURE_UNIT = GL_TEXTURE7;
     static final int ATLAS_TEXTURE_INDEX = ATLAS_TEXTURE_UNIT - GL_TEXTURE0;
 
@@ -67,7 +53,7 @@ final class LoadingGlState implements AutoCloseable {
             glGetIntegerv(GL_VIEWPORT, values);
             for (int i = 0; i < 4; i++) viewport[i] = values.get(i);
             glGetIntegerv(GL_POLYGON_MODE, values);
-            polygonMode = values.get(0); // Core-profile front/back modes are identical.
+            polygonMode = values.get(0);
             ByteBuffer mask = stack.malloc(4);
             glGetBooleanv(GL_COLOR_WRITEMASK, mask);
             for (int i = 0; i < 4; i++) colorMask[i] = mask.get(i) != 0;

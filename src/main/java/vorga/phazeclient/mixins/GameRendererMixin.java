@@ -19,13 +19,6 @@ import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 import org.objectweb.asm.Opcodes;
 
-/**
- * Consolidated {@link GameRenderer} mixin: AspectRatio matrix
- * override, ColorCorrection post-pass shader, and MotionBlur
- * pre-hand pass. All three share {@code priority = 1100} so they
- * compose into a single file without changing ordering relative to
- * vanilla / other mods.
- */
 @Mixin(value = GameRenderer.class, priority = 1100)
 public abstract class GameRendererMixin {
 
@@ -41,8 +34,6 @@ public abstract class GameRendererMixin {
         WorldOverlayRenderer.draw();
     }
 
-    /** Final GUI flush, after F3, scoreboard, screens and tooltips. Reuses the
-     * vanilla context; the active warning adds one cached textured quad, no FBO. */
     @WrapOperation(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/DrawContext;draw()V", ordinal = 1), require = 1)
     private void phaze$renderLowHealthAboveGui(DrawContext context, Operation<Void> original) {
@@ -50,7 +41,6 @@ public abstract class GameRendererMixin {
         if (LowHealthWarning.getInstance().render(context)) context.draw();
     }
 
-    /** AspectRatio override - replaces vanilla's projection matrix. */
     @Inject(method = "getBasicProjectionMatrix", at = @At("TAIL"), cancellable = true)
     private void phaze$overrideAspect(float fovDegrees, CallbackInfoReturnable<Matrix4f> cir) {
         AspectRatio module = AspectRatio.getInstance();
@@ -77,8 +67,6 @@ public abstract class GameRendererMixin {
         cir.setReturnValue(projection);
     }
 
-    /** MotionBlur pass - runs BEFORE renderHand so the blurred frame
-     *  doesn't smear over the held item. */
     @Inject(
             method = "renderWorld",
             at = @At(
@@ -94,8 +82,6 @@ public abstract class GameRendererMixin {
         module.shader.applyMotionBlurBeforeHands();
     }
 
-    /** ColorCorrection pass - runs AFTER renderHand so the colour
-     *  filter applies to the full composited world+hand frame. */
     @Inject(
             method = "renderWorld",
             at = @At(

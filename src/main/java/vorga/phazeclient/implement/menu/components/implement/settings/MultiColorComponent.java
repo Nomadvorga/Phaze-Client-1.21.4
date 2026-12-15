@@ -59,12 +59,6 @@ public class MultiColorComponent extends AbstractSettingComponent {
                     vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
                 }
 
-                // Single SDF rect carries fill + outline: the shader
-                // paints a 1.2 px BORDER_LIGHT ring AND the swatch's
-                // colour fill in one pass. The previous two-rect
-                // pattern (fill, then outlined zero-fill on top) was
-                // a holdover from a renderer that didn't support
-                // both at once.
                 rectangle.render(ShapeProperties.create(matrix, colorX, colorY, 7, 7)
                         .round(3.5F)
                         .thickness(1.2F)
@@ -114,23 +108,6 @@ public class MultiColorComponent extends AbstractSettingComponent {
                             windowManager.delete(existingWindow);
                         } else {
 
-                            // Width bumped from the legacy 150 to make
-                            // room for the two vertical sliders Phaze
-                            // now stacks to the right of the saturation /
-                            // brightness picker, plus each slider's
-                            // left-pointing triangle indicator stuck
-                            // to its right edge. Layout walk:
-                            //   x+6..x+144     picker (138 px)
-                            //   x+148..x+154   hue strip      (6 px)
-                            //   x+154..x+160   hue triangle   (6 px)
-                            //   x+162..x+168   alpha strip    (6 px)
-                            //   x+168..x+174   alpha triangle (6 px)
-                            // Plus a 4 px right margin so the alpha
-                            // triangle doesn't graze the rounded
-                            // window border. SaturationComponent and
-                            // AlphaComponent reference these exact X
-                            // values - changing one without updating
-                            // the others will misalign the strips.
                             int windowWidth = Math.round(SettingColorPickerWindow.WINDOW_WIDTH);
                             int windowHeight = Math.round(SettingColorPickerWindow.getWindowHeight(selectedColor));
 

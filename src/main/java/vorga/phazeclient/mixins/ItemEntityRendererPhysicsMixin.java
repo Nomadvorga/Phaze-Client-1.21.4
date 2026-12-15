@@ -55,21 +55,17 @@ public class ItemEntityRendererPhysicsMixin {
         random.setSeed(state.seed);
         boolean isBlock = state.itemRenderState.hasDepth();
 
-        // Lay flat: rotate 90 degrees on X axis
         matrixStack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(90.0f));
-        // Apply Y rotation (entity yaw)
         matrixStack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(data.yRot));
 
         float scaleY = state.itemRenderState.getTransformation().scale.y();
 
         if (isBlock) {
-            // Block items: offset down and apply rotation around center
             matrixStack.translate(0.0f, -0.2f, -0.08f);
             matrixStack.translate(0.0f, scaleY, 0.0f);
             matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(data.xRot));
             matrixStack.translate(0.0f, -scaleY, 0.0f);
         } else {
-            // Flat items: small offset
             matrixStack.translate(0.0f, 0.0f, -0.04f);
             matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(data.xRot));
         }

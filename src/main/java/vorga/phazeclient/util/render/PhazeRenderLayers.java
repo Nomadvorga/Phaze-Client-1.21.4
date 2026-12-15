@@ -9,11 +9,6 @@ import net.minecraft.util.Util;
 import java.util.OptionalDouble;
 import java.util.function.Function;
 
-/**
- * Custom render layers used by Phaze Client.
- * Mirrors the pattern used by vanilla {@code RenderLayer.DEBUG_LINE_STRIP}: a memoized
- * factory keyed by line width so that each thickness gets its own cached MultiPhase.
- */
 public final class PhazeRenderLayers {
 
     private static final RenderLayer HITBOX_FILL = RenderLayer.of(

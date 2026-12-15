@@ -7,46 +7,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
-/**
- * Tints the sky-dome by intercepting the
- * {@link RenderSystem#setShaderColor(float, float, float, float)}
- * call inside {@link SkyRendering#renderSky(float, float, float)}.
- *
- * <h3>Why a redirect on {@code setShaderColor} (and not on the
- * outer {@code ClientWorld.getSkyColor})</h3>
- * The user reports the symptom precisely as: fog gets the tint,
- * the sky-dome stays vanilla (black on the screenshot). We do
- * have a {@code @ModifyReturnValue} on {@code ClientWorld.getSkyColor}
- * already, but in practice that hook can lose the dome path under
- * specific mixin stacks - BadOptimizations injects an
- * {@code @Inject(HEAD, cancellable=true)} that returns
- * synthetically without hitting our RETURN handler, and several
- * other mods install {@code @Redirect}s around the call that bypass
- * the inner RETURN bytecode entirely. The fog path uses
- * {@code BackgroundRenderer.getFogColor} which has its own RETURN
- * we do hit, hence the asymmetry the user sees.
- *
- * <p>Hooking {@link RenderSystem#setShaderColor} inside
- * {@link SkyRendering#renderSky} sidesteps all of that: vanilla's
- * very first instruction in {@code renderSky(red, green, blue)} is
- * {@code RenderSystem.setShaderColor(red, green, blue, 1.0F)} -
- * we redirect that single call, run the incoming RGB through the
- * exact same {@code applyToSky} pipeline the fog mixin uses, and
- * forward the tinted values to {@link RenderSystem}. The actual
- * sky-dome geometry is drawn immediately after with whatever
- * shader colour the {@code setShaderColor} call left in GL state,
- * so this redirect controls the dome colour deterministically
- * regardless of what other mixins did upstream.
- *
- * <h3>Cost</h3>
- * Runs once per frame (single sky-dome submit per frame). Three FP
- * multiplies + three integer-pack/unpack ops. Module-disabled fast
- * path is one volatile read on {@code SkyCustomizer.isEnabled()}.
- *
- * <p>Priority 1500 places this above BadOpt (1200) and the sister
- * sky-color mixin (1300) so any future mixin-stack reordering still
- * leaves us as the last writer of the dome RGB.
- */
 @Mixin(value = SkyRendering.class, priority = 1500)
 public abstract class WorldRendererSkyDomeTintMixin {
 

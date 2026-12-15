@@ -47,15 +47,6 @@ public class FontRenderer {
 
     private final Object2ObjectMap<Identifier, ObjectList<DrawEntry>> GLYPH_PAGE_CACHE = new Object2ObjectOpenHashMap<>();
     private final ObjectList<GlyphMap> maps = new ObjectArrayList<>();
-    /**
-     * Char-keyed so lookups don't box.
-     *
-     * <p>This was a {@code HashMap<Character, Glyph>}, which meant every
-     * locateGlyph() call autoboxed its argument. {@code Character.valueOf}
-     * only caches 0..127, so every Cyrillic character - i.e. most of the
-     * Russian UI - allocated a fresh Character per lookup, once per glyph
-     * per string per frame.
-     */
     private final Char2ObjectOpenHashMap<Glyph> glyphCache = new Char2ObjectOpenHashMap<>();
     @Getter
     private Font font;
@@ -332,11 +323,6 @@ public class FontRenderer {
     }
 
     private void drawGlyphs(MatrixStack matrix, double x, double y) {
-        // All FontRenderer.drawXxx variants funnel through here for the
-        // actual GPU submission; flushing the BatchedRectangle queue
-        // before the glyph BufferBuilder begins keeps draw order
-        // consistent (text on top of rects) and avoids double-open
-        // tessellator state.
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
 
         matrix.push();
@@ -428,21 +414,6 @@ public class FontRenderer {
         return currentLine + previous;
     }
 
-    /**
-     * Linearly blends two ARGB colors.
-     *
-     * <p>The result used to be memoized in a static {@code HashMap<Long,
-     * Integer>} capped at 10 000 entries. That cache boxed a fresh
-     * {@code Long} key on every call (the values are far outside the
-     * {@code Long.valueOf} cache range), which cost more than the two dozen
-     * arithmetic ops it was avoiding, and retained up to 10 000 boxed pairs
-     * for the process lifetime.
-     *
-     * <p>Side effect of the removal: the cache keyed on {@code t} quantized
-     * to 1/100, so gradients were stepped and the value actually returned
-     * depended on whichever {@code t} first landed in a bucket. They are now
-     * computed continuously, i.e. slightly smoother and deterministic.
-     */
     private int interpolateColor(int colorStart, int colorEnd, float t) {
         float startAlpha = (colorStart >> 24 & 255) / 255.0F;
         float startRed = (colorStart >> 16 & 255) / 255.0F;

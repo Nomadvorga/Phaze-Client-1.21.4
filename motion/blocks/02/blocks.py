@@ -92,7 +92,6 @@ def world(mode):
    block(i*40-20,326,40,'grass',False);block(i*40-33,339,40,'grass',False);block(i*40-33,379,40,'soil',False)
  return im
 
-# Local skin coordinates are in pixels. Limbs pivot at shoulders and hips.
 def player(x,y,s,t,ru,run=0,reach=0,jump=0,face=1):
  hair,trim,cloth,shade,skin,edge=('#501e39','#ffcf44','#eb4255','#96254c','#ffb074','#ba5742') if ru else ('#2e1c36','#ffad31','#0fc6bf','#15557a','#d17b49','#864032')
  y-=s*(jump+run*abs(sin(t*14))*1.2);swing=sin(t*14)*run
@@ -168,7 +167,6 @@ def hud(t,ru):
 
 def mine(t):
  for i in range(40):box((i*79+t*5)%270,140+(i*37-12*t)%164,1,2,'#ffdd8b')
- # Pig brakes at the missing track. A crate of supplies tumbles down.
  for i in range(8):
   if i!=3 or t>=6.37:rail(-22+i*45,320)
  if t<6.37:d.rectangle((114,309,156,327),outline=gold if t%0.4<.2 else '#ff6741',width=2)

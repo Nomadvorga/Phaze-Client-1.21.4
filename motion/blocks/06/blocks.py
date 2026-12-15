@@ -33,7 +33,6 @@ def banner(s,n,color,maxw,panel,angle):
 def title(im,y,s,n=25,c=white,p=None,angle=0,w=231,x=135):
     a=banner(s,n,c,w,p,angle);im.paste(a,(int(x*2-a.width/2),int(y*2-a.height/2)),a)
 
-# Oblique projection. Each block has a seeded 8x8 material and two shaded faces.
 @lru_cache(None)
 def voxel(c,k,seed):
     r=random.Random(seed);im=Image.new('RGBA',(42,40));d=ImageDraw.Draw(im)
@@ -93,7 +92,6 @@ def world(mode):
                 block(im,x,65,'#f87a96')
     return im
 
-# Skin faces are painted at native texel resolution before posing.
 looks=[('#552d30','#b86843','#25cbb6','#1d3557'),('#b43f27','#ffbc84','#fa5254','#492755'),('#24203e','#ffb47c','#ffc635','#4a3573'),('#63243a','#de8c59','#56d2bc','#352351')]
 @lru_cache(None)
 def part(who,name,blink,glint,phase):
@@ -122,7 +120,6 @@ def part(who,name,blink,glint,phase):
             p(2,4,4,3,night);p(3,3,2,5,night);p(3,4,2,2,white)
     elif name=='leg':p(0,5,3,2,tint(pants,1.34));p(0,9,4,2,coat);p(0,11,4,1,white);p(2,9,2,1,white)
     else:p(0,3,4,1,white);p(0,6,4,6,skin);p(0,8,4,2,pants);p(1,8,2,1,sun)
-    # Project the side and upper planes from the same texture.
     a=a.resize((w*6,h*6),0);b=Image.new('RGBA',(w*6+12,h*6+6));b.paste(a,(0,6))
     side=ImageEnhance.Brightness(a).enhance(.61);top=ImageEnhance.Brightness(a).enhance(1.19)
     for i in range(12):b.paste(side.crop((i*2,0,i*2+1,h*6)),(w*6+i,5-i//2))

@@ -4,7 +4,6 @@ import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.util.BufferAllocator;
 
-/** Owned 2D allocators: incomplete vertices cannot contaminate Minecraft's shared tessellator. */
 public final class Render2DBuffers {
     private static BufferAllocator immediate, batch;
 
@@ -25,10 +24,7 @@ public final class Render2DBuffers {
 
     private static void discard(BufferAllocator allocator) {
         if (allocator == null) return;
-        // clear() alone does not rewind un-ended bytes when no CloseableBuffer exists yet.
-        // Claim/release raw bytes without end(), which validates the incomplete vertex.
         try (var allocated = allocator.getAllocated()) {
-            // Failed geometry is never submitted to the GPU.
         } finally {
             allocator.clear();
         }

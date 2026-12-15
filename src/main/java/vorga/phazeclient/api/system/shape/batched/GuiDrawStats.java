@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.shape.batched;
 
-/** Render-thread counters for GUI draw submissions; read by benchmarks, reset by the caller. */
 public final class GuiDrawStats {
     public static int rectDraws;
     public static int msdfDraws;

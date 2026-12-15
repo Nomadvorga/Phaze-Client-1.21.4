@@ -47,7 +47,6 @@ class Groove(Session):
         place(bus,on*self.b,sound,amp,pan)
 
     def harmony(self):
-        # Dmaj9, F#m7, Gmaj9, A6. The top voice carries the motif into the sky change.
         chords=[(38,[54,57,61,64]), (30,[52,57,61,66]), (31,[54,57,59,62]), (33,[52,57,61,66])]
         phrases=[[(0,74),(.75,78),(1.5,81),(2.5,76)],
                  [(.5,81),(1,78),(1.75,76),(2.5,73),(3.5,76)],

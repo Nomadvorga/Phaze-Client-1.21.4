@@ -1,4 +1,3 @@
-# uv run render.py [proof|EN|RU]   (without arguments renders both)
 # /// script
 # dependencies = ["numpy", "pillow"]
 # ///
@@ -117,7 +116,6 @@ def duel():
         if t>4.4:tag('duos?',226,gold,25,264,1)
     elif t<7.2:text('DUOS',119,53,mint)
     elif t<9.55:
-        # Giant snow golem drops in behind the ridge.
         y=275-500*(1-ease((t-7.2)/.48))+290*ease((t-8.6)/.65)
         box(63,y+36,234,137,'#b4d1fd',5);box(85,y-69,190,148,white,6);box(85,y-69,190,13,'#ffffff');box(85,y+59,190,20,'#a2cdfa')
         for i in (-1,1):
@@ -167,7 +165,6 @@ def mine():
     elif t<9.55:
         if t<7.5:tag('Фух…',128,mint,27,143,-1)
         else:tag('Кря!',166,gold,29,236,1)
-    # Low tunnel with a striped lintel, close enough to skim the helmet.
     u=362-(t-4.1)*230
     if 3.95<t<6.65:
         box(u,184,192,114,'#361e36',4)

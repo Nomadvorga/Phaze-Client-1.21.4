@@ -142,7 +142,6 @@ class Renderer:
     def export(self, frame, buffer):
         a=np.frombuffer(buffer,np.uint8).reshape(*self.size[::-1],4)[::-1]
         filename=self.path / f'{frame:04d}.jpg'
-        # The keyed foreground layer allows type to slide behind the characters.
         if not cv2.imwrite(str(filename),a[:,:,:3][:,:,::-1],[cv2.IMWRITE_JPEG_QUALITY,97,cv2.IMWRITE_JPEG_SAMPLING_FACTOR,cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]):
             raise OSError(filename)
         if self.timing['hit']<=frame<self.timing['keys'] or self.timing['sprint']<=frame<self.timing['sky']:

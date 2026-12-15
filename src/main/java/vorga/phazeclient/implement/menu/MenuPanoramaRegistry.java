@@ -40,14 +40,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Runtime registry for built-in + user-supplied panorama zip packs.
- *
- * <p>User panoramas live in {@code <gameDir>/Phaze/Panoramas}
- * and follow the same simple archive shape as panorama mods:
- * {@code panorama_0.png .. panorama_5.png} plus optional
- * {@code icon.png} for the preview card.</p>
- */
 public final class MenuPanoramaRegistry {
     private static final String ROOT_DIR = "Phaze";
     private static final String PANORAMAS_DIR = "Panoramas";
@@ -96,10 +88,6 @@ public final class MenuPanoramaRegistry {
                 "https://github.com/Nomadvorga/phaze-client/releases/download/panorama-assets-v1/post-soviet-night-preview.png"
         ));
 
-        // --- Minecraft version panoramas ---------------------------
-        // Mirrored from Modrinth under their original licenses; see
-        // THIRD_PARTY_LICENSES.md for authors and terms. Ordered
-        // oldest-first so the picker reads as a timeline.
         registerRemote(new RemotePanoramaDescriptor(
                 "remote:legacy",
                 "Legacy",
@@ -263,8 +251,6 @@ public final class MenuPanoramaRegistry {
         CustomPanoramaDescriptor descriptor = findByCubeMapBase(cubeMapBase);
         if (descriptor == null || stopped) return false;
         descriptor.ensureFaceTexturesLoaded(client);
-        // These ZIP textures are not ReloadableTexture instances. TextureManager keeps
-        // them through resource-pack reloads; only a changed/removed archive disposes them.
         return descriptor.facesLoaded && descriptor.faceTextures != null;
     }
 
@@ -418,7 +404,6 @@ public final class MenuPanoramaRegistry {
         for (RemotePanoramaDescriptor remote : REMOTE_PANORAMAS.values()) remote.close(client);
     }
 
-    /** Local assets only: startup never waits for a panorama download or a network preview. */
     public static synchronized List<Runnable> startupTextureTasks() {
         if (stopped) return List.of();
         maybeRefresh();
@@ -429,7 +414,6 @@ public final class MenuPanoramaRegistry {
         }
         for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
             tasks.add(() -> {
-                // Registry discovery can run before TextureManager exists during bootstrap.
                 if (panorama.closed || stopped) return;
                 if (panorama.previewTexture == null) panorama.loadPreviewTexture(client);
                 panorama.getRenderer().prepareTextures(client);
@@ -895,7 +879,6 @@ public final class MenuPanoramaRegistry {
                 } catch (Throwable failure) {
                     decodeFailure = failure;
                 }
-                // Join every submitted worker even on submission/decode failure.
                 for (int index = 0; index < decoded.size(); index++) {
                     try {
                         images[index] = decoded.get(index).join();
@@ -906,7 +889,6 @@ public final class MenuPanoramaRegistry {
                 if (decodeFailure != null) throw new CompletionException(decodeFailure);
                 faceTextures = new NativeImageBackedTexture[6];
                 for (int index = 0; index < 6; index++) {
-                    // Decoding is parallel; texture creation and uploads stay on Minecraft's thread.
                     faceTextures[index] = new PanoramaTexture(images[index]);
                     images[index] = null;
                     client.getTextureManager().registerTexture(faceTextureIds[index], faceTextures[index]);
@@ -1048,8 +1030,6 @@ public final class MenuPanoramaRegistry {
             }
             pendingPreview = image;
             try {
-                // The queued action captures the descriptor, not the NativeImage. Shutdown
-                // can close and clear pending pixels even if Minecraft never runs this task.
                 client.execute(() -> uploadPendingPreview(client));
             } catch (Throwable error) {
                 if (pendingPreview != null) pendingPreview.close();

@@ -34,7 +34,6 @@ void main() {
     }
     c+=glow*.104;
     c*=1.-.54*dot(uv-.5,uv-.5);
-    // Filmic roll-off, a hard red channel on the hit and fine temporal dither.
     c*=1.13;
     c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
     c=pow(clamp(c,0.,1.),vec3(.48));

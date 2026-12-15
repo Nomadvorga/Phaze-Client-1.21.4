@@ -18,8 +18,6 @@ public abstract class GlintColorizerMixin {
     @Unique
     private static final GlintTextureClock phaze$glintTextureClock = new GlintTextureClock();
 
-    // Both GLINT_TEXTURING (items) and ENTITY_GLINT_TEXTURING (armor) use this
-    // clock. Vanilla still applies options.getGlintSpeed() * 8 and its matrix.
     @ModifyExpressionValue(
             method = "setupGlintTexturing(F)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;getMeasuringTimeMs()J"),
@@ -27,7 +25,6 @@ public abstract class GlintColorizerMixin {
             allow = 1
     )
     private static long phaze$scaleGlintTextureTime(long original) {
-        // One shared clock for every glint pass, exclusively owned by rendering.
         RenderSystem.assertOnRenderThread();
         GlintColorizer module = GlintColorizer.getInstance();
         boolean enabled = module != null && module.isEnabled();

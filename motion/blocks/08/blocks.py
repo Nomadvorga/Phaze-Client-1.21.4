@@ -31,7 +31,6 @@ def panel(x,y,w,h,col=ink):
 def speech(x,y,s,w):
     panel(x,y,w,36,white);D.polygon([(x-6,y+18),(x-6,y+30),(x+7,y+18)],ink);D.polygon([(x-4,y+17),(x-4,y+25),(x+4,y+17)],white);txt(x,y,s,20,ink,0,w-10)
 
-# Each sprite has three orthographically projected faces, with a pixel grid per face.
 colors={'snow':'#e6f6ff','ice':'#75c8eb','blue':'#3585f5','dirt':'#935539','grass':'#82ce48','wood':'#bf7336','log':'#76422e','leaf':'#217479','pink':'#fb6f9d','gold':'#ffc640','stone':'#697192','cake':'#e2945c','roof':'#b43860','pane':'#7df5ec'}
 @cache(None)
 def texture(mat,top=False):
@@ -70,14 +69,12 @@ def prism(mat,w,h,dx,dy,who=0):
             if who==0:q.rectangle((0,0,7,1),coat);q.rectangle((4,0,5,1),gold)
     img=Image.new('RGBA',(w+dx,h+dy))
     def shade(src,size,value):return ImageEnhance.Brightness(src.resize(size,Image.Resampling.NEAREST)).enhance(value)
-    # Stagger columns and rows to retain hard pixel edges along the oblique axis.
     roof=shade(top,(w,dy),1.11);wall=shade(side,(dx,h),.66)
     for j in range(dy):img.paste(roof.crop((0,j,w,j+1)),(round(dx*(1-j/dy)),j))
     for i in range(dx):img.paste(wall.crop((i,0,i+1,h)),(w+i,round(dy*(1-(i+.5)/dx))))
     img.paste(shade(front,(w,h),.92 if mat in colors else 1),(0,dy));return img
 def block(x,y,mat='grass',w=48,h=48,dx=19,dy=11):paste(prism(mat,w,h,dx,dy),x,y-dy)
 def player(x,y,z,who=0,walk=0,arm=0,sit=False,left=False,nod=0):
-    # Shoulder and hip joints are two pixels inside the 4x12 limb texture.
     def part(mat,i,j,angle=0):
         w,h={'head':(8,8),'body':(8,12),'leg':(4,12),'arm':(4,12)}[mat]
         a=prism(mat,w*z,h*z,(3 if mat=='head' else 2)*z,(2 if mat=='head' else 1)*z,who)
@@ -166,7 +163,6 @@ def ice():
             k=(j*.174+t*2)%1;rect(124-182*k,418+cross*36+(j%6)*4-40*sin(k*pi),4+j%3,4,white)
     for j in range(70):
         rect((j*79-p*.13)%360,(j*127+42*t)%490,3,3,white)
-    # Checkered timing gate and a deep snowbank beyond it.
     gate=155+(6.12-t)*860
     if -95<gate<430:
         block(gate,267,'log',16,144,9,5)
@@ -211,7 +207,6 @@ def cabin(y):
     for j in range(9):
         x=147+25*j;dy=round(14*sin(j*pi/8));rect(x,y-141+dy,23,2,ink);rect(x+5,y-139+dy,9,12,[gold,mint,pink][j%3]);rect(x+7,y-139+dy,4,8,white)
 def base():
-    # Jump, place plank midair, land. Twelve placements take Y from 64 to 76.
     phase=12*r(2.06,6.62);n=int(phase);f=phase-n;placed=n+int(f>=.52)
     climb=phase*48;backdrop(True,0,climb)
     ground=453+climb;where=ground-576;px=124-33*e(1.6,2.06)+39*e(6.65,7.34)

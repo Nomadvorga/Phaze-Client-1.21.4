@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 
-/** Batched GUI vertices carry the clip active at submission; see {@link GuiClipState}. */
 @Mixin(value = GlStateManager.class, remap = false)
 public abstract class GlStateManagerScissorMixin {
     @Inject(method = "_enableScissorTest", at = @At("HEAD"))

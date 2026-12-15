@@ -32,24 +32,8 @@ import vorga.phazeclient.implement.features.modules.other.ShulkerPreview;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Consolidated mixin for {@link HandledScreen}, merging the previous
- * sibling mixins (ItemScroller, ShulkerPreview, MaceIndicator,
- * ItemHighlighter, HealingHelper).
- * Each original injector is preserved with a unique {@code phaze$}
- * method name; shadow fields and unique state are merged at the top.
- *
- * <p>The trailing-36-slots iteration is shared between three modules
- * (HealingHelper, ItemHighlighter, MaceIndicator) so we extract a
- * helper {@link #phaze$paintInventoryFills} that all three call into
- * with their own per-stack colour function.
- */
 @Mixin(HandledScreen.class)
 public abstract class HandledScreenMixin {
-
-    // ---------------------------------------------------------------
-    // Shared shadows
-    // ---------------------------------------------------------------
 
     @Shadow protected int x;
     @Shadow protected int y;
@@ -69,16 +53,9 @@ public abstract class HandledScreenMixin {
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
-    // ---------------------------------------------------------------
-    // ItemScroller unique state
-    // ---------------------------------------------------------------
-
     @Unique private final Set<Integer> phaze$transferredSlots = new HashSet<>();
     @Unique private boolean phaze$shiftDragActive = false;
     @Unique private long phaze$lastTransferAt = 0L;
-    // ---------------------------------------------------------------
-    // ItemScroller: shift-drag through inventory slots
-    // ---------------------------------------------------------------
 
     @Inject(method = "mouseClicked", at = @At("HEAD"))
     private void phaze$onMouseClickedHead(double mouseX, double mouseY, int button,
@@ -99,9 +76,6 @@ public abstract class HandledScreenMixin {
 
         phaze$shiftDragActive = true;
         phaze$transferredSlots.clear();
-        // Let the very first drag frame transfer the slot under the
-        // cursor immediately. Pre-marking it here makes short drags in
-        // creative inventory miss every slot before the debounce elapses.
         phaze$lastTransferAt = 0L;
     }
 
@@ -144,10 +118,6 @@ public abstract class HandledScreenMixin {
         phaze$tryShiftDragTransfer(mouseX, mouseY);
     }
 
-    // ---------------------------------------------------------------
-    // ShulkerPreview: replace vanilla tooltip with a 9x3 grid
-    // ---------------------------------------------------------------
-
     @Inject(method = "drawMouseoverTooltip", at = @At("HEAD"), cancellable = true)
     private void phaze$suppressShulkerVanillaTooltip(DrawContext context, int mouseX, int mouseY, CallbackInfo ci) {
         ShulkerPreview module = ShulkerPreview.getInstance();
@@ -182,10 +152,6 @@ public abstract class HandledScreenMixin {
         module.renderPreview(context, mouseX, mouseY, container, stack);
     }
 
-    // ---------------------------------------------------------------
-    // HealingHelper / ItemHighlighter / MaceIndicator: trailing 36 fills
-    // ---------------------------------------------------------------
-
     @Inject(method = "render", at = @At("HEAD"))
     private void phaze$resetStateAtRenderHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         phaze$resetGuiRenderState();
@@ -196,7 +162,6 @@ public abstract class HandledScreenMixin {
         phaze$resetGuiRenderState();
     }
 
-    // In 1.21.4 RecipeBookScreen delegates visible slots here. The slot translation is popped at RETURN.
     @Inject(method = "render", at = @At("RETURN"), require = 1)
     private void phaze$drawUtilityHighlights(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         HealingHelper healing = HealingHelper.getInstance();
@@ -220,12 +185,6 @@ public abstract class HandledScreenMixin {
         phaze$resetGuiRenderState();
     }
 
-    /**
-     * Walks the local player's storage + hotbar slots and fills every
-     * slot whose colour function returns a non-zero alpha. Falls back
-     * to the legacy trailing-36 heuristic on handlers that don't
-     * expose the expected player inventory wiring.
-     */
     @Unique
     private void phaze$paintInventoryUtilityFills(
             DrawContext context,

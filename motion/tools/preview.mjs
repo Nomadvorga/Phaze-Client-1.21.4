@@ -3,7 +3,6 @@ import {getCompositions, openBrowser, renderStill} from '@remotion/renderer';
 import {mkdir, mkdtemp, rm, symlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
-// Render a contact sheet's worth of frames without copying both sets of plates.
 await mkdir('out/review', {recursive:true});
 const root = await mkdtemp(resolve('out','preview-'));
 const print = process.argv[2]==='--2d';

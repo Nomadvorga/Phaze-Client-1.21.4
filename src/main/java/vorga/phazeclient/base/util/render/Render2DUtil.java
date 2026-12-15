@@ -63,7 +63,6 @@ public class Render2DUtil implements QuickImports {
         rectangle.render(ShapeProperties.create(matrix, x, y, size, size).round(round).color(backgroundColor).build());
 
         if (id != null) {
-            // The blend function below must not be replaced by a deferred-batch flush inside the draw.
             BatchedRectangle.flushIfBatching();
             matrix.push();
             matrix.translate(x, y, 0);

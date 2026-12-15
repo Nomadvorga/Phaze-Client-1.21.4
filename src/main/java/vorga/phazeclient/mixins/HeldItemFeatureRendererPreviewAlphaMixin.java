@@ -18,12 +18,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 
-/**
- * Vanilla held-item features write their own vertex colors and therefore
- * ignore the shader alpha used by the cosmetics player preview. Wrapping only
- * that feature's consumer keeps the item on the exact same fade curve as the
- * player without touching normal world rendering.
- */
 @Mixin(HeldItemFeatureRenderer.class)
 public abstract class HeldItemFeatureRendererPreviewAlphaMixin {
     @ModifyVariable(
@@ -62,7 +56,6 @@ public abstract class HeldItemFeatureRendererPreviewAlphaMixin {
                         || playerState.leftArmPose == BipedEntityModel.ArmPose.BLOCK);
                 if (isBlockingArm) {
                     float sign = (arm == Arm.LEFT) ? -1.0F : 1.0F;
-                    // Chosen optimal F5 sword blocking angles: X=5, Y=30, Z=25
                     matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(sign * 5.0F));
                     matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(sign * 30.0F));
                     matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(sign * 25.0F));

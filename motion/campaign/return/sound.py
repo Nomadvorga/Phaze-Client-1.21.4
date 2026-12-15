@@ -41,7 +41,6 @@ for bar,(bass,triad) in enumerate([(33,[60,64,71]),(29,[57,60,64]),(36,[60,64,67
         place(mix,on,band(noise,6500,12000)*exp(-53*t)*env(t),.1,(-1)**j*.54)
         if j in (0,2,3,6,7): bell(on*60,triad[[2,0,1,0,0,0,1,2][j]]+12,.115,.42*sin(j))
 
-# Slide down the cliff, burst into shards, print the location and collect the gems.
 t=time(1.12)
 place(mix,.63,sin(TAU*(975*t-352*t*t))*env(t,.12,.28),.092)
 for frame in (64,286,553):

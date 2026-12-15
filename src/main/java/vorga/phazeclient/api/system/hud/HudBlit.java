@@ -10,7 +10,6 @@ import net.minecraft.client.gl.ShaderProgramKeys;
 import net.minecraft.client.render.*;
 import org.joml.Matrix4f;
 
-/** Shared premultiplied-alpha cache composition. Restores the caller, not an assumed main target. */
 final class HudBlit {
     private HudBlit() {}
 
@@ -20,7 +19,6 @@ final class HudBlit {
         int width = mc.getWindow().getFramebufferWidth(), height = mc.getWindow().getFramebufferHeight();
         if (width <= 0 || height <= 0) return false;
         try (Render2DState state = Render2DState.capture()) {
-            // Keep the framebuffer that the caller bound (including Exordium targets).
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.disableDepthTest();
@@ -48,7 +46,6 @@ final class HudBlit {
         }
     }
 
-    /** A single cropped quad: mouse motion changes only vertices, never the cached pixels or blur source. */
     static boolean drawTransformed(Framebuffer source, HudCachedTransform captured, float x, float y, float scale) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (source == null || captured == null || mc == null || mc.getWindow() == null

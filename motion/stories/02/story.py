@@ -61,7 +61,6 @@ def setting(ru):
   for x in [12,257]:box(x,y+9,3,3,ink)
  return b
 
-# Animal actors. The feet, eyes, ears, paws and scarf have independent tracks.
 def actor(x,y,s,kind,t,mood='',look=1,reach=0,walk=0):
  bunny=kind in 'ab';cat=kind=='c';chick=kind=='d'
  base,shade,light,coat={'a':('#fff0d9','#ed9e8a','#ffffff','#00b8ab'),'b':('#ffab55','#b95547','#ffdc8c','#d62c60'),'c':('#625780','#383553','#9786a7','#af542f'),'d':('#ffcf46','#ea732d','#fff58e','#1eaeb4')}[kind]
@@ -131,7 +130,6 @@ def flowers(t):
   x=(i*73+t*3)%270;y=i*47%170
   if i%6:box(x,y,1,1,ivory)
   else:star(x,y,2+round(sin(t*4+i)))
- # A row of hovering, rotating drops blocks the surprise until the switch.
  u=ease((t-3.35)/.52);p=ease((t-6.4)/1.45);end=ease((t-9.45)/.5)
  petals=[(135,318),(166,293),(201,290),(222,317),(207,345),(183,368),(158,390),(135,411),(112,390),(87,368),(63,345),(48,317),(69,290),(104,293)]
  for X,Y in petals:

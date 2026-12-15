@@ -33,7 +33,6 @@ def say(msg,x,y,tip):
     poly([(x-14,y+12),(x+14,y+12),(tip,y+36)],dark);pen.rounded_rectangle((x-w/2,y-20,x+w/2,y+20),9,cream,outline=dark,width=3)
     poly([(x-8,y+13),(x+9,y+13),(tip,y+30)],cream);text(msg,y+1,21,dark,x,275,False)
 
-# Local coordinate system: front pixels map to (u,v), depth recedes to the right.
 def solid(x,y,w,h,z,c,light=1.28):
     dx,dy=z*.44,-z*.31
     poly([(x,y),(x+dx,y+dy),(x+w+dx,y+dy),(x+w,y)],tone(c,light))
@@ -83,7 +82,6 @@ def sky(desert):
     return back
 
 def limb(x,y,angle,rows,far=False):
-    # A 4x12 face and a four pixel side, pivoted about the joint.
     p=5;ca,sa=cos(angle),sin(angle)
     def uv(u,v,z=0):return (x+(u*ca+v*sa+.44*z)*p,y+(-u*sa+v*ca-.31*z)*p)
     for j,c in enumerate(rows):
@@ -104,7 +102,6 @@ def player(x,y,t,desert,stride=0,lift=0,joy=False):
     r(x-20,y-119,40,10,scarf);r(x-8,y-110,15,6,scarf)
     for i in range(5):r(x-21-6*i,y-116+round(4*sin(i+t*10)),7,10,scarf)
     hand=limb(x-23,y-113,stride*.89*(1-lift)+lift*2.03,arm)
-    # 8x8 face texture with matching sides, headband and layered bangs
     hx=x-19;hy=y-159
     solid(hx,hy,40,40,40,hair);r(hx+40,hy+11,8,14,tone(skin,.67))
     colors={'h':hair,'b':tone(hair,1.4),'s':skin,'n':tone(skin,.83),'e':dark,'w':'#fffcdf','a':mid,'f':scarf}
@@ -177,7 +174,6 @@ def lava(t):
     lift=s(t,4.12,4.54)-s(t,5.2,5.47)
     run=1<t<3.71 or 5.35<t<6.63 or 7<t<8.72
     if 7<t<9.32:
-        # Facing home, mirror only the player layer.
         global im,pen
         scene=im;im=Image.new('RGBA',scene.size);pen=ImageDraw.Draw(im)
     hand=player(x,y,t,False,.83*sin(t*16)*run,lift,t>6.66)
@@ -247,7 +243,6 @@ def desert(t):
     sparks(277,318,t-7.07,[aqua,'#65eb42',cream]);sparks(189,391,t-7.92,[aqua,'#20bcff',cream])
     for i in range(18):r((i*87-92*t)%380,(i*71)%156+266,8,2,'#ffda83')
     if t>8.21:
-        # A little floating duck paddles up to claim the brand new pool.
         u=326-79*s(t,8.21,9.38);v=379+4*sin(t*7)
         solid(u,v,37,18,15,yellow);solid(u-4,v-18,21,22,16,'#ffdf34');r(u,v-13,5,6,dark);solid(u-13,v-5,14,6,7,hot);r(u+10,v+4,20,8,'#efa723')
         if t>9.23:icon(215,302+4*sin(6*t),'heart',3)

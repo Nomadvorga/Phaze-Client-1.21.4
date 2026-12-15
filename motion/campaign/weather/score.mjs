@@ -17,7 +17,6 @@ function tine(time,key,vol,pan=0){
  const w=tau*440*2**((key-69)/12);
  add(time,3,pan,t=>vol*(1-Math.exp(-220*t))*Math.exp(-2.1*t)*(Math.sin(w*t+.45*Math.exp(-9*t)*Math.sin(2*w*t))+.28*Math.sin(2.004*w*t)+.17*Math.sin(3.98*w*t)*Math.exp(-6*t)));
 }
-// Six bars, felt keys over a slow swell of bowed fifths.
 [[38,57,62,65,69],[34,53,60,62,65],[41,57,60,65,67],[36,55,60,64,67],[34,53,57,62,65],[41,53,60,65,69]].forEach(([bass,...keys],bar)=>{
  const at=bar*2;
  for(const side of [-1,1]) add(at,3.8,side*.74,t=>.045*Math.sin(Math.PI*t/3.8)**2* [bass,bass+12,...keys].reduce((sum,k,i)=>sum+Math.sin(tau*t*440*2**((k-69+side*.042)/12))*(i<2?1:.38),0));

@@ -86,7 +86,6 @@ public class PlayerListHudMixin {
         return TabEditor.getInstance().pingSlotWidth(original, client.textRenderer);
     }
 
-    // Vanilla fills the header, the list and the footer with this constant, in that order.
     @ModifyExpressionValue(method = "render", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 0))
     private int phaze$headerColor(int original) {
         return TabEditor.getInstance().headerColor(original);
@@ -102,7 +101,6 @@ public class PlayerListHudMixin {
         return TabEditor.getInstance().footerColor(original);
     }
 
-    /** The third fill is the per-row strip; rows are drawn in list order, one fill each. */
     @WrapOperation(
             method = "render",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V", ordinal = 2)
@@ -137,19 +135,6 @@ public class PlayerListHudMixin {
                 editor.pingNumberShadow.isValue());
     }
 
-    /**
-     * Push a translation matrix at the start of the tab list render so the
-     * whole list slides up/down. The offset itself is computed once per
-     * frame inside {@link InGameHudTabSlideMixin} so the open and close
-     * branches share the same interpolated value.
-     *
-     * We also flush prior batches before pushing and again at the matching
-     * pop so DrawContext doesn't merge our translated text/icons with HUDs
-     * rendered immediately before/after the tab list - that's the source
-     * of the "text seems to lag behind the background" effect, since text
-     * runs through a deferred font batch that previously inherited a stale
-     * matrix.
-     */
     @Inject(method = "render", at = @At("HEAD"))
     private void phaze$resetTabAnimationState(DrawContext context, int scaledWindowWidth,
                                               net.minecraft.scoreboard.Scoreboard scoreboard,
@@ -159,8 +144,6 @@ public class PlayerListHudMixin {
         phaze$rowIndex = 0;
     }
 
-    // Anchored on the header read, not the header fill: that fill is skipped
-    // when the server sends no header or Tab Editor hides it.
     @Inject(
             method = "render",
             at = @At(
@@ -218,10 +201,6 @@ public class PlayerListHudMixin {
 
         float progress = module.currentTabProgress();
         float scale = Math.max(0.01F, progress);
-        // Vanilla always centers the final TAB rectangle (including a wider
-        // server header/footer) on the screen. "left" only belongs to the
-        // player grid calculated before that widening, so combining it with
-        // totalWidth shifts the animation pivot to the right on such servers.
         float pivotX = scaledWindowWidth * 0.5F;
         float pivotY = module.isTabSlideScaleStyle()
                 ? top
@@ -245,10 +224,6 @@ public class PlayerListHudMixin {
         phaze$tabTransformPushed = false;
     }
 
-    /**
-     * Every tab-name edit in one chain: a cancellable RETURN inject that sets a value returns
-     * on the spot and skips the injects after it. The badge goes last so its slot opens the line.
-     */
     @ModifyReturnValue(method = "getPlayerName", at = @At("RETURN"))
     private Text phaze$editTabName(Text name, PlayerListEntry entry) {
         if (name == null || entry == null) {
@@ -354,7 +329,6 @@ public class PlayerListHudMixin {
         if (entry != null && PhazeBadgeUtil.isPhazeUser(entry.getProfile().getName())) {
             context.draw();
             boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(entry.getProfile().getName());
-            // Draw in the same local coordinates as the name, including fractional TAB scales.
             int size = (int) PhazeBadgeUtil.TAB_BADGE_SIZE;
             context.drawTexture(net.minecraft.client.render.RenderLayer::getGuiTextured,
                     codeBadge ? PhazeBadgeUtil.CODE_BADGE_ICON : PhazeBadgeUtil.BADGE_ICON,

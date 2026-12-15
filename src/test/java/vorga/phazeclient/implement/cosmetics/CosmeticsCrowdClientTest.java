@@ -31,7 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** Optional isolated world run: actual player rendering, zoom, animated poses and 20/50/100-player cost. */
 public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
     private static final boolean BASELINE = Boolean.getBoolean("phaze.cosmetics.baseline");
     private static final int WARMUP_FRAMES = Integer.getInteger("phaze.cosmetics.warmupFrames", 32);
@@ -72,7 +71,7 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                 client.player.setYaw(0); client.player.setPitch(0);
                 Theme.getInstance().hideAllOtherCosmetics.setValue(false);
             });
-            context.waitTicks(400); // Let chunks and shaders settle for 20 seconds.
+            context.waitTicks(400);
             if (!BASELINE) context.runOnClient(client -> {
                 checkDistanceRendering(client);
                 compareGpuPixels(client);
@@ -85,7 +84,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             for (int count : new int[]{20, 50, 100}) {
                 context.runOnClient(client -> spawn(client, count));
                 context.waitTicks(40);
-                // Interleave scenes, using the same entities, to avoid attributing player-render cost to cosmetics.
                 double[] off = new double[5], on = new double[5];
                 for (int round = 0; round < off.length; round++) {
                     boolean first = round % 2 == 0;
@@ -114,7 +112,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             context.waitTicks(10);
             if (!BASELINE) context.runOnClient(client -> {
                 require(CosmeticsRenderer.effectiveAnimationTime(64, .123456) == .123456, "near animation remains continuous");
-                // The resolved LOD of actual remote players changes through the final projection.
                 Object contexts = field(CosmeticsRenderer.class, "PLAYER_CONTEXTS");
                 int near = 0;
                 for (Object entry : ((Map<?, ?>) contexts).values()) {
@@ -234,7 +231,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             Object a = field(contexts.get(100_004), "pet"), b = field(contexts.get(100_005), "pet");
             require(a != null && b != null && a != b, "two remote owners use independent companion poses");
         });
-        // Keep the owner moving through the sample even when the client renders few frames per tick.
         for (int tick = 0; tick < 5; tick++) {
             context.runOnClient(client -> {
                 var owner = players.get(4);
@@ -492,7 +488,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
                         require(actual instanceof CosmeticsBatchWriter, "vanilla buffer exposes bulk vertex writing");
                         require(((CosmeticsBatchWriter) actual).phaze$writeCosmetics(data, matrices.peek(), 0x007000D0, 0x8F12AB34),
                                 "native entity batch accepted");
-                        // Ordinary vertices can follow a bulk batch and precede another one, even after reallocations.
                         for (int vertex = 0; vertex < 4; vertex++) {
                             expected.vertex(.1F, .2F, .3F).color(0x87654321).texture(.4F, .5F).overlay(2, 3).light(4, 5).normal(0, 1, 0);
                             actual.vertex(.1F, .2F, .3F).color(0x87654321).texture(.4F, .5F).overlay(2, 3).light(4, 5).normal(0, 1, 0);
@@ -653,7 +648,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
         framebuffer.clear(); framebuffer.beginWrite(true);
         try (var allocator = new BufferAllocator(4096)) {
             var cpu = net.minecraft.client.render.VertexConsumerProvider.immediate(allocator);
-            // Both arms must submit opaque geometry before either arm's translucent rings.
             boolean worldCpu = !gpu && type == CosmeticsState.CosmeticType.HAND_EFFECT;
             if (worldCpu) {
                 Object enabled = field(CosmeticsGpuRenderer.class, "enabled");
@@ -679,8 +673,6 @@ public final class CosmeticsCrowdClientTest implements FabricClientGameTest {
             } else if (scenario < 4) {
                 model.render(matrices, consumers, light, pose, matrices.peek());
             } else {
-                // Different poses and LOD masks share one draw, across native-buffer reallocations.
-                // The next capture/frame must also reset the palette and instance counters.
                 for (int instance = 0; instance < 24; instance++) {
                     MatrixStack tiled = new MatrixStack();
                     tiled.translate((instance % 6 - 2.5) * 1.1, (instance / 6 - 1.5) * .9, 0);

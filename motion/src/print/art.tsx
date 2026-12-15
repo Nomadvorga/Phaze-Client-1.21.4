@@ -21,7 +21,6 @@ export const mod=(a:number,n:number)=>((a%n)+n)%n;
 export const range=(count:number)=>Array.from({length:count},(_,i)=>i);
 export const at=(x:number,y:number,r=0,z=1)=>`translate(${x} ${y}) rotate(${r}) scale(${z})`;
 
-// Embed the logo in SVG so it can be clipped into the fabric and the moving stickers.
 export const loadArt=async (url:(file:string)=>string)=>{
   const id=delayRender('Print assets');
   try {
@@ -77,7 +76,6 @@ export const RayFan=({x,y,t,color=paper,opacity=.27}:{x:number;y:number;t:number
 type TypeProps={children:string;x:number;y:number;width:number;height:number;fill?:string;line?:string;outline?:number;
   angle?:number;slant?:number;shadow?:number;t?:number;pixelated?:boolean};
 
-// Position by the centre of the cap height. A second ink pull creates the printed shadow.
 export const Type=({children,x,y,width,height,fill=ink,line=ink,outline=0,angle=0,slant=0,shadow=0,t=40,pixelated=false}:TypeProps)=>{
   const k=bounce(t,0,15);
   if(t<=0) return null;

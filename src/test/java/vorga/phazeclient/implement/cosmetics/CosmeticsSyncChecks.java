@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Standalone checks without a live game, profile directory or HTTP server. */
 public final class CosmeticsSyncChecks {
     public static void main(String[] args) throws ReflectiveOperationException {
         JsonObject profile = new JsonObject();

@@ -24,7 +24,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Offline cursor-state and GUI-versus-chat readout regression checks; no window or user config required. */
 public final class GuiInteractionChecks {
     private static final String CURSOR = "vorga/phazeclient/api/system/cursor/CursorManager";
     private static final String ANIMATIONS = "vorga/phazeclient/implement/features/modules/other/Animations";
@@ -372,7 +371,6 @@ public final class GuiInteractionChecks {
                 {constant(messenger, "REQUEST_CARD_HEIGHT"), constant(messenger, "REQUEST_ROW_STEP")}
         };
         float headerInset = constant(messenger, "HEADER_TEXT_INSET");
-        // Isolate only the actual pure layout methods: no Minecraft window, avatar service or user configuration.
         messenger.superName = "java/lang/Object";
         messenger.fields.clear();
         messenger.methods.removeIf(method -> !List.of("inside", "cardIndex", "listBottom", "headerRightTextX").contains(method.name));
@@ -421,7 +419,6 @@ public final class GuiInteractionChecks {
                 .findFirst().orElseThrow().value).floatValue();
     }
 
-    /** Native-call replacements used only by the isolated compiled CursorManager. */
     public static long createStandardCursor(int shape) {
         createdShapes.add(shape);
         return shape;
@@ -444,8 +441,6 @@ public final class GuiInteractionChecks {
             createdShapes.clear();
             OfflineClasses loader = new OfflineClasses();
             ClassNode module = readClass(ANIMATIONS);
-            // Keep the real isDynamicCursorEnabled implementation, but bypass
-            // unrelated server-policy services and their persisted client ID.
             check(module.methods.stream().noneMatch(method -> method.name.equals("isEnabled")),
                     "offline eligibility does not overwrite an Animations-specific implementation");
             MethodNode eligibility = new MethodNode(Opcodes.ACC_PUBLIC, "isEnabled", "()Z", null, null);

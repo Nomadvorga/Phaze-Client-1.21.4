@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-/** Only affect client weather columns and local splashes and sounds. */
 @Mixin(WeatherRendering.class)
 public abstract class WeatherVisualsMixin {
     @ModifyExpressionValue(method = "renderPrecipitation(Lnet/minecraft/world/World;Lnet/minecraft/client/render/VertexConsumerProvider;IFLnet/minecraft/util/math/Vec3d;)V",
@@ -23,7 +22,6 @@ public abstract class WeatherVisualsMixin {
         return WeatherChanger.visualRain(original);
     }
 
-    // Keep the renderer's unloaded-chunk check before choosing the precipitation type.
     @ModifyExpressionValue(method = "getPrecipitationAt", require = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/biome/Biome;getPrecipitation(Lnet/minecraft/util/math/BlockPos;I)Lnet/minecraft/world/biome/Biome$Precipitation;"))
     private Biome.Precipitation phaze$precipitation(Biome.Precipitation original) {

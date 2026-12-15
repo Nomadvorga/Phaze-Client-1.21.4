@@ -16,7 +16,6 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.update.UpdateCandidate;
 import vorga.phazeclient.implement.update.UpdateService;
 
-/** The main-menu update dialog, shared with the 1.21.11 client. */
 final class MainMenuUpdateNotice {
     private static final Identifier CHECK_ICON = Identifier.of("phaze", "textures/menu/check.png");
     private static final Identifier DOWNLOAD_ICON = Identifier.of("phaze", "textures/menu/arrow_download.png");

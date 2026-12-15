@@ -29,7 +29,6 @@ import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import vorga.phazeclient.implement.menu.components.implement.other.CosmeticsViewComponent;
 
-/** Screenshots and real-client interaction checks in an isolated game directory. */
 public final class CosmeticsPageClientTest implements FabricClientGameTest {
     private static int checks;
     @Override
@@ -113,7 +112,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.waitTicks(25);
                 worldScreenshot(context, "glass-fit-back");
                 context.runOnClient(client -> {
-                    // Place films between the camera and the head, including over the second skin layer.
                     var stamps = (java.util.Deque<?>) rendererField("TRAIL_STAMPS");
                     check(stamps.isEmpty(), "expired bubbles clear before overlap capture");
                     try {
@@ -494,8 +492,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             checkCatalogOrder((boolean) read(page(), "sortDescending"));
         });
         context.getInput().setCursorPos(0, 0);
-        // Let eased hover colors settle after the preceding real mouse click;
-        // screenshots compare the idle button color, not one transient frame.
         context.waitTicks(8);
         Path capture = context.takeScreenshot(name);
         System.out.println("Cosmetics page screenshot: " + capture);
@@ -613,7 +609,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     "dragging the catalog scrollbar reaches lower rows");
             check(!(boolean) read(page(), "draggingCatalogScrollbar"), "releasing ends the catalog scrollbar drag");
         });
-        // Return to the second row for the clipped-card pointer check below.
         clickCategory(context, "HATS");
         point = cursor(context, () -> center(rect("catalog")));
         context.getInput().setCursorPos(point[0], point[1]);
@@ -908,7 +903,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 "scaled action button restores the original equipment state"));
     }
 
-    /** Exercises every model on the actual local player and samples its FPS/CPU cost. */
     private static void benchmarkOnPlayer(ClientGameTestContext context) {
         boolean profile = Boolean.getBoolean("phaze.cosmetics.performance");
         List<CosmeticsState.CosmeticEntry> catalog = context.computeOnClient(client ->
@@ -945,9 +939,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             client.player.setYaw(0.0F);
             client.player.setHeadYaw(0.0F);
             client.player.setBodyYaw(0.0F);
-            // Uncap the run-loop for this benchmark instead of flattening the
-            // per-model differences at a fixed refresh rate. Restore both
-            // options in runTest's finally block after all per-model samples.
             client.options.getEnableVsync().setValue(false);
             client.options.getMaxFps().setValue(260);
             client.getInactivityFpsLimiter().setMaxFps(10_000);
@@ -1030,7 +1021,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.runOnClient(client -> CosmeticsState.getInstance().setEquipped(entry.name(), false));
                 continue;
             }
-            context.waitTicks(40); // Load/upload and settle before timing.
+            context.waitTicks(40);
             context.runOnClient(client -> CosmeticsRenderer.resetRenderCosts());
             long sampleStarted = System.nanoTime();
             int averageFps = averageFps(context);
@@ -1059,7 +1050,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     private static int averageFps(ClientGameTestContext context) {
         int total = 0;
         for (int sample = 0; sample < 3; sample++) {
-            // Keep vanilla's inactivity limiter out of its 30/10 FPS AFK modes.
             context.runOnClient(client -> client.getInactivityFpsLimiter().onInput());
             context.waitTicks(20);
             total += context.computeOnClient(client -> client.getCurrentFps());
@@ -1115,7 +1105,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         System.out.println("Cosmetic rendered on player: " + screenshot);
     }
 
-    /** Dedicated front/profile views: a rear-only capture cannot validate chest straps. */
     private static void captureRedDragonFit(ClientGameTestContext context) {
         resize(context, 1280, 720);
         context.runOnClient(client -> {
@@ -1309,8 +1298,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         double[] start = cursor(context, from);
         double[] end = cursor(context, to);
         context.getInput().setCursorPos(start[0], start[1]);
-        // GLFW cursor events settle on the next frame; press inside the new target,
-        // not at the end of the preceding drag (which may be outside the viewport).
         context.waitTicks(1);
         context.getInput().holdMouse(0);
         context.getInput().setCursorPos(end[0], end[1]);

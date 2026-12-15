@@ -14,31 +14,11 @@ import vorga.phazeclient.api.system.cursor.HudCursorRelay;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 import vorga.phazeclient.implement.features.modules.other.StreamerMode;
 
-/**
- * Slides the chat-screen input field (the box at the bottom of the screen
- * when the player presses T / / ) up from {@code FADE_OFFSET} pixels below
- * its rest position whenever the chat is opened. Uses the same back-out
- * cubic curve as the ChatAnimation reference mod (c1=1.70158), giving a
- * subtle spring overshoot near the end. Speed is intentionally not exposed
- * to the user - this is a pure feel-good polish animation, fixed at
- * {@code FADE_TIME=170} ms regardless of the {@code Chat Scroll Speed}
- * slider.
- *
- * <p>The translate is pushed right before vanilla's input-box background
- * {@code fill} call and popped right after the {@code TextFieldWidget.render}
- * call so it covers exactly the input field + its background, without
- * touching the overlay-rendered {@code ChatInputSuggestor} (which has its
- * own Z-translate to 200 to render above) or the parent {@code Screen.render}
- * which draws unrelated buttons.
- */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenInputFieldMixin {
 
-    /** Fade duration, ms. Hardcoded per ChatAnimation reference. */
     @Unique private static final float FADE_TIME = 170.0F;
-    /** Vertical travel at scale 1080p, in GUI px. */
     @Unique private static final float FADE_OFFSET = 8.0F;
-    /** Back-out cubic coefficient (the standard easing magic number). */
     @Unique private static final float C1 = 1.70158F;
     @Unique private static final float C3 = C1 + 1.0F;
 
@@ -56,8 +36,6 @@ public abstract class ChatScreenInputFieldMixin {
         if (client == null) {
             return 0.0F;
         }
-        // Stamp the open time on the first render frame after the screen
-        // becomes active (or after the last close, see phaze$onRemoved).
         if (!phaze$wasOpenedLastFrame
                 && client.player != null
                 && !client.player.isSleeping()) {
@@ -70,10 +48,6 @@ public abstract class ChatScreenInputFieldMixin {
         if (elapsedMs > FADE_TIME) elapsedMs = FADE_TIME;
         float alpha = 1.0F - (elapsedMs / FADE_TIME);
 
-        // Reverse-form back-out cubic: at alpha=1 (t=0) we sit at +1 of
-        // FADE_OFFSET; at alpha=0 (t=FADE_TIME) we sit at 0; with a brief
-        // negative (overshoot) excursion near the end thanks to the
-        // (C3*a^3 - C1*a^2) shape.
         float modifiedAlpha = C3 * alpha * alpha * alpha - C1 * alpha * alpha;
         return modifiedAlpha * FADE_OFFSET * screenFactor;
     }
@@ -116,7 +90,6 @@ public abstract class ChatScreenInputFieldMixin {
 
     @Inject(method = "removed", at = @At("HEAD"))
     private void phaze$onRemoved(CallbackInfo ci) {
-        // Reset so the next open re-triggers the slide.
         phaze$wasOpenedLastFrame = false;
     }
 
@@ -127,31 +100,9 @@ public abstract class ChatScreenInputFieldMixin {
         }
     }
 
-    /**
-     * Stash for the original text between the StreamerMode HEAD swap
-     * and TAIL restore on the chat-input render call. {@code null}
-     * when no swap happened on the current frame.
-     */
     @Unique
     private String phaze$savedChatText = null;
 
-    /**
-     * Wraps {@link TextFieldWidget#render} on the chat-input field
-     * with a temporary text swap so the StreamerMode password mask
-     * actually shows on screen. We bypass {@code setText} (which
-     * would fire {@code setChangedListener} and trigger a Brigadier
-     * re-parse on the masked text) by writing directly to the
-     * {@code private String text} field via reflection - the swap
-     * is a single-frame visual rewrite and never touches the
-     * onChanged path. Restored to the original text immediately
-     * after the render call so the next frame / suggestor parse
-     * sees the user's actual input.
-     *
-     * <p>Only the chat-input goes through this mixin because that
-     * is the only {@code TextFieldWidget} where a slash-command can
-     * carry a password. Other text fields (server names, book
-     * editor, etc.) are untouched.
-     */
     @Redirect(
             method = "render",
             at = @At(
@@ -184,22 +135,11 @@ public abstract class ChatScreenInputFieldMixin {
             try {
                 textField.set(chatField, original);
             } catch (Throwable ignored) {
-                // Last-ditch: setText restores even if we can't
-                // touch the field directly, at the cost of one
-                // spurious onChanged callback.
                 chatField.setText(original);
             }
         }
     }
 
-    /**
-     * Cached {@code text} field reflection. Resolved lazily on the
-     * first masked render so we don't pay the lookup cost on every
-     * un-masked frame. Yarn maps the field name to {@code text} on
-     * 1.21.4; mojang-mapped builds carry the same name. We probe
-     * both candidates plus the obfuscated {@code field_2092} as a
-     * fallback so a future remap doesn't silently disable the mask.
-     */
     @Unique
     private static java.lang.reflect.Field phaze$cachedTextField = null;
 

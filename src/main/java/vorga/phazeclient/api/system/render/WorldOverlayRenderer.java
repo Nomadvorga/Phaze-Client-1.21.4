@@ -24,7 +24,6 @@ import vorga.phazeclient.mixins.OverlayTextureAccessor;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Client geometry is buffered separately, then drawn after the world's framebuffer passes. */
 public final class WorldOverlayRenderer {
     private static final Map<Key, Batch> BATCHES = new LinkedHashMap<>();
     private static final Matrix4f VIEW = new Matrix4f();
@@ -55,7 +54,6 @@ public final class WorldOverlayRenderer {
 
     public static boolean isRecording() { return recording && !IrisCompat.isShadowPass(); }
 
-    /** Render-thread lifecycle boundary: release native buffers, not just their contents. */
     public static void clear() {
         recording = false;
         camera = null;
@@ -92,8 +90,6 @@ public final class WorldOverlayRenderer {
         return batch.builder;
     }
 
-    /** Compatibility adapter for vanilla model/font APIs, not the world's entity provider.
-     * RenderLayer is used only for layout/texture metadata; its draw phases are never run. */
     public static final VertexConsumerProvider CONSUMERS = layer -> {
         RenderLayer.MultiPhaseParameters phases = ((OverlayLayerAccessor) layer).phaze$getPhases();
         Identifier texture = ((OverlayTextureAccessor) ((OverlayLayerParametersAccessor) (Object) phases)
@@ -106,7 +102,6 @@ public final class WorldOverlayRenderer {
         return isRecording() ? CONSUMERS : vanilla;
     }
 
-    /** Same position as soup-visuals: after WorldRenderer returns, before the hand pass. */
     public static void draw() {
         if (!recording) return;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -135,11 +130,7 @@ public final class WorldOverlayRenderer {
         int texture = RenderSystem.getShaderTexture(0);
         RenderSystem.getModelViewStack().pushMatrix();
         try {
-            // WorldRenderer/Iris has finished compositing clouds, water and shaderpack targets.
             client.getFramebuffer().beginWrite(false);
-            // Vanilla entity/debug matrices contain local transforms only: the camera
-            // rotation lives in ModelViewMat. Keep the same contract for queued
-            // hitboxes/ranges AND late helper geometry, without applying VIEW twice.
             RenderSystem.getModelViewStack().set(VIEW);
             RenderSystem.setProjectionMatrix(PROJECTION, ProjectionType.PERSPECTIVE);
             RenderSystem.setShaderColor(1, 1, 1, 1);
@@ -178,8 +169,6 @@ public final class WorldOverlayRenderer {
     }
 
     public static void flush() {
-        // Cached insertion order changes when Fill is enabled after the outline.
-        // Always draw translucent surfaces first so they cannot wash out the edges.
         flush(false);
         flush(true);
     }
@@ -200,8 +189,6 @@ public final class WorldOverlayRenderer {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
                 RenderSystem.setShaderFog(Fog.DUMMY);
                 if (key.depth && !lines && key.format == VertexFormats.POSITION_COLOR) {
-                    // Replace the old RenderLayer view bias without executing its
-                    // Iris phases. Ground-aligned fills must not z-fight with terrain.
                     RenderSystem.polygonOffset(-1, -1);
                     RenderSystem.enablePolygonOffset();
                 } else {
@@ -209,8 +196,6 @@ public final class WorldOverlayRenderer {
                 }
                 if (key.texture != null) {
                     RenderSystem.setShaderTexture(0, key.texture);
-                    // Shaders bind attributes by their own layout: font glyphs are Position, Color, UV0,
-                    // and the POSITION_TEX_COLOR program would read their texture coordinates as colour.
                     RenderSystem.setShader(key.format == VertexFormats.POSITION_COLOR_TEXTURE_LIGHT
                             ? ShaderProgramKeys.RENDERTYPE_TEXT_SEE_THROUGH : ShaderProgramKeys.POSITION_TEX_COLOR);
                 } else {
@@ -239,8 +224,6 @@ public final class WorldOverlayRenderer {
             builder = null;
             try {
                 if (built != null && key.mode == VertexFormat.DrawMode.QUADS && key.format == VertexFormats.POSITION_COLOR) {
-                    // Vertices are camera-relative: sort translucent box faces back
-                    // to front, including boxes belonging to different entities.
                     built.sortQuads(allocator, VertexSorter.BY_DISTANCE);
                 }
                 return built;

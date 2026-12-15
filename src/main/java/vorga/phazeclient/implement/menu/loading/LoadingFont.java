@@ -16,7 +16,6 @@ import java.util.Map;
 
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Reusable text layouts, backed by independently owned, persistently cached atlas pixels. */
 final class LoadingFont {
     record Glyph(float x, float y, float width, float height, float u, float v, float uw, float vh) { }
     record Layout(Glyph[] glyphs, float left, float top, float width, float height) { }
@@ -70,7 +69,6 @@ final class LoadingFont {
             float y = -plane.top();
             float w = plane.right() - plane.left();
             float h = plane.top() - plane.bottom();
-            // NativeImage rows are top-down; JSON atlas coordinates are bottom-up (as in MsdfGlyph).
             glyphs.add(new Glyph(x, y, w, h, uv.left() / atlasWidth,
                     1.0F - uv.top() / atlasHeight,
                     (uv.right() - uv.left()) / atlasWidth,
@@ -114,14 +112,10 @@ final class LoadingFont {
             }
             ByteBuffer pixels = MemoryUtil.memAlloc(length);
             try {
-                // Do not use NativeImage.upload(): it changes Minecraft's cached GL state.
                 pixels.put(rgba);
                 pixels.flip();
                 font.texture = TextureUtil.generateTextureId();
                 if (font.texture == 0) throw new IOException("Cannot allocate bootstrap atlas " + base);
-                // Keep Minecraft's texture-unit cache in sync. The bootstrap
-                // atlas lives on a reserved unit, away from Minecraft's
-                // primary block/item sampler on unit 0.
                 RenderSystem.activeTexture(LoadingGlState.ATLAS_TEXTURE_UNIT);
                 RenderSystem.bindTexture(font.texture);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -134,7 +128,6 @@ final class LoadingFont {
                 glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
                 glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
                 glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
-                // Linear RGBA8 is essential: sRGB decoding would corrupt the distance field.
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, font.atlasWidth, font.atlasHeight,
                         0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
                 if (glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH) != font.atlasWidth) {
@@ -155,8 +148,6 @@ final class LoadingFont {
     }
 
     void close() {
-        // Deletion also invalidates GlStateManager's cached bindings on every unit.
-        // A raw delete can make a later bind of a reused GL name incorrectly a no-op.
         if (texture != 0) TextureUtil.releaseTextureId(texture);
         texture = 0;
     }

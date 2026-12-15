@@ -35,7 +35,6 @@ def check(path, width, height, cue, rate, reference):
     match = correlation.max() / (np.linalg.norm(reference) * np.linalg.norm(samples))
     assert abs(lag) < rate/cue['fps'] and match > .94, (lag,match)
 
-    # A low-resolution decode is sufficient to verify the colour onset and detect blank frames.
     frames = np.frombuffer(subprocess.check_output(decode + [
         '-an','-vf',f'scale={width//15}:{height//15}:flags=area',
         '-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-'

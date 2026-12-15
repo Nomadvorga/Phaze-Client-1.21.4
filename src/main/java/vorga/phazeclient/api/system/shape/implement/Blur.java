@@ -113,21 +113,7 @@ public class Blur implements Shape {
     private float menuBlurRadius = -1.0F;
     private BlurRegion menuBlurRegion = null;
     private long menuInputLastCaptureNs = 0L;
-    /**
-     * Bumped every time {@link #captureMenuInput} replaces the pre-menu
-     * snapshot. Slots record the revision they were blurred from, so a new
-     * capture forces every region to re-blur instead of letting some regions
-     * keep a backdrop derived from an older snapshot than their neighbours.
-     */
     private long menuInputRevision = 0L;
-    /**
-     * Snapshot of the menu AFTER its own content is drawn but BEFORE any
-     * window / popup is drawn. Popups blur from this instead of the pre-menu
-     * image, so a color picker's backdrop continues the menu's blur rather
-     * than punching a hole straight through to the world behind it. Taken
-     * before the popups themselves are painted, so there is still no
-     * self-feedback.
-     */
     private Framebuffer menuOverlayInput;
     private long menuOverlayRevision = 0L;
     private boolean menuOverlayValid = false;
@@ -157,7 +143,6 @@ public class Blur implements Shape {
         return hudBackgroundFps;
     }
 
-    /** Render-thread lifecycle hook. Resets every cache revision and releases lazily allocated targets. */
     public void cleanup() {
         Framebuffer[] targets = {input, immediateInput, menuInput, hudHalfInput, nametagInput, ping, pong,
                 halfA, halfB, quarterA, quarterB, menuOverlayInput};
@@ -230,39 +215,11 @@ public class Blur implements Shape {
         hudBlurPlanner.beginFrame();
     }
 
-    /**
-     * Manually trigger the per-frame world-input snapshot used by every
-     * cached HUD blur. Intended to be called from the HUD render pipeline
-     * BEFORE {@code BatchedHudBuffer.blit()} runs, so that the snapshot
-     * captures only world + vanilla HUD pixels and NOT the cached Phaze
-     * HUDs that {@code blit} is about to stamp into the main framebuffer.
-     *
-     * <p>Why this matters: without an explicit pre-blit capture, the first
-     * blur HUD in Pass 2 lazily kicks off {@link #captureWorldInput} on
-     * demand. By that point the main framebuffer already contains the
-     * blitted batched-FBO contents, so the snapshot ends up baking in
-     * every non-blur HUD that just got blitted. Any blur HUD whose rect
-     * overlaps a cached HUD's position then renders a backdrop that
-     * shows a blurred copy of that cached HUD behind itself - and the
-     * cache content is one refresh cycle stale, so the user sees the
-     * previous HUD value visibly "imprinted" behind the current one
-     * even when nothing actually moved.
-     *
-     * <p>Calling this method up-front sets {@code cachedFramePrepared = true},
-     * so the in-Pass-2 lazy capture inside {@link #prepareFramebuffers}
-     * short-circuits and every blur HUD reuses the clean pre-blit
-     * snapshot.
-     */
     public void captureBaseFrameForBlur() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
             return;
         }
-        // InGameHud calls this after vanilla HUD rendering has finished but
-        // before Phaze HUDs or the current Screen are drawn. At this point the
-        // main framebuffer is guaranteed to contain a valid world frame, so a
-        // GUI transition must refresh from here instead of letting the first
-        // blur widget lazily capture an intermediate/cleared framebuffer.
         stableHudCapturePoint = true;
         try {
             prepare2DFramebuffers(client, true, false);
@@ -290,8 +247,6 @@ public class Blur implements Shape {
         if (!hudStateInitialized[slot] || hudStateKeys[slot] != stateKey) {
             hudStateInitialized[slot] = true;
             hudStateKeys[slot] = stateKey;
-            // Prepared results validate the live radius and full sampling region themselves.
-            // A resized widget must not invalidate already prepared neighbours from the same source.
         }
     }
 
@@ -300,19 +255,10 @@ public class Blur implements Shape {
         render(shape, false);
     }
 
-    /** Renders the menu backdrop with cached Dual Kawase and temporal blending. */
     public void renderGaussian(ShapeProperties shape) {
         renderGaussian(shape, false);
     }
 
-    /**
-     * Menu backdrop for windows / popups (color picker, group window).
-     *
-     * <p>Identical to {@link #renderGaussian(ShapeProperties)} except that it
-     * blurs the post-menu snapshot taken by {@link #captureMenuOverlayFrame()},
-     * so the popup's backdrop continues the menu's own blur instead of
-     * showing the world straight through it.
-     */
     public void renderGaussianOverlay(ShapeProperties shape) {
         renderGaussian(shape, true);
     }
@@ -343,24 +289,8 @@ public class Blur implements Shape {
         BlurRegion blurRegion = computeHudGaussianRegion(client, shape, blurRadius);
         long now = System.nanoTime();
 
-        // The pre-menu snapshot is refreshed HERE, before the per-slot refresh
-        // decision - not inside it.
-        //
-        // It used to sit inside `if (refresh)`, which meant the capture point
-        // drifted through the frame: on a frame where the backdrop's slot was
-        // still fresh but a popup's slot was stale, the popup performed the
-        // capture, and by then the main framebuffer already held the fully
-        // drawn menu. So `menuInput` alternated between "clean world" and
-        // "world + menu", and every backdrop derived from it flickered. Doing
-        // it up-front means the capture always lands on the first blur region
-        // of the frame, i.e. the menu backdrop, while the framebuffer is
-        // still clean.
         boolean useOverlay = overlaySource && menuOverlayValid && menuOverlayInput != null;
         if (!useOverlay && now - menuInputLastCaptureNs >= MENU_BLUR_REFRESH_INTERVAL_NS) {
-            // Only a non-overlay caller may take this snapshot, and the only
-            // non-overlay caller is the menu backdrop, which draws first.
-            // That pins the capture to a point where the framebuffer still
-            // holds the pre-menu image.
             captureMenuInput(client, menuInput.textureWidth, menuInput.textureHeight);
             menuInputLastCaptureNs = now;
             menuInputRevision++;
@@ -372,18 +302,10 @@ public class Blur implements Shape {
         long regionKey = blurRegion == null
                 ? 0x6A09E667F3BCC909L
                 : computeMenuBlurRegionKey(blurRegion);
-        // Menu and popup blur regions must not share a single result: that
-        // made their cached framebuffer alternate every refresh and caused
-        // a visible flicker around color pickers. They now also read from
-        // different sources, so the salt keeps their slots distinct even
-        // when the two regions happen to line up geometrically.
         if (useOverlay) {
             regionKey ^= 0x9E3779B97F4A7C15L;
         }
         MenuBlurSlot slot = acquireMenuBlurSlot(regionKey, now);
-        // Keyed on the source snapshot rather than a wall-clock interval, so
-        // every region in a frame is derived from the same pixels. A slot
-        // whose snapshot has not changed needs no re-blur at all.
         boolean refresh = !slot.valid
                 || Math.abs(slot.blurRadius - blurRadius) >= 0.05F
                 || slot.sourceRevision != sourceRevision;
@@ -435,12 +357,6 @@ public class Blur implements Shape {
         render(shape, true);
     }
 
-    /**
-     * Captures the clean world image used by world-space nametag blur.
-     * Callers may invoke this after flushing entity geometry but before
-     * submitting the nametag's see-through text, preventing the label from
-     * being sampled into its own blur.
-     */
     public void prepareWorldRectInput() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
@@ -480,9 +396,6 @@ public class Blur implements Shape {
 
         prepareNametagInput(client);
 
-        // Sneaking labels have no vanilla SEE_THROUGH background, so they
-        // request the selected-color through-wall fallback here. Normal labels
-        // already queued that same fallback in their existing text pass.
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
@@ -497,9 +410,6 @@ public class Blur implements Shape {
             return;
         }
 
-        // Respect both block and entity depth. EntityRendererMixin flushes the
-        // current model before this draw, so the player's own geometry also
-        // participates instead of the blur being stamped over it.
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11C.GL_LEQUAL);
         BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
@@ -532,9 +442,6 @@ public class Blur implements Shape {
     private void prepareNametagInput(MinecraftClient client) {
         int framebufferWidth = Math.max(1, client.getWindow().getFramebufferWidth());
         int framebufferHeight = Math.max(1, client.getWindow().getFramebufferHeight());
-        // Capture lazily on the first visible nametag. This avoids paying for
-        // a full-screen copy in frames where the world has entities but none
-        // of them actually renders a label.
         if (!worldSpaceFramePrepared
                 || framebufferWidth != lastWorldCaptureWidth
                 || framebufferHeight != lastWorldCaptureHeight) {
@@ -574,11 +481,6 @@ public class Blur implements Shape {
         BufferRenderer.drawWithGlobalProgram(fallback.end());
     }
 
-    /**
-     * Captures the world framebuffer once per rendered frame for world-space
-     * blur consumers (nametag backdrop). This prevents mid-frame recaptures
-     * while labels are being drawn, which can cause visible flicker.
-     */
     public void beginWorldSpaceFrame(boolean enabled) {
         worldSpaceFramePrepared = false;
         worldSpaceSpeedPrepared = false;
@@ -723,14 +625,6 @@ public class Blur implements Shape {
             return;
         }
 
-        // Drain pending batched rects BEFORE the blur shader captures
-        // the framebuffer. Blur reads the current main FB color as
-        // input - any rects still sitting in the BatchedRectangle
-        // BufferBuilder have not actually rasterized yet, so without a
-        // flush the blur input would miss them and they would later
-        // composite on TOP of the blur (wrong layering: a card's blur
-        // backdrop should sample the world AND any earlier-submitted
-        // GUI panels behind it, not skip over them).
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
 
         if (!prepare2DFramebuffers(client, cacheFrame, true)) {
@@ -807,7 +701,6 @@ public class Blur implements Shape {
         return true;
     }
 
-    // Only shared inside an uninterrupted explicit batch, never cached across HUD/menu/world draws.
     private void setPreparedMaskUniforms(ShaderProgram shader, PreparedBlurState state) {
         shader.getUniformOrDefault("BlurRadius").set(state.blurRadius());
         shader.getUniformOrDefault("BlurMode").set(state.blurMode());
@@ -816,9 +709,7 @@ public class Blur implements Shape {
         shader.getUniformOrDefault("BlurScreenSize").set((float) input.textureWidth, (float) input.textureHeight);
     }
 
-    /** Reserve tessellator memory only once the shader/uniforms are ready. */
     private void drawShape(ShapeProperties shape, Matrix4f matrix, float softness, int color) {
-        // One physical pixel of coverage, even when the caller requested near-zero softness.
         float windowScale = (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
         Vector3f physicalScale = matrix.getScale(scratchScale).mul(windowScale);
         float padX = Math.max(0.5F, softness * physicalScale.x * 0.5F);
@@ -826,7 +717,6 @@ public class Blur implements Shape {
         RenderSystem.getShader().getUniformOrDefault("MaskPadding").set(padX, padY);
         float localPadX = padX / Math.max(0.001F, physicalScale.x);
         float localPadY = padY / Math.max(0.001F, physicalScale.y);
-        // Offscreen filters and preceding rectangles may have changed these since the batch began.
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
@@ -881,7 +771,6 @@ public class Blur implements Shape {
             BlurRegion blurRegion = visibleRegion.expand(hudGaussianRadius,
                     input.textureWidth, input.textureHeight);
             hudBlurPlanner.remember(Math.min(hudGaussianRadius, 24.0F), plannerRect(blurRegion));
-            // Keep fine taps within one pixel: wide isolated taps look like shifted copies.
             if (hudGaussianRadius <= HUD_FINE_KAWASE_THRESHOLD) {
                 return new PreparedBlurState(sourceTexture, 4, hudGaussianRadius / HUD_FINE_KAWASE_THRESHOLD);
             }
@@ -915,7 +804,6 @@ public class Blur implements Shape {
         for (ShapeProperties shape : shapes) {
             if (shape == null) continue;
             float radius = Math.max(0.0F, shape.getQuality()) * theme.getHudBlurRadiusMultiplier();
-            // A clean/zero-radius shape must not inherit its neighbours' prepared blur.
             if (radius <= 0.0f) return null;
             if (sharedRadius < 0.0f) {
                 sharedRadius = radius;
@@ -931,7 +819,6 @@ public class Blur implements Shape {
         if (sharedRadius <= 0.0f || union == null) {
             return null;
         }
-        // Sparse HUDs can make a shared bounding box far more expensive than separate scissored passes.
         if ((long) union.width * union.height > regionArea) return null;
 
         float hudRadius = sharedRadius * HUD_GAUSSIAN_STRENGTH_MULTIPLIER;
@@ -979,12 +866,6 @@ public class Blur implements Shape {
             quarterA.setTexFilter(GL11C.GL_LINEAR);
             quarterB = new SimpleFramebuffer(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4), false);
             quarterB.setTexFilter(GL11C.GL_LINEAR);
-            // The menu / HUD cache slots are NOT allocated here - see
-            // ensureBlurSlots() / acquireHudBlurSlot(). Menu slots remain full resolution;
-            // HUD results are now half resolution. Previously both groups reserved 8 full-size targets
-            // (~66 MB at 1080p, ~118 MB at 1440p, ~265 MB at 4K). Reserving
-            // both up front charged that to every session, including ones
-            // that only ever use HUD blur or only ever open the menu.
             resized = true;
         } else if (input.textureWidth != framebufferWidth || input.textureHeight != framebufferHeight) {
             input.resize(framebufferWidth, framebufferHeight);
@@ -1011,7 +892,6 @@ public class Blur implements Shape {
             quarterA.setTexFilter(GL11C.GL_LINEAR);
             quarterB.resize(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4));
             quarterB.setTexFilter(GL11C.GL_LINEAR);
-            // Unused slots are allocated at the new size on demand.
             for (MenuBlurSlot slot : menuBlurSlots) {
                 if (slot == null) {
                     continue;
@@ -1031,8 +911,6 @@ public class Blur implements Shape {
             menuBlurCurrentValid = false;
             menuBlurPreviousValid = false;
             menuBlurRegion = null;
-            // Popup snapshot is resized lazily in captureMenuOverlayFrame();
-            // just mark it stale so nothing blurs a mismatched copy.
             menuOverlayValid = false;
             hudInputValid = false;
             hudHalfInputRevision = -1L;
@@ -1044,16 +922,12 @@ public class Blur implements Shape {
         if (input == null || menuInput == null || hudHalfInput == null || nametagInput == null || ping == null || pong == null) {
             return false;
         }
-        // menuBlurSlots / hudBlurSlots are deliberately not checked here:
-        // they are created lazily at the point of use.
         if (halfA == null || halfB == null || quarterA == null || quarterB == null) {
             return false;
         }
 
         if (cacheFrame) {
             if (cachedFramePrepared && !resized) {
-                // Widget state can change after the clean pre-HUD capture. Invalidate its results,
-                // but never re-capture already composited Phaze HUD pixels in this same frame.
                 if (forceHudRefresh) {
                     invalidateHudKawaseCache();
                     forceHudRefresh = false;
@@ -1061,13 +935,7 @@ public class Blur implements Shape {
                 return true;
             }
             long now = System.nanoTime();
-            // Opening a GUI can temporarily leave the main framebuffer in a
-            // cleared/intermediate state. Re-capturing it makes every HUD
-            // blur mask flash black for one frame. Keep the last valid world
-            // snapshot while a GUI is open; it is both stable and cheaper.
             boolean guiOpen = client.currentScreen != null;
-            // Camera/world ticks cannot identify unchanged pixels: entities, particles and animated
-            // textures keep moving with a stationary camera. Refresh on a phase-preserving clock.
             boolean needsCapture = hudRefreshClock.shouldCapture(hudInputValid, resized,
                     guiOpen, stableHudCapturePoint, now);
             if (needsCapture) {
@@ -1089,8 +957,6 @@ public class Blur implements Shape {
     }
 
     private void captureWorldInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
-        // Immediate icon/panel blur samples previously submitted GUI pixels. It must never replace
-        // the clean cached HUD source: fine-kernel misses and non-Kawase modes still sample that source.
         if (immediateInput == null) {
             try (Render2DState state = Render2DState.capture()) {
                 immediateInput = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
@@ -1108,19 +974,6 @@ public class Blur implements Shape {
         captureFramebufferInput(client, menuInput, framebufferWidth, framebufferHeight, GL11C.GL_NEAREST, null);
     }
 
-    /**
-     * Snapshots the menu with its own content already drawn, for popups to
-     * blur from.
-     *
-     * <p>Call this from the window / popup render pass, before any window is
-     * painted. Everything drawn up to this point (menu backdrop, panels,
-     * cards, text) ends up in the snapshot; the windows themselves do not, so
-     * a popup still cannot blur its own output.
-     *
-     * <p>No-ops when the menu blur pipeline isn't up yet, in which case
-     * popups transparently fall back to the pre-menu snapshot - i.e. the
-     * previous behaviour.
-     */
     public void captureMenuOverlayFrame() {
         try (Render2DState state = Render2DState.capture()) {
             captureMenuOverlayFrameInternal();
@@ -1132,8 +985,6 @@ public class Blur implements Shape {
         if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
             return;
         }
-        // Menu geometry is queued in the shared BatchedRectangle buffer; it
-        // has to land in the framebuffer before we can copy it out.
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
         if (!prepare2DFramebuffers(client, false, false)) {
             return;
@@ -1142,8 +993,6 @@ public class Blur implements Shape {
         int width = Math.max(1, client.getWindow().getFramebufferWidth());
         int height = Math.max(1, client.getWindow().getFramebufferHeight());
 
-        // Allocated on demand: only sessions that actually open a popup pay
-        // for this full-resolution target.
         if (menuOverlayInput == null) {
             menuOverlayInput = new SimpleFramebuffer(width, height, false);
             menuOverlayInput.setTexFilter(GL11C.GL_LINEAR);
@@ -1158,14 +1007,11 @@ public class Blur implements Shape {
     }
 
     private void captureHudInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
-        // A failed/partial snapshot must not expose old revision metadata over new pixels.
         hudInputValid = false;
         cachedFramePrepared = false;
         invalidateHudKawaseCache();
         dualKawasePrepared = false;
         preparedHudGaussianRegionCount = 0;
-        // Fine blur only needs the full-resolution source. Prepare the half image lazily from
-        // this clean snapshot, never from a main FBO that may already contain our own HUD.
         captureFramebufferInput(client, input, framebufferWidth, framebufferHeight, GL11C.GL_NEAREST, null);
         hudInputValid = true;
         hudInputRevision++;
@@ -1183,9 +1029,6 @@ public class Blur implements Shape {
             int filter,
             Framebuffer halfTarget
     ) {
-        // When a HUD batch capture is active, mc.getFramebuffer() is redirected
-        // to the HUD FBO by MinecraftClientFramebufferMixin. We need the REAL
-        // main framebuffer here to read the world content for the blur backdrop.
         Framebuffer framebuffer = HudBuffer.activeCaptureTarget >= 0
                 ? HudBuffer.getRealMainFramebuffer()
                 : client.getFramebuffer();
@@ -1195,7 +1038,6 @@ public class Blur implements Shape {
         int read = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
         int draw = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
         boolean scissor = GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST);
-        // glBlitFramebuffer is scissor-gated; the world snapshot must be complete.
         try {
         RenderSystem.disableScissor();
         GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.fbo);
@@ -1238,23 +1080,18 @@ public class Blur implements Shape {
         try (Render2DState state = Render2DState.capture()) {
         int w = sourceInput.textureWidth;
         int h = sourceInput.textureHeight;
-        // Keep radius continuous to avoid abrupt jumps on the HUD slider.
         float quantizedRadius = MathHelper.clamp(blurRadius, 0.0f, 24.0f);
         ShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
         if (shader == null) {
             return false;
         }
 
-        // Keep the HUD slider visually progressive: very low radii should
-        // start almost clean instead of jumping straight into a strong blur.
         float normalized = MathHelper.clamp(quantizedRadius / 8.0f, 0.0f, 1.0f);
         float downOffset1 = quantizedRadius * 0.08f;
         float downOffset2 = quantizedRadius * 0.10f;
         runDualKawasePass(shader, sourceInput, halfA, downOffset1, true, region);
         runDualKawasePass(shader, halfA, quarterA, downOffset2, true, region);
 
-        // Blur on x4 surface using a fixed pass count for smooth slider response
-        // (no step-jumps when radius crosses thresholds).
         int passes = 2;
         Framebuffer src = quarterA;
         Framebuffer dst = quarterB;
@@ -1266,10 +1103,6 @@ public class Blur implements Shape {
             dst = tmp;
         }
 
-        // Keep the blur-producing x4 -> x2 upscale, then let the GPU's
-        // fixed-function linear filter perform x2 -> x1. The old final
-        // shader pass used eight samples for every full-resolution pixel
-        // even though the half-resolution image is already smooth.
         float upOffset1 = quantizedRadius * 0.09f;
         runDualKawasePass(shader, src, halfB, upOffset1, false, region);
         blitColorRegion(halfB, output, region, GL11C.GL_LINEAR);
@@ -1333,7 +1166,6 @@ public class Blur implements Shape {
             return null;
         }
         ensureHudHalfInput();
-        // Drop affected metadata before any write, so a partially failed refresh cannot leave a hit.
         hudBlurCache.discardOverlapping(slotIndex, writeRegion);
         runHudKawasePasses(shader, slot.framebuffer, radius, List.of(region));
         slot.valid = false;
@@ -1342,7 +1174,6 @@ public class Blur implements Shape {
         }
     }
 
-    /** Prepare known layout groups once, before their masks; hints never bypass live cache validation. */
     private void prepareHudBlurGroups() {
         if (hudGroupsPrepared) return;
         hudGroupsPrepared = true;
@@ -1369,7 +1200,6 @@ public class Blur implements Shape {
                 int index = hudBlurCache.select(2, group.radius(), union, writeUnion, hudInputRevision);
                 MenuBlurSlot slot = acquireHudBlurSlot(index);
                 ensureHudHalfInput();
-                // The bounding box is used only for conservative slot conflict detection, NOT drawing.
                 hudBlurCache.discardOverlapping(index, writeUnion);
                 runHudKawasePasses(shader, slot.framebuffer, group.radius(), regions);
                 for (BlurRegion region : regions) {
@@ -1389,7 +1219,6 @@ public class Blur implements Shape {
     private BlurRegion hudWriteRegion(BlurRegion region) {
         HudBlurPlanner.Rect half = HudBlurPlanner.scale(plannerRect(region), input.textureWidth,
                 input.textureHeight, hudHalfInput.textureWidth, hudHalfInput.textureHeight);
-        // Track the actual write guard, not only the widget's visible pixels.
         return blurRegion(HudBlurPlanner.scale(half, hudHalfInput.textureWidth, hudHalfInput.textureHeight,
                 input.textureWidth, input.textureHeight));
     }
@@ -1407,8 +1236,6 @@ public class Blur implements Shape {
         float normalized = MathHelper.clamp(radius / 24.0F, 0.0F, 1.0F);
         float[] offsets = new float[passes];
         for (int i = 0; i < passes; i++) {
-            // An extra same-size pass starts as an identity, instead of abruptly
-            // adding a wide sampling ring at radius 16. At 24 the old kernel is retained.
             offsets[i] = i == 0 ? radius * 0.18F
                     : radius * (0.18F + 0.025F + normalized * 0.015F) * smoothHudRamp(radius, 16.0F, 24.0F);
         }
@@ -1438,7 +1265,6 @@ public class Blur implements Shape {
             src = dst;
             dst = swap;
         }
-        // Produce the cached half-resolution result directly. Mask sampling performs the final linear upscale.
         runHudKawasePass(shader, src, output, radius * 0.10F, false, outputRegions);
     }
 
@@ -1459,7 +1285,6 @@ public class Blur implements Shape {
 
     private void runHudKawasePass(ShaderProgram shader, Framebuffer source, Framebuffer target,
             float offset, boolean downsample, List<HudBlurPlanner.Rect> regions) {
-        // No endWrite()/bind-to-zero between stages: the enclosing state scope restores the caller once.
         GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
         RenderSystem.viewport(0, 0, target.textureWidth, target.textureHeight);
         RenderSystem.setShaderTexture(0, source.getColorAttachment());
@@ -1500,17 +1325,6 @@ public class Blur implements Shape {
         }
     }
 
-    /**
-     * Creates the full-resolution menu slot group on first use.
-     *
-     * <p>Menu acquisition creates its group here. HUD slots instead allocate
-     * individually at half resolution in acquireHudBlurSlot(), so HUD-only
-     * sessions do not pay for unused full-resolution menu targets.
-     *
-     * <p>Groups are never freed once created: reclaiming them would mean
-     * re-allocating (and re-warming the cache) the next time the user opens
-     * the menu, which is exactly the kind of hitch the cache exists to avoid.
-     */
     private void ensureBlurSlots(MenuBlurSlot[] slots) {
         boolean complete = true;
         for (MenuBlurSlot slot : slots) complete &= slot != null;
@@ -1538,8 +1352,6 @@ public class Blur implements Shape {
     }
 
     private MenuBlurSlot acquireHudBlurSlot(int index) {
-        // Disjoint radii can coexist in one half-resolution texture. Only allocate another target
-        // when overlapping output footprints require it, keeping the existing four-target ceiling.
         MenuBlurSlot slot = hudBlurSlots[index];
         if (slot != null) return slot;
         try (Render2DState state = Render2DState.capture()) {
@@ -1621,8 +1433,8 @@ public class Blur implements Shape {
             return 0.0f;
         }
 
-        double deltaTime = (currentTime - lastSpeedCheckTime) / 1000.0; // seconds
-        if (deltaTime < 0.05) { // Update every 50ms minimum
+        double deltaTime = (currentTime - lastSpeedCheckTime) / 1000.0;
+        if (deltaTime < 0.05) {
             return cachedPlayerSpeed;
         }
 
@@ -1630,7 +1442,7 @@ public class Blur implements Shape {
         double dy = playerPos.y - lastPlayerY;
         double dz = playerPos.z - lastPlayerZ;
         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        cachedPlayerSpeed = (float) (distance / deltaTime); // blocks per second
+        cachedPlayerSpeed = (float) (distance / deltaTime);
 
         lastPlayerX = playerPos.x;
         lastPlayerY = playerPos.y;
@@ -1694,7 +1506,6 @@ public class Blur implements Shape {
         if (region != null) {
             RenderSystem.disableScissor();
         }
-        // Ensure we finish writing to the target FBO for this pass
         target.endWrite();
     }
 
@@ -1757,9 +1568,6 @@ public class Blur implements Shape {
     }
 
     private long computeMenuBlurRegionKey(BlurRegion region) {
-        // Ignore sub-two-pixel animation jitter. Radius changes are tracked
-        // separately with a tolerance, while real movement/resizing still
-        // invalidates the cached backdrop immediately.
         long key = region.x >> 1;
         key = key * 31L + (region.y >> 1);
         key = key * 31L + (region.width >> 1);
@@ -1797,8 +1605,6 @@ public class Blur implements Shape {
         }
 
         private BlurRegion expand(float radius, int framebufferWidth, int framebufferHeight) {
-            // The visible region already includes the two-pixel softness guard. Expanding its
-            // clipped bounds matches recomputing the transform with the additional blur margin.
             int margin = Math.max(0, (int) Math.ceil(radius));
             int left = Math.max(0, x - margin);
             int bottom = Math.max(0, y - margin);
@@ -1808,7 +1614,6 @@ public class Blur implements Shape {
         }
     }
 
-    /** Pure CPU metadata; no GL resources, world ticks, or per-widget wall-clock queries. */
     private static final class HudBlurCache {
         private final BlurRegion[][] regions = new BlurRegion[MENU_BLUR_CACHE_SLOTS][MAX_PREPARED_HUD_KAWASE_REGIONS];
         private final BlurRegion[][] writes = new BlurRegion[MENU_BLUR_CACHE_SLOTS][MAX_PREPARED_HUD_KAWASE_REGIONS];
@@ -1863,7 +1668,6 @@ public class Blur implements Shape {
                     if (write.intersects(writes[slot][i])) overlaps++;
                 }
                 if (overlaps == 0 && counts[slot] == regions[slot].length) overlaps = 1;
-                // Pack non-conflicting results before opening an unused full-screen target.
                 if (overlaps < bestOverlaps || (overlaps == bestOverlaps
                         && (overlaps == 0 ? counts[slot] > counts[best] : lastUse[slot] < lastUse[best]))) {
                     best = slot;
@@ -1877,8 +1681,6 @@ public class Blur implements Shape {
         private void discardOverlapping(int slot, BlurRegion write) {
             int kept = 0;
             for (int i = 0; i < counts[slot]; i++) {
-                // Include the actual full-resolution write guard, not just the requested rectangle.
-                // Even same-radius overlapping passes can have different intermediate edge pixels.
                 if (write.intersects(writes[slot][i])) continue;
                 regions[slot][kept] = regions[slot][i];
                 writes[slot][kept] = writes[slot][i];
@@ -1893,11 +1695,8 @@ public class Blur implements Shape {
         }
 
         private void remember(int slot, int mode, float radius, BlurRegion region, BlurRegion write) {
-            // Invalidation happens BEFORE drawing. Results within one prepared radius group
-            // may overlap safely: all stages have freshly computed tap coverage.
             int kept = counts[slot];
             if (kept == regions[slot].length) {
-                // Bounded metadata overflow evicts one oldest region, not all 32 prepared regions.
                 System.arraycopy(regions[slot], 1, regions[slot], 0, --kept);
                 System.arraycopy(writes[slot], 1, writes[slot], 0, kept);
                 System.arraycopy(modes[slot], 1, modes[slot], 0, kept);
@@ -1911,7 +1710,6 @@ public class Blur implements Shape {
         }
     }
 
-    /** Phase-preserving throttle: 120 Hz does not degrade to 72 Hz on a 144 FPS render loop. */
     private static final class HudRefreshClock {
         private long interval;
         private long next;
@@ -1940,7 +1738,6 @@ public class Blur implements Shape {
     private static final class MenuBlurSlot {
         private final Framebuffer framebuffer;
         private long regionKey = Long.MIN_VALUE;
-        /** Revision of the snapshot this slot's blur was produced from. */
         private long sourceRevision = Long.MIN_VALUE;
         private long lastRefreshNs = 0L;
         private long lastUseNs = 0L;

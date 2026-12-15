@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Real render/input regressions; only synthetic, non-persisted settings are changed. */
 public final class SettingsRowHeightClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -126,7 +125,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         context.waitTicks(8);
         float expanded = context.computeOnClient(client -> component(next).y - component(background).y);
         context.runOnClient(client -> background.setValue(false));
-        // A direct setting change can precede the menu's next idle repaint.
         context.waitFor(client -> component(next).y - component(background).y < expanded);
         context.runOnClient(client -> {
             float collapsed = component(next).y - component(background).y;
@@ -303,7 +301,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             AbstractSettingComponent row = component(setting);
             AbstractComponent control = child(row, "settingComponent");
-            // SettingComponent draws/hit-tests an 11px square without assigning its size fields.
             float controlHeight = 11.0F;
             float controlWidth = 11.0F;
             near(control.y + controlHeight / 2, centerY(row), "group opener is centered");
@@ -475,7 +472,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         return row.y + row.height / 2;
     }
 
-    // Read rendered child geometry without widening production APIs for tests.
     private static AbstractComponent child(Object owner, String name) {
         return (AbstractComponent) field(owner.getClass(), name, owner);
     }

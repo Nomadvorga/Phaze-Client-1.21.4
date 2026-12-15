@@ -12,8 +12,6 @@ import vorga.phazeclient.implement.features.modules.other.PackPreviewRenderer;
 
 @Mixin(PackListWidget.ResourcePackEntry.class)
 public abstract class ResourcePackEntryPreviewMixin {
-    // Vanilla draws the icon and its controls first, then the name/description.
-    // Replace only that final text section, preserving all pack actions.
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/OrderedText;III)I"),
             cancellable = true, require = 1)

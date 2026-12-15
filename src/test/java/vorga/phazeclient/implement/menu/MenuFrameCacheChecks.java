@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Exercises refresh decisions and real CPU-side matrix/scissor ownership, with no GPU device. */
 public final class MenuFrameCacheChecks {
     private static int checks;
 

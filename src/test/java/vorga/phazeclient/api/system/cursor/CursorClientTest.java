@@ -26,7 +26,6 @@ import vorga.phazeclient.implement.menu.components.implement.settings.ValueCompo
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
-/** Uses real screen/widget mixins, mouse callbacks and GLFW rather than a mocked cursor manager. */
 public final class CursorClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {

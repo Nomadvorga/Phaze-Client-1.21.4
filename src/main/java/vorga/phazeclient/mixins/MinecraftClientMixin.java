@@ -1,8 +1,3 @@
-/*
- * Includes ported logic from the "hitrange" mod by uku3lig (uku),
- * https://github.com/uku3lig/hitrange, MIT License. See per-method
- * comments below for attribution.
- */
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -37,20 +32,10 @@ import vorga.phazeclient.implement.features.modules.other.HitRange;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
-/**
- * Consolidated mixin for {@link MinecraftClient}, merging the previous
- * six sibling mixins (NoGlow, HitRange, FastExp, Framebuffer, DoAttack,
- * FakeFps). Each original injector is preserved with a unique
- * {@code phaze$} method name; shadow fields are combined.
- */
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientMixin {
     @Unique
     private boolean phaze$redirectingMainMenuInRender;
-
-    // ---------------------------------------------------------------
-    // Shared shadows
-    // ---------------------------------------------------------------
 
     @Shadow private int itemUseCooldown;
 
@@ -60,15 +45,10 @@ public abstract class MinecraftClientMixin {
 
     @Shadow public Screen currentScreen;
 
-    // ---------------------------------------------------------------
-    // NoGlow: cancel hasOutline when toggle is on
-    // ---------------------------------------------------------------
-
     @Inject(method = "hasOutline(Lnet/minecraft/entity/Entity;)Z",
             at = @At("HEAD"),
             cancellable = true)
     private void phaze$skipGlowOutline(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        // An outline layer drawn into GUI buffers paints a solid silhouette over the doll.
         if (PaperDollRenderer.isDrawing()) {
             cir.setReturnValue(false);
             return;
@@ -81,13 +61,6 @@ public abstract class MinecraftClientMixin {
             cir.setReturnValue(false);
         }
     }
-
-    // ---------------------------------------------------------------
-    // HitRange: per-tick nearest-player snapshot
-    //
-    // Ported from the "hitrange" mod by uku3lig (MIT). See file header
-    // for original copyright and the modifications notice.
-    // ---------------------------------------------------------------
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void phaze$updateHitRangeNearest(CallbackInfo ci) {
@@ -163,15 +136,10 @@ public abstract class MinecraftClientMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // FastExp: let vanilla count down from a successful throw.
-    // ---------------------------------------------------------------
-
     @WrapOperation(method = "doItemUse", require = 1, at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/network/ClientPlayerInteractionManager;interactItem(Lnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/util/Hand;)Lnet/minecraft/util/ActionResult;"))
     private ActionResult phaze$experienceBottleCooldown(ClientPlayerInteractionManager manager, PlayerEntity player,
             Hand hand, Operation<ActionResult> original) {
-        // The last bottle may disappear during interactItem.
         boolean bottle = player.getStackInHand(hand).isOf(Items.EXPERIENCE_BOTTLE);
         ActionResult result = original.call(manager, player, hand);
         if (bottle && result instanceof ActionResult.Success && FastExp.getInstance().isEnabled()) {
@@ -179,10 +147,6 @@ public abstract class MinecraftClientMixin {
         }
         return result;
     }
-
-    // ---------------------------------------------------------------
-    // Framebuffer: redirect render-layer rebinds to the innermost HUD capture
-    // ---------------------------------------------------------------
 
     @Inject(method = "getFramebuffer", at = @At("HEAD"), cancellable = true)
     private void phaze$redirectFramebufferToBatchCapture(CallbackInfoReturnable<Framebuffer> cir) {
@@ -200,10 +164,6 @@ public abstract class MinecraftClientMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // DoAttack: notify ReachHud on air-swing
-    // ---------------------------------------------------------------
-
     @Inject(method = "doAttack", at = @At("HEAD"))
     private void phaze$reachHudAirSwingReset(CallbackInfoReturnable<Boolean> cir) {
         ReachHud reachHud = ReachHud.getInstance();
@@ -214,10 +174,6 @@ public abstract class MinecraftClientMixin {
             reachHud.notifyAirSwing();
         }
     }
-
-    // ---------------------------------------------------------------
-    // FakeFps: rewrite getCurrentFps + the static field
-    // ---------------------------------------------------------------
 
     @Inject(method = "getCurrentFps", at = @At("HEAD"), cancellable = true)
     private void phaze$fakeFps(CallbackInfoReturnable<Integer> cir) {

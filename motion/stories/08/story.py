@@ -39,7 +39,6 @@ def stamp(x,y,rows,pal,z=3,flip=False):
             if a!='.':box(x+(-i-1 if flip else i)*z,y+j*z,z,z,pal[a])
 def heart(x,y,z):stamp(x-4.5*z,y,'.kkk.kkk./kwwwkrrrk/kwrrrrrrk/krrrrrrrk/.krrrrrk./..krrrk../...krk.../....k....',dict(k=K,r=R,w=W),z)
 def animal(x,y,z,kind,run=0,happy=False,flip=False,reach=0):
-    # paws, ringed tail, scarf and head have independent motion
     a,b,c,h={'panda':('#ff7739','#b4382e','#633034',M),'cat':('#8893e0','#525190','#34385c','#ff5764'),'bear':('#ffe3aa','#da8d54','#874033','#fe6985')}[kind]
     f=-1 if flip else 1
     def part(i,j,w,l,col,edge=0):
@@ -118,7 +117,6 @@ def train(x):
             animal(q,386,3.45,'bear',happy=t>6.43,flip=True,reach=4 if t>5 else 0);tile(q-54,382,108,8,'#79ece4')
     tile(x-80,336,11,24,R);box(x-78,339,6,12,W)
 def chase():
-    # Train moves at 5 m/s. Relative displacement is the integral of the speed difference.
     u=ramp(2.7,3.7);v=3+4*u;lead=2*min(t,2.7)+2*u-2*u*u-2*max(0,t-3.7)
     x=220+11*lead+98*max(0,t-8.45)
     scroll=33*t+22*u*u+44*max(0,t-3.7)-77*max(0,t-8.45)

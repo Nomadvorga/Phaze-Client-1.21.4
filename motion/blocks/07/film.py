@@ -37,7 +37,6 @@ def tint(c,f):return tuple(min(255,round(v*f)) for v in ImageColor.getrgb(c))
 colors=dict(turf='#8ed748',rock='#645792',soil='#a86042',aqua='#23cec0',berry='#ed5087',gold='#fba934',basalt='#433a64',azure='#3686ff',ruby='#ef3453',lime='#89e962',wood='#b56939')
 @lru_cache(None)
 def block(mat,w,seed):
-    # Front, top and recessed right face share an eight-texel grid.
     im=Image.new('RGBA',(int(w*1.4)+4,int(w*1.4)+4));pen=ImageDraw.Draw(im);rng=random.Random(seed*71+13);p=w/8
     for side in range(3):
         def point(i,j):
@@ -90,7 +89,6 @@ def clouds():
             h=[12,22,34,22,12][j];rect(x+j*21,y-h,22,h,'#ddffff');rect(x+j*21,y,22,6,'#afdbf2')
 skins=[('#05dbbd','#126583','#995030','#ef9d64','#271e3c','#4a3053'),('#ff5086','#842357','#ce7948','#ffce94','#602437','#ac3547'),('#3594ff','#343389','#a85e48','#ffba80','#24172c','#533053'),('#ffb526','#b45126','#843f33','#c2784d','#321a30','#70374a')]
 def actor(x,y,k,face=1,walk=0,hand=0,joy=0,p=5):
-    # Pixel coordinates: hip at y=-12, neck at -24. Each joint has a local transform.
     a,b,shade,skin,hair,glint=skins[k];y+=1.6*sin(6*T+k)
     def part(u,v,ang):
         co=cos(ang);si=sin(ang)
@@ -133,7 +131,6 @@ def island(x,y,w):
         for i in range(w-j):cube(x+i*40+j*20,y+40*j,['turf','soil','rock'][j],40,i+j)
 def en():
     clouds();island(-52,433,4);island(237,433,4)
-    # Both sides race to the center. The pink bridge is broken mid-stride.
     for i,a in enumerate([.65,1.13,4.7]):
         if T>=a:cube(108+i*40,433-18*hop(a,a+.22),'aqua',40,i)
         burst(130+40*i,430,a,sea)
@@ -194,7 +191,6 @@ def ru():
         if y-lift>203:rect(100,y-lift,160,12,dark)
     for i in range(6):cube(58+i*40,174,'basalt',40,i)
     for i in range(2):cube(129+69*i,178,'lime' if T>[5.17,2.11][i] else 'ruby',28)
-    # Two switches light two matching locks, then the gate rolls up.
     for i in range(9):
         for j in range(2):cube(40*i,443+40*j,'rock',40,i+j)
     for i,x in enumerate([42,258]):

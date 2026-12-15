@@ -6,7 +6,6 @@ const pop=(n:number)=>out(n/16)+.18*Math.sin(cl(n/22)*Math.PI);
 function word(s:string,y:number,w:number,size:number,c=paper,r=0,x=540){return <g transform={`translate(${x} ${y}) rotate(${r})`}><text textAnchor="middle" fontFamily="Impact, sans-serif" fontSize={size} fill={c} stroke={ink} strokeWidth={12} paintOrder="stroke" textLength={w} lengthAdjust="spacingAndGlyphs" style={{filter:'drop-shadow(4px 9px 0px #211935)'}}>{s}</text></g>}
 function star(x:number,y:number,s:number,c=paper){return <path transform={`translate(${x} ${y}) scale(${s})`} fill={c} d="M0 -60L10 -11 48 0 10 10 0 60 -10 10 -48 0 -10 -10Z"/>}
 function burst(x:number,y:number,t:number){return t>=0&&t<35&&<g transform={`translate(${x} ${y})`}>{seq(14).map(i=><g key={i} transform={`rotate(${i*25.7}) translate(0 ${-80-out(t/35)*(200+60*(i%3))})`}>{star(0,0,1-t/35,i%2?gold:paper)}</g>)}</g>}
-// Three cut-paper jewels and a folded gold bar
 const shapes=['M-180 -45L-92 -145H92L180 -45 0 161Z','M-180 16L-140 -83 83 -128 168 -70 187 25 -85 102Z','M-130 -90L-65 -156H65L130 -90V90L65 156H-65L-130 90Z'];
 function loot(i:number,x:number,y:number,s:number,r=0,h=1){return <g transform={`translate(${x} ${y}) rotate(${r}) scale(${s} ${s*h})`} strokeLinejoin="round">
  <path d={shapes[i]} fill={ink} stroke={ink} strokeWidth={47} transform="translate(5 13)"/><path d={shapes[i]} fill={['#43dfec',gold,'#3ee58a'][i]} stroke={paper} strokeWidth={19}/>

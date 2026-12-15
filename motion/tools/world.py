@@ -9,7 +9,6 @@ from geometry import Boxes, out, smooth, mix, ramp, pose, rgb
 
 def palette(frame, timings):
     tones = [
-        # Light, horizon, zenith, sunlight
         ((.025,1.,.62), (.20,.58,.9), (.028,.116,.342), (.44,.23,-1.)),
         ((.024,.9,1.), (.38,.66,.92), (.011,.071,.31), (.44,.24,-1.)),
         ((1.,.20,.07), (1.28,.283,.093), (.23,.013,.041), (.37,.159,-1.)),
@@ -24,7 +23,6 @@ def palette(frame, timings):
 
 def stadium(boxes, travel, dash, tint, glow):
     rng = Random(805)
-    # The arena is periodic so the running camera can track a stationary rig.
     for sign in [-1, 1]:
         for k in range(49):
             x = (k*1.4-travel+31)%68.6-31
@@ -78,7 +76,6 @@ def duel(boxes, f, timing, vertical, uniforms):
     dt = f-blow
     first = blow==hit
     recovery = 86 if first else 29
-    # Hold the pose over the first four frames of contact, then ease out in slow motion.
     t = ramp(4 if first else 1,recovery,dt)
     knock = out(0,.49,t)*(1-smooth(.66,1.,t)) if first else sin(t*pi)**.8
     if blow == combo[-1]:
@@ -98,7 +95,6 @@ def duel(boxes, f, timing, vertical, uniforms):
     tint = mix(rgb('05caa1'),rgb('ee1223'),.77*red)
     stadium(boxes,move*1.6,0,tint,f*.05)
     sparks(boxes, t**.79, 122 if first else 74, (.216,1.55,.18), ['ff243a','ff5a27','fff6c0','ff0205','ff2222'], blow+250)
-    # Shot / reverse shot / tracking wide, with a short dolly into the first hit.
     if f<32:
         u=out(0,46,f)
         centre=np.add(hero,[.09,1.847-.246*u,.02])
@@ -269,7 +265,6 @@ def flight(boxes, f, timing, vertical, uniforms):
         lane += q*.50
     position = [lane,.14*abs(gait)**1.4+.014,-travel]
     player(boxes,position,pi,f, gait=gait, lean=.27, show_cape=True, wind=.72+.18*cos(f*.12))
-    # A highlighted block, rising light column and orbiting particles mark the goal.
     if f >= timing['waypoint']:
         pulse=out(864,883,f)
         for side in [-1,1]:

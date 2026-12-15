@@ -22,11 +22,6 @@ import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
-/**
- * Menu layers share the HUD framebuffer lifecycle and own their refresh schedule. Content is refreshed on
- * input, animation deadlines, published-data invalidation, or at most every 250 ms while idle.
- * A live island splits cached content into the original under/island/over draw order.
- */
 public final class MenuFrameCache {
     static final long IDLE_REFRESH_NANOS = 250_000_000L;
     static final long INPUT_SETTLE_NANOS = 150_000_000L;
@@ -45,7 +40,6 @@ public final class MenuFrameCache {
     private FrameTarget target;
     private Island island;
 
-    /** Pure refresh policy, also exercised without a renderer or GPU. */
     static final class State {
         private long key, version, epoch, repaintAtNanos, liveUntilNanos;
         private boolean valid, settling;
@@ -84,7 +78,6 @@ public final class MenuFrameCache {
         }
     }
 
-    // 1.21.4 draws immediately. GlStateManagerScissorMixin mirrors the effective pixel clip.
     record Clip(boolean enabled, int x, int y, int width, int height) {
         static Clip current() {
             return new Clip(GuiClipState.isEnabled(), GuiClipState.boxX(), GuiClipState.boxY(),
@@ -130,11 +123,9 @@ public final class MenuFrameCache {
             run(context, context.getMatrices(), Clip::apply, () -> flush(context), BatchedRectangle::discardPending);
         }
 
-        // Separate the GPU operations so the real stack and failure paths can be exercised headlessly.
         void run(DrawContext context, MatrixStack matrices, Consumer<Clip> apply, Runnable drain, Runnable discard) {
             Clip outer = Clip.current();
             long parentDeadline = FrameRepaint.deadline();
-            // Preserve Entry's normal-normalization flag as well as both matrices.
             int depth = matrices.stack.size();
             matrices.stack.addLast(transform.copy());
             try {
@@ -161,7 +152,6 @@ public final class MenuFrameCache {
 
     static void setEnabled(boolean value) { enabled = value; }
 
-    /** Safe on a reload thread; each owner releases old targets before its next render. */
     public static void onResourcesReloaded() {
         resources.incrementAndGet();
         FrameRepaint.invalidate();
@@ -174,7 +164,6 @@ public final class MenuFrameCache {
         onResourcesReloaded();
     }
 
-    /** One live preview at its original place in the draw order; the callback must resolve current data. */
     public static void island(DrawContext context, Consumer<DrawContext> draw) {
         MenuFrameCache cache = capturing;
         if (cache == null || cache.island != null) {
@@ -322,7 +311,6 @@ public final class MenuFrameCache {
 
     private void disposeLayers() {
         if (target == null) return;
-        // Deleting an FBO unbinds the caller's target, including on resource reload.
         try (Render2DState ignored = Render2DState.capture()) {
             try { under.cleanup(); }
             finally { over.cleanup(); }

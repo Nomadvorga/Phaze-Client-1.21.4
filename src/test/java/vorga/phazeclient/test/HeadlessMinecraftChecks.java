@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 
-/** Applies Fabric's normal mapped-package access repair, without starting a game/GL context. */
 public final class HeadlessMinecraftChecks extends ClassLoader {
     private HeadlessMinecraftChecks(ClassLoader parent) { super(parent); }
 

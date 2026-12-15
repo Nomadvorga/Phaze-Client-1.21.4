@@ -66,7 +66,6 @@ def sea(reunion):
         if abs(x-sun)<rng.random()*53:c=rng.choice([gold,'#da807c',cream])
         box(x,y,w,1+i%2,c)
     if reunion:
-        # The lighthouse beam sweeps over the approaching boat.
         box(36,226,38,130,cream)
         for y in (245,290,335):box(36,y,38,19,'#ef6853')
         box(62,226,12,130,'#833c61');box(28,219,54,8,ink);box(38,195,34,24,gold)

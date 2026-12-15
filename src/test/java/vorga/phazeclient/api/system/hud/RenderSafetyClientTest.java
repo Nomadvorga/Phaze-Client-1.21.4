@@ -19,7 +19,6 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.Arrays;
 
-/** GL-context regression fixture. Root suite registers this client-gametest entrypoint. */
 public final class RenderSafetyClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -96,7 +95,6 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     BatchedHudBuffer.INSTANCE.blit();
                     expected.assertCurrent("blit");
 
-                    // An injected error after beginScope must not poison future nesting or height state.
                     BatchedRectangle.beginScope();
                     try {
                         throw injected;
@@ -112,7 +110,6 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     try (BuiltBuffer built = builder.end()) { check(built.getDrawParameters().vertexCount() == 4, "tessellator usable after capture failure"); }
 
                     HudRenderLifecycle.cleanup();
-                    // Shutdown/reload can interrupt an unfinished child. Disposal must unwind it first.
                     try (HudCapture batch = BatchedHudBuffer.INSTANCE.openCapture();
                          HudCapture child = nested.openCapture();
                          HudCapture inner = grandchild.openCapture()) {

@@ -1,4 +1,3 @@
-# uv run --with pillow --with numpy python render.py [preview]
 from pathlib import Path
 import random,sys,wave,subprocess
 from math import sin, cos, pi
@@ -59,7 +58,6 @@ def tex(kind,seed=0):
 
 @lru_cache(None)
 def block(k,s,seed,top):
-    # Parallel projection. Sample the pixel texture independently for each face.
     w=s//3;h=s//6;im=Image.new('RGBA',(s+w,s+h));skin=tex(k,seed);im.paste(skin.resize((s,s),N),(0,h))
     side=ImageEnhance.Brightness(skin).enhance(.53).resize((w,s),N)
     for i in range(w):im.paste(side.crop((i,0,i+1,s)),(s+i,h-round(h*i/w)))
@@ -71,7 +69,6 @@ def cube(x,y,k,s=64,seed=0,top=''):
 
 @lru_cache(None)
 def skin(role,part,side,blink):
-    # Unscaled front skin: head 8x8, torso 8x12, sleeves and legs 4x12.
     a,b,h,hair,skin,shade=[('#1c6382','#1fc8bf','#89fff1','#432639','#ec9b66','#c46749'),('#962e5a','#f35174','#ffbd5c','#50263d','#ffbf89','#de825b'),('#5842ac','#9865ed','#ffca58','#251d36','#b96447','#884438')][role]
     w=8 if part in ['head','torso'] else 4;l=8 if part=='head' else 12;img=Image.new('RGBA',(w+2,l+1));p=ImageDraw.Draw(img)
     def b1(x,y,w,h,c):p.rectangle((x,y+1,x+w-1,y+h),c)
@@ -153,7 +150,6 @@ def confetti(start):
 
 def library():
     opened=smooth(5,6.12);walk=smooth(0,1.56);look=smooth(2.46,3.46);use=smooth(4.32,4.7)-smooth(4.88,5.17)
-    # The double bookcase retracts sideways, revealing a candlelit alcove.
     rim(146,224,128,192,'#361e43',4)
     for i in range(2):
         for j in range(3):cube(148+i*55,235+j*55,'brick',55,i+j)
@@ -196,7 +192,6 @@ def disco():
             for j in range(3):
                 x=i*52-18-j*19;y=423+j*16
                 d.polygon([(x,y),(x+50,y),(x+32,y+14),(x-18,y+14)],[aqua,'#b35be8',pink,sun,'#407ade'][(i+j+int(t*4))%5])
-    # Show the three notes, then repeat them on the actual target blocks.
     active=[i for i,a in enumerate(times) if t>=a];idx=min(2,len(active));aim=120+141*smooth(2.25,3.16)-128*smooth(3.53,4.18)+64*smooth(4.53,5.23)
     for i in range(3):
         x=101+i*64;cube(x,279,'lamp',64,5,'metal');col=[pink,sun,aqua][i];lit=any(i==pattern[k] and a<=t<a+.52 for k,a in enumerate([.48,1.13,1.78])) or any(i==pattern[k] for k in active)

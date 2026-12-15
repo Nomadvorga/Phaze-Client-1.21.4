@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** Real shader/FBO checks on deterministic images, without a world, network actions or user configs. */
 public final class HudBlurClientTest implements FabricClientGameTest {
     private static final ShaderProgramKey KAWASE = new ShaderProgramKey(Identifier.of("phaze", "core/blur_dual_kawase"),
             VertexFormats.POSITION, Defines.EMPTY);
@@ -104,7 +103,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                                 HudBlurPlanner.scale(region, width, height, result.textureWidth, result.textureHeight), 1,
                                 "grouped blur equals full-image kernel at radius " + radius);
                     }
-                    // Screen UVs must work for both even and odd sizes with direct half-resolution sampling.
                     mask(result, maskResult, width, height, 0, 0.0F);
                     mask(reference, maskReference, width, height, 0, 0.0F);
                     byte[] fullExpected = read(maskReference), fullActual = read(maskResult);
@@ -118,7 +116,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     compare(read(maskReference), read(maskResult), width, new HudBlurPlanner.Rect(0, 0, width, height), 1,
                             "bounded fine filter equals its five-tap reference");
                 }
-                // Both algorithm boundaries must converge to the same image from either side.
                 ShaderProgram boundaryShader = RenderSystem.setShader(KAWASE);
                 passes.invoke(blur, boundaryShader, reference, 8.001F, List.of(whole));
                 mask(input, maskReference, width, height, 4, 1.0F);
@@ -176,7 +173,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     "moving HUD gets a freshly computed fallback, not historical pixels");
             check(GL11C.glGetError() == GL11C.GL_NO_ERROR, "blur stages leave no GL error");
         } finally {
-            // Blur owns the injected input/half/quarter buffers and any lazily allocated slots.
             blur.cleanup();
             for (Framebuffer framebuffer : new Framebuffer[]{reference, result, fine, maskReference, maskResult}) framebuffer.delete();
         }
@@ -282,7 +278,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         try (BuiltBuffer built = builder.end()) { BufferRenderer.drawWithGlobalProgram(built); }
     }
 
-    /** Synthetic 17-widget prepass A/B, not game FPS. Query readback is outside CPU timing. */
     private void benchmarkSubmissions() throws Exception {
         Blur blur = new Blur();
         SimpleFramebuffer input = framebuffer(1920, 1080), half = framebuffer(960, 540);

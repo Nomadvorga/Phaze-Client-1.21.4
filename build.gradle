@@ -18,10 +18,6 @@ tasks.named('remapJar') {
 repositories {
     mavenCentral()
     maven { url 'https://jitpack.io' }
-    // Modrinth Maven - hosts Sodium jars for compile-time references.
-    // We only need Sodium's public renderer classes at compile time
-    // (DefaultChunkRenderer, RenderRegion, ChunkShaderInterface) for
-    // the optional Sodium-compat mixin; no Sodium code is bundled.
     maven {
         url 'https://api.modrinth.com/maven'
         content {
@@ -45,15 +41,8 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    // Sodium 0.6.13+mc1.21.4 - compile-only, no runtime bundling.
-    // Pulled in so the optional Sodium-compat mixin
-    // (sodium.DefaultChunkRendererChunkAnimatorMixin) can compile
-    // against Sodium's public renderer classes. At runtime the mixin
-    // is only loaded when FabricLoader reports Sodium as present
-    // (see PhazeMixinPlugin), so users without Sodium are unaffected.
     modCompileOnly "maven.modrinth:sodium:mc1.21.4-0.6.13-fabric"
 
-    // Immutable Modrinth version IDs; optional compatibility code only, never bundled.
     compileOnly('maven.modrinth:iris:Ca054sTe') { transitive = false }
     compileOnly('maven.modrinth:reeses-sodium-options:KoUrx3jJ') { transitive = false }
 
@@ -73,7 +62,6 @@ dependencies {
     }
 }
 
-// One deterministic stamp, generated only when sources/resources actually change.
 def startupFingerprintDir = layout.buildDirectory.dir('generated/startup-resources')
 tasks.register('generateStartupFingerprint') {
     def sources = files(fileTree('src/main/java'), fileTree('src/main/resources') {
@@ -133,7 +121,6 @@ tasks.named('processResources') {
 
 sourceSets.test.java.srcDir('scripts')
 
-// Dedicated GL runs select their fixtures without changing the normal client suite.
 tasks.named('processTestResources') {
     def blurOnly = project.hasProperty('hudBlurOnly')
     def textureFilterOnly = project.hasProperty('textureFilterOnly')
@@ -199,7 +186,6 @@ tasks.named('processTestResources') {
             }
         }
     } else {
-        // Dedicated benchmarks/GPU controls are listed before the last entry.
         filesMatching('fabric.mod.json') {
             filter { String line ->
                 line.contains('StartupCacheClientTest') || line.contains('BenchmarkClientTest') || line.contains('ThreeDSkinsGpuClientTest') || line.contains('CosmeticsCrowdClientTest') ? null : line
@@ -251,7 +237,6 @@ tasks.register('verifyMessenger', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.menu.components.implement.other.MessengerChecks'
-    // The device key and client id are written here, never into the player's real files.
     def sandbox = layout.buildDirectory.dir('messenger-check').get().asFile
     workingDir = sandbox
     environment 'APPDATA', sandbox.absolutePath
@@ -271,7 +256,6 @@ tasks.register('verifyWaypoints', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.waypoints.WaypointChecks'
-    // The store writes Phaze/files/waypoints.json relative to the working directory here.
     def sandbox = layout.buildDirectory.dir('waypoint-check').get().asFile
     workingDir = sandbox
     doFirst { sandbox.mkdirs() }
@@ -334,13 +318,11 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
 }
 
 tasks.named('verifyProjectileQueries', JavaExec) {
-    // Vanilla registries need the same package-access repair Fabric performs after Yarn remapping.
     mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
     args 'vorga.phazeclient.implement.features.modules.other.ProjectileQueryChecks'
 }
 
 tasks.named('verifyChunkAnimation', JavaExec) {
-    // ChunkPos initializes vanilla chunk-generation registries; use Fabric's package-access repair.
     mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
     args 'vorga.phazeclient.implement.features.modules.other.ChunkAnimatorChecks'
 }
@@ -375,7 +357,6 @@ tasks.named('check') {
     dependsOn tasks.named('verifyMenuLocalization')
 }
 
-// Optional graphical smoke run. Its packs, options and configs stay under build/.
 loom {
     mods {
         phazePreviewTests {
@@ -509,7 +490,6 @@ loom {
     }
 }
 
-// Provide six local faces even in a fresh test directory. Reuse the same ZIP on warm runs.
 def startupPanorama = tasks.register('startupPanorama', Zip) {
     destinationDirectory = layout.buildDirectory.dir('startup-cache-client-test/Phaze/Panoramas')
     archiveFileName = 'startup-check.zip'
@@ -536,8 +516,6 @@ java {
     }
 }
 
-// Keep desktop Windows/macOS and Linux x86-64/aarch64 natives byte-for-byte.
-// These are the explicitly unsupported JNA native targets, not Java API classes.
 def excludedJnaPlatforms = [
     'aix-ppc', 'aix-ppc64', 'sunos-sparc', 'sunos-sparcv9', 'sunos-x86', 'sunos-x86-64',
     'freebsd-x86', 'freebsd-x86-64', 'freebsd-aarch64', 'openbsd-x86', 'openbsd-x86-64',
@@ -614,7 +592,6 @@ tasks.register('verifyReleaseArtifact') {
                     throw new GradleException("Unexpected release entry: ${name}")
                 }
             }
-            // Verify retained natives against the exact runtime JNA dependency, not an allowlist alone.
             int checkedNatives = 0
             configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') }.each { dependency ->
                 new java.util.zip.ZipFile(dependency).withCloseable { original ->
@@ -637,7 +614,6 @@ tasks.register('verifyReleaseArtifact') {
 }
 tasks.named('check') { dependsOn tasks.named('verifyReleaseArtifact') }
 
-// configure the maven publication
 publishing {
     publications {
         mavenJava(MavenPublication) {
@@ -645,6 +621,5 @@ publishing {
         }
     }
 
-    // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
     repositories {}
 }

@@ -2,11 +2,8 @@ package vorga.phazeclient.implement.cosmetics;
 
 import java.util.List;
 
-/** Explicit metadata for the bundled Blockbench models; local files are never discovered. */
 public final class CosmeticsCatalog {
-    // Permanent Phaze IDs: high nibble = slot, low byte = item. Never renumber or reuse.
     private static final List<Definition> ENTRIES = List.of(
-            // Wings
             new Definition(0x101, "amber_monarch_wings", "Amber_Monarch_Wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
             new Definition(0x102, "angel_wings", "angel_wings.bbmodel",
@@ -22,7 +19,6 @@ public final class CosmeticsCatalog {
             new Definition(0x107, "small_angel_wings", "small_angel_wings.bbmodel",
                     CosmeticsState.CosmeticType.WING, Category.WINGS, ""),
 
-            // Hats
             new Definition(0x201, "beanie_snow", "beanie_snow.bbmodel",
                     CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
             new Definition(0x202, "bunny", "bunny.bbmodel",
@@ -59,12 +55,10 @@ public final class CosmeticsCatalog {
             new Definition(0x211, "devil", "devil.bbmodel",
                     CosmeticsState.CosmeticType.HAT, Category.HATS, ""),
 
-            // Hand effects
             new Definition(0x401, "dark_flame", "dark_flame.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
             new Definition(0x402, "void_rings", "void_rings.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
             new Definition(0x403, "spectral_mist", "spectral_mist.bbmodel", CosmeticsState.CosmeticType.HAND_EFFECT, Category.HAND_EFFECTS, ""),
 
-            // 27 Custom 64x64 Animated Cosmetics
             new Definition(0x108, "clockwork_brass_wings", "clockwork_brass_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             new Definition(0x109, "origami_paper_wings", "origami_paper_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             new Definition(0x10a, "abyssal_jellyfish_wings", "abyssal_jellyfish_wings.bbmodel", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
@@ -101,7 +95,6 @@ public final class CosmeticsCatalog {
             new Definition(0xd02, "oversized_cozy_hoodie", "oversized_cozy_hoodie.bbmodel", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
             new Definition(0xd03, "captain_coat_cape", "captain_coat_cape.bbmodel", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
 
-            // Winter and New Year
             bundled(0x10b, "snowflake_ice_crystal_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x10c, "peppermint_candy_cane_ribbon_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x10d, "icicle_mantle_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
@@ -130,7 +123,6 @@ public final class CosmeticsCatalog {
             bundled(0x506, "wooden_sleigh_runner_boots", CosmeticsState.CosmeticType.BOOTS, Category.BOOTS, ""),
             bundled(0xd05, "ugly_christmas_sweater_jacket", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
 
-            // Spring and tropical summer
             bundled(0x10e, "cherry_blossom_petal_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x10f, "stained_glass_sunburst_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x702, "wooden_surfboard_backpack", CosmeticsState.CosmeticType.BACK, Category.BACK_WINGS, "back_attachment"),
@@ -159,7 +151,6 @@ public final class CosmeticsCatalog {
             bundled(0x508, "sprouting_spring_vine_boots", CosmeticsState.CosmeticType.BOOTS, Category.BOOTS, ""),
             bundled(0xd07, "sleeveless_light_denim_vest", CosmeticsState.CosmeticType.JACKET, Category.JACKETS, "body_attachment"),
 
-            // Autumn, magic and space
             bundled(0x111, "autumn_maple_leaf_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x112, "astral_constellation_wings", CosmeticsState.CosmeticType.WING, Category.WINGS, "back_attachment"),
             bundled(0x703, "traditional_paper_kite_back", CosmeticsState.CosmeticType.BACK, Category.BACK_WINGS, "back_attachment"),

@@ -14,7 +14,6 @@ import vorga.phazeclient.base.util.ServerUtil;
 
 import java.util.Locale;
 
-/** Manually selects an existing hotbar item; never transfers or uses items. */
 public final class AutoSwap extends Module {
     private static final AutoSwap INSTANCE = new AutoSwap();
     private static final int HOTBAR_SIZE = 9;
@@ -26,7 +25,6 @@ public final class AutoSwap extends Module {
             .selected("Sphere -> Totem");
 
     private AutoSwap() {
-        // Keep the id and saved setting names compatible with existing configs.
         super("autoswap", "Auto Swap", ModuleCategory.UTILITIES);
         keybind.setFullWidth(true);
         swapType.setFullWidth(true);
@@ -44,7 +42,6 @@ public final class AutoSwap extends Module {
     @Override public boolean isCanBind() { return false; }
     @Override public boolean isServerAllowed() { return ServerUtil.isAutoSwapSupported(); }
 
-    /** Called by the keyboard handler only for a manual key press. */
     public void activateDirectSwap() {
         if (!isEnabled() || !canActivateInGame() || !isServerAllowed()) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -60,7 +57,6 @@ public final class AutoSwap extends Module {
             target = findHotbarSlot(mc, selected, second);
         }
         if (target >= 0) {
-            // Vanilla synchronizes the selected hotbar slot. Inventory contents stay unchanged.
             mc.player.getInventory().selectedSlot = target;
         } else {
             mc.player.sendMessage(Text.literal("[Phaze] ").append(Text.literal(Lang.RU.equals(Lang.getActive())

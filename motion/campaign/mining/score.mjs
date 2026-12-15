@@ -17,7 +17,6 @@ function play(frame,len,amp,fn,pan=0){
 function gem(f,key,v=.16,p=0){
   for(let j=0;j<4;j++)play(f+j*8,1.1,v*.36**j,t=>Math.min(1,t*520)*Math.exp(-6*t)*(sin(hz(key)*t)+.35*sin(hz(key)*2.01*t)+.22*sin(hz(key)*3.95*t)),j%2?-.5:p);
 }
-// 180 BPM. Sixteenth-note pulse synth over a half-time break.
 for(let q=0;q<144;q++){
   const f=q*5,b=q%16,bar=q>>4,root=[38,34,38,36,34,36,38,41,38][bar];
   if(f>=155&&f<210||f>690)continue;

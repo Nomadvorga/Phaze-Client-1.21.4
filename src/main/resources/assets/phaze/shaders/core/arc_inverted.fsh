@@ -24,7 +24,6 @@ void main() {
     float angle = (atan(centerPos.y, centerPos.x) + PI);
     float angleAlpha = smoothstep(angle, angle - smoothThresh, startAngle - 0.1) * smoothstep(angle, angle + smoothThresh, endAngle + 0.1);
 
-    // Р‘РµР»С‹Р№ С†РІРµС‚ РґР»СЏ РёРЅРІРµСЂСЃРёРё
     fragColor = vec4(1.0, 1.0, 1.0, bandAlpha * angleAlpha);
 }
 

@@ -43,7 +43,6 @@ public final class WeatherChanger extends Module {
         return isEnabled();
     }
 
-    /** Resolves the rain intensity used by visual rendering only. */
     public static float visualRain(float original) {
         return INSTANCE.isWeatherOverrideActive() ? INSTANCE.getRainGradient() : original;
     }

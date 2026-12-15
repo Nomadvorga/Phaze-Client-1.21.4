@@ -1,10 +1,3 @@
-/**
- * Zoom module - zoom functionality
- * Code from ok-boomer by glisco (MIT License)
- * Copyright (c) 2022 glisco
- * https://modrinth.com/mod/ok-boomer
- */
-
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.minecraft.util.Identifier;
@@ -55,7 +48,6 @@ public final class Zoom extends Module {
     private Zoom() {
         super("zoom", "Zoom", ModuleCategory.OTHER);
         
-        // Set full width for settings
         keybind.setFullWidth(true);
         hold.setFullWidth(true);
         cinematicCamera.setFullWidth(true);
@@ -98,7 +90,6 @@ public final class Zoom extends Module {
         return false;
     }
 
-    // Settings getters
     public float getCurrentZoomLevel() {
         currentZoomLevel = sanitizeZoomLevel(currentZoomLevel);
         return currentZoomLevel;
@@ -199,15 +190,11 @@ public final class Zoom extends Module {
     public static void setZoomActive(boolean active) {
         zoomActive = active;
         
-        // Resume Zoom logic
         if (!active && Zoom.getInstance().isResumeZoom()) {
-            // Save zoom level when disabling
             savedZoomLevel = sanitizeZoomLevel(currentZoomLevel);
         } else if (active && Zoom.getInstance().isResumeZoom()) {
-            // Restore zoom level when enabling
             currentZoomLevel = sanitizeZoomLevel(savedZoomLevel);
         } else if (active && !Zoom.getInstance().isResumeZoom()) {
-            // Reset to default zoom when enabling without Resume Zoom
             currentZoomLevel = sanitizeZoomLevel(Zoom.getInstance().getDefaultZoom());
         } else if (!active) {
             currentZoomLevel = sanitizeZoomLevel(currentZoomLevel);

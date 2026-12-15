@@ -45,7 +45,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.LongAdder;
 
-/** Client-side renderer for the curated Blockbench wing and head-cosmetic catalog. */
 public final class CosmeticsRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeCosmetics");
     private static final Map<String, CachedModel> MODELS = new HashMap<>();
@@ -161,7 +160,6 @@ public final class CosmeticsRenderer {
         return rawDistSq / (zoom * zoom);
     }
 
-    /** Capture the final world projection after FOV/zoom mods have changed it. */
     public static void beginWorldFrame(org.joml.Matrix4f view, org.joml.Matrix4f projection,
                                        net.minecraft.client.render.Camera camera, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -339,7 +337,6 @@ public final class CosmeticsRenderer {
                 allowPreview ? 0 : state.limbAmplitudeMultiplier);
     }
 
-    /** Shares the visibility gate with vanilla equipment features so hidden wings cannot hide elytra. */
     public static boolean shouldRenderRemoteWings(PlayerEntity player) {
         if (player == null || Settings.getInstance().hidesOtherCosmetic(CosmeticsState.CosmeticType.WING)) return false;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -370,9 +367,6 @@ public final class CosmeticsRenderer {
         model.animate("idle", nearLod ? animationTime() : effectiveAnimationTime(effectiveDistSq, animationTime()));
         matrices.push();
         try {
-            // Normalize the authored vertical bounds around the same point on
-            // the upper back: wing packs differ in how far their feathers
-            // extend above/below their hinge.
             model.transformToAttachment(matrices, 0.0F,
                     model.attachmentYForVisualCenter(wingCenterY(entry)),
                     0.14F + entry.attachmentDepthAdjustment(),
@@ -402,10 +396,6 @@ public final class CosmeticsRenderer {
         model.animateMovement(effectiveAnimationTime(effectiveDistSq, animationTime()), movement);
         matrices.push();
         try {
-            // Blockbench cosmetics use either a player-rig base near Y=30 or an
-            // origin-local head_attachment marker. Both pivots align with the
-            // top of the vanilla head; placing them at the head origin drops
-            // the hat over the eyes.
             model.transformToAttachment(matrices, 0.0F, -0.5F, 0.0F,
                     1.0F, true, 0.0F);
             long started = PROFILE_RENDER_COSTS ? System.nanoTime() : 0L;
@@ -423,7 +413,6 @@ public final class CosmeticsRenderer {
     }
 
     private static float wingCenterY(CosmeticsState.CosmeticEntry entry) {
-        // Long tentacles pull visualCenter down, lifting the coral crown into the head unless lowered.
         return "abyssal_jellyfish_wings".equals(entry.name()) ? 0.48F : 0.20F;
     }
 
@@ -609,8 +598,6 @@ public final class CosmeticsRenderer {
         }
 
         private Vec3d follow(Vec3d center, Vec3d target, double ease, double dt) {
-            // Carry translation with the interpolated owner. Only a change of heading
-            // should rotate the companion around them, even while strafing or diving.
             double x = position.x - lastCenter.x, z = position.z - lastCenter.z;
             double tx = target.x - center.x, tz = target.z - center.z;
             double dot = x * tx + z * tz;
@@ -648,7 +635,6 @@ public final class CosmeticsRenderer {
         }
     }
 
-    /** Companions follow the owner's body while trail stamps stay fixed in world space. */
     public static void renderWorldCosmetics(MatrixStack matrices, VertexConsumerProvider consumers,
                                             net.minecraft.client.render.Camera camera, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -667,7 +653,6 @@ public final class CosmeticsRenderer {
         double dt = Math.min(.1, elapsed);
         companionFrame = now;
         double time = companionTime += elapsed;
-        // Only players drawn in this entity pass can contribute a companion.
         for (PlayerRenderContext context : PLAYER_CONTEXTS.values()) {
             PlayerEntity owner = context.player;
             if (context.frame != worldFrame || !context.allowed || owner == player || owner.isSpectator() || owner.isInvisibleTo(player)) {
@@ -723,11 +708,9 @@ public final class CosmeticsRenderer {
         if (!paused && (!footsteps || player.isOnGround())
                 && trailState.lastPosition.squaredDistanceTo(pos) >= motion.spacing * motion.spacing
                 && (trailState.stamps.isEmpty() || time - trailState.stamps.getLast().born >= motion.interval)) {
-            // Spawn behind the stride, including while strafing or walking backwards.
             double dx = pos.x - trailState.lastPosition.x, dz = pos.z - trailState.lastPosition.z;
             if (dx * dx + dz * dz > .0025) yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             double heading = Math.toRadians(yaw);
-            // Sample once in the stride's frame so existing stamps never jump on turns.
             var random = java.util.concurrent.ThreadLocalRandom.current();
             double side = motion.spread == 0 ? 0 : random.nextDouble(-motion.spread, motion.spread);
             double height = motion.height();
@@ -746,8 +729,6 @@ public final class CosmeticsRenderer {
         while (!trailState.stamps.isEmpty() && trailState.stamps.getFirst().born <= time - motion.lifetime) trailState.stamps.removeFirst();
     }
 
-    // Iris may queue even opaque player skins until the end of the entity pass.
-    // Blend after those buffers have reached the framebuffer, with depth testing still on.
     public static void drawTrails(WorldRenderContext context) {
         drawTrail(context, LOCAL_TRAIL);
         for (PlayerRenderContext owner : PLAYER_CONTEXTS.values()) {
@@ -869,7 +850,6 @@ public final class CosmeticsRenderer {
     private static final CosmeticsState.CosmeticType[] ARM_TYPES = {
             CosmeticsState.CosmeticType.GLOVES, CosmeticsState.CosmeticType.HAND_EFFECT, CosmeticsState.CosmeticType.JACKET};
 
-    /** Uses the arm pose that vanilla just rendered, including its first-person roll. */
     public static void renderFirstPersonArm(MatrixStack matrices, VertexConsumerProvider consumers, int light,
                                             net.minecraft.client.model.ModelPart arm, boolean right) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -903,16 +883,10 @@ public final class CosmeticsRenderer {
         renderPreview(selection, alpha, 0.0F, renderer);
     }
 
-    /** Makes preview selection, alpha and GUI body yaw visible to renderer hooks. */
     public static void renderPreview(String selection, float alpha, float bodyYaw, Runnable renderer) {
         renderPreview(selection, alpha, bodyYaw, true, false, null, renderer);
     }
 
-    /**
-     * Scopes GUI-only options without changing the player's inventory, skin or saved cosmetics.
-     * hideEquipped suppresses the other equipped slots; the selected cosmetic stays visible.
-     * A null heldItem retains the player's items; EMPTY explicitly previews empty hands.
-     */
     public static void renderPreview(String selection, float alpha, float bodyYaw,
                                      boolean hideEquipped, boolean highlight,
                                      ItemStack heldItem, Runnable renderer) {
@@ -953,13 +927,11 @@ public final class CosmeticsRenderer {
                 && selection.equalsIgnoreCase(preview.selection);
     }
 
-    /** Called after vanilla populates a fresh player render state; never edits the entity. */
     public static boolean applyPreviewRenderState(AbstractClientPlayerEntity player,
                                                 PlayerEntityRenderState state) {
         PreviewOptions preview = PREVIEW.get();
         MinecraftClient client = MinecraftClient.getInstance();
         if (preview == null || client == null || player != client.player || preview.heldItem == null) return false;
-        // A detached standing pose, independent of the player's current look, movement or action.
         state.bodyYaw = 180.0F;
         float idleTime = previewIdleTime();
         state.age = idleTime * 20.0F;
@@ -1016,7 +988,6 @@ public final class CosmeticsRenderer {
                 Math.max(0.0F, Math.min(1.0F, alpha)));
     }
 
-    /** Draws cosmetics on Steve; hats use a close portrait and wings face the back. */
     public static boolean renderCatalogWingBatched(DrawContext context, String selection,
                                                    float x, float y, float width, float height) {
         CosmeticsState.CosmeticEntry entry = resolve(selection);
@@ -1026,7 +997,6 @@ public final class CosmeticsRenderer {
         return renderCatalogMannequin(context, entry, model, x, y, width, height);
     }
 
-    /** Detached classic Steve rig: cards never borrow the local player's skin or equipment. */
     private static boolean renderCatalogMannequin(DrawContext context, CosmeticsState.CosmeticEntry entry,
                                                   BlockbenchWingModel cosmetic,
                                                   float x, float y, float width, float height) {
@@ -1048,7 +1018,6 @@ public final class CosmeticsRenderer {
         mannequin.leftLeg.visible = true;
         mannequin.rightPants.visible = true;
         mannequin.leftPants.visible = true;
-        // Keep the inside arm faces off the side planes of the torso at card scale.
         mannequin.rightArm.roll = .065F;
         mannequin.leftArm.roll = -.065F;
         mannequin.rightArm.yaw = 0.0F;
@@ -1203,7 +1172,6 @@ public final class CosmeticsRenderer {
                     -0.42F, 0.42F, 0.14F, 1.28F, -0.24F, 0.30F, -10.0F, 32.0F, 0.88F, 0.65F, 0.15F);
             case NECK -> {
                 if ("shoulder_owl_pet".equalsIgnoreCase(entry.name())) {
-                    // Owl faces -Z on Steve's right (-X) shoulder; yaw 158 frames Steve's face + owl's face.
                     yield unionWithBounds(cosmetic.attachedBounds(0.0F, 0.0F),
                             -0.45F, 0.38F, -0.55F, 0.45F, -0.30F, 0.28F, -8.0F, 158.0F, 0.90F, 0.0F, 0.0F);
                 }
@@ -1242,12 +1210,10 @@ public final class CosmeticsRenderer {
                                   float fill, float targetY, float targetZ) { }
 
     private static float previewIdleTime() {
-        // Keep float precision without a discontinuity in the slow periodic poses.
         return (System.nanoTime() % 62_831_853_071_796L) / 1_000_000_000.0F;
     }
 
     private static double animationTime() {
-        // Reduce to each clip's duration in double precision before sampling float curves.
         return worldFrameActive && PREVIEW.get() == null ? frameAnimationTime
                 : (System.nanoTime() - ANIMATION_EPOCH_NANOS) / 1_000_000_000.0D;
     }
@@ -1271,12 +1237,10 @@ public final class CosmeticsRenderer {
         counter.totalNanos.add(System.nanoTime() - started);
     }
 
-    /** Test-only player-render profile, enabled only by the client benchmark. */
     public static void resetRenderCosts() {
         if (PROFILE_RENDER_COSTS) RENDER_COSTS.clear();
     }
 
-    /** CPU time spent emitting each cosmetic during real player rendering. */
     public static Map<String, RenderCost> renderCostSnapshot() {
         if (!PROFILE_RENDER_COSTS) return Map.of();
         Map<String, RenderCost> snapshot = new HashMap<>();
@@ -1411,7 +1375,6 @@ public final class CosmeticsRenderer {
         });
     }
 
-    /** Only this handoff may upload prepared assets. Models and capes share the frame budget. */
     public static synchronized int uploadPrewarmed(int budget) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (budget <= 0 || client == null) return 0;
@@ -1439,7 +1402,6 @@ public final class CosmeticsRenderer {
                 LOG.error("Failed to upload prewarmed cosmetic {}", asset, error);
             } finally {
                 if (!installed) {
-                    // A failed registration may already own shared textures or GPU buffers.
                     if (asset instanceof PreparedModel prepared) prepared.model.close();
                     else asset.close();
                 }

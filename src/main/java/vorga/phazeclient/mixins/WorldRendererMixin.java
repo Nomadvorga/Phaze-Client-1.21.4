@@ -1,8 +1,3 @@
-/*
- * Includes ported logic from the "hitrange" mod by uku3lig (uku),
- * https://github.com/uku3lig/hitrange, MIT License. See per-method
- * comments below for attribution.
- */
 package vorga.phazeclient.mixins;
 
 import net.minecraft.block.BlockState;
@@ -54,34 +49,10 @@ import net.minecraft.client.render.VertexFormats;
 import net.minecraft.util.math.Box;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
-/**
- * Consolidated mixin for {@link WorldRenderer}, merging:
- * <ul>
- *   <li>WeatherChanger sky opacity</li>
- *   <li>MotionBlur (frame-pair matrix capture on {@code render})</li>
- *   <li>HitRange (self-circle on {@code renderEntities} TAIL) -
- *       ported from <a href="https://github.com/uku3lig/hitrange">uku's
- *       hitrange</a> mod (MIT)</li>
- *   <li>World-overlay frame capture (drawn after the world pass)</li>
- *   <li>BlockOverlay (outline tint + filled face draw)</li>
- * </ul>
- * The Sodium-incompatible {@code WorldRendererChunkAnimatorMixin} stays
- * in its own file because PhazeMixinPlugin gates it on the absence of
- * Sodium; merging it here would either disable Phaze's other features
- * under Sodium or fail to apply at all.
- */
 @Mixin(WorldRenderer.class)
 public abstract class WorldRendererMixin {
 
-    // ---------------------------------------------------------------
-    // HitRange shadows
-    // ---------------------------------------------------------------
-
     @Shadow @Final private EntityRenderDispatcher entityRenderDispatcher;
-
-    // ---------------------------------------------------------------
-    // MotionBlur unique state
-    // ---------------------------------------------------------------
 
     @Unique private final Matrix4f phaze$prevModelView = new Matrix4f();
     @Unique private final Matrix4f phaze$prevProjection = new Matrix4f();
@@ -91,16 +62,11 @@ public abstract class WorldRendererMixin {
     @Unique private boolean phaze$motionHistoryValid;
     @Unique private Object phaze$lastScreen;
 
-    // Sky frame-graph callback in Yarn 1.21.4.
     @ModifyExpressionValue(method = "method_62215", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/world/ClientWorld;getRainGradient(F)F"), require = 1)
     private float phaze$skyRain(float original) {
         return WeatherChanger.visualRain(original);
     }
-
-    // ---------------------------------------------------------------
-    // MotionBlur: capture matrix pair around the render frame
-    // ---------------------------------------------------------------
 
     @Inject(method = "render", at = @At("HEAD"), require = 1)
     private void phaze$motionBlurSetMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
@@ -110,12 +76,6 @@ public abstract class WorldRendererMixin {
         MinecraftClient client = MinecraftClient.getInstance();
         Object currentScreen = client == null ? null : client.currentScreen;
         if (currentScreen != phaze$lastScreen) {
-            // Opening/closing a Screen can change the camera/FOV and the
-            // framebuffer path without rendering a comparable world frame.
-            // Do not use the pre-GUI matrix pair for the first frame after the
-            // transition: that produces a full-screen motion streak over
-            // world-space text and HUD-adjacent overlays until F3+T rebuilds
-            // the post-effect state.
             phaze$lastScreen = currentScreen;
             phaze$motionHistoryValid = false;
         }
@@ -154,10 +114,6 @@ public abstract class WorldRendererMixin {
         phaze$prevProjection.set(phaze$currentProjection);
         phaze$prevCameraPos.set(phaze$currentCameraPos);
     }
-
-    // ---------------------------------------------------------------
-    // HitRange (self-circle) — ported from uku's hitrange mod (MIT).
-    // ---------------------------------------------------------------
 
     @Inject(method = "renderEntities", at = @At("TAIL"))
     private void phaze$renderCompanions(MatrixStack matrices, VertexConsumerProvider.Immediate immediate,
@@ -226,10 +182,6 @@ public abstract class WorldRendererMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // FT helper / Snowball / Predictions overlay layers
-    // ---------------------------------------------------------------
-
     @Redirect(
             method = {
                     "getEntityOutlinesFramebuffer",
@@ -249,16 +201,9 @@ public abstract class WorldRendererMixin {
         try {
             return handle.get();
         } catch (NullPointerException ignored) {
-            // A deferred third-party buffer may outlive its FrameGraph pass.
-            // Falling back to the currently bound target is safe and matches
-            // the null-handle behavior used by vanilla's render phases.
             return null;
         }
     }
-
-    // ---------------------------------------------------------------
-    // BlockOverlay: outline tint + filled face draw
-    // ---------------------------------------------------------------
 
     @ModifyArg(method = "renderTargetBlockOutline",
             at = @At(value = "INVOKE",
@@ -314,10 +259,6 @@ public abstract class WorldRendererMixin {
         float fillAlphaScale = ((fillColor >>> 24) & 0xFF) / 255.0F;
         int opaqueRgb = 0xFF000000 | (fillColor & 0x00FFFFFF);
 
-        // Match Predictions: subtract the camera while still in double
-        // precision, then emit small camera-relative float vertices.
-        // Casting absolute world coordinates first breaks the fill far
-        // from spawn.
         shape.forEachBox((minX, minY, minZ, maxX, maxY, maxZ) ->
                 Render3DUtil.vertexBoxFill(matrices,
                         WorldOverlayRenderer.buffer(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR, 1, true),

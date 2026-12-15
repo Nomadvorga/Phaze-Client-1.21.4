@@ -22,36 +22,13 @@ import org.lwjgl.opengl.GL33C;
 import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryUtil;
 
-/**
- * One deferred stream of rounded rects, MSDF glyphs/icons and plain textured quads, drawn with a
- * single instanced {@code phaze:core/gui_batched} call in exact submission order.
- *
- * <p>Every primitive is one 116-byte instance; the vertex shader expands it into its quad. All a
- * primitive needs travels with it: geometry, SDF or MSDF parameters, a texture slot and the scissor
- * box active at submission ({@link GuiClipState}). Overlap, scissor changes and per-string shader
- * parameters therefore never split the batch. It is drained only before foreign draws and
- * framebuffer work, and when a ninth texture is needed.</p>
- */
 public final class GuiBatch {
     public static final int KIND_RECT = 0;
     public static final int KIND_MSDF = 1;
     public static final int KIND_TEXTURE = 2;
-    /** Quad UVs rotated a quarter turn, as {@code UiMsdfIconAtlas} legacy-oriented icons are. */
     public static final int UV_SWAP = 1 << 7;
     private static final int MAX_TEXTURES = 8;
 
-    /*
-     * Instance layout (offset: attribute):
-     *   0  Geom0         origin.xy, edge-s.xy        (GUI space, after the CPU matrix)
-     *  16  Geom1         edge-t.xy, z, meta          (meta = kind | slot << 3 | flags)
-     *  32  Uv            u0, v0, u1, v1
-     *  48  Color0..3     RGBA8 at corners (s, t) = (0,0), (1,0), (0,1), (1,1)
-     *  64  ShapeA        rect: base.xy, size.xy | msdf: fade left, right, width, range
-     *  80  ShapeB        rect: corner radii     | msdf: fade strength l, r, thickness, smoothness
-     *  96  Params        rect: thickness, softness
-     * 104  OutlineColor  RGBA8
-     * 108  Clip          short4 min.xy, max.xy (framebuffer px, y-up)
-     */
     private static final int STRIDE = 116;
     private static final String[] ATTRIBUTES = {"Geom0", "Geom1", "Uv", "Color0", "Color1", "Color2", "Color3",
             "ShapeA", "ShapeB", "Params", "OutlineColor", "Clip"};
@@ -71,17 +48,12 @@ public final class GuiBatch {
     private GuiBatch() {
     }
 
-    /**
-     * Only binds the attribute names to locations 0..n at link time; instance attributes are
-     * configured by {@link #setupVertexArray}, so the vanilla element is a placeholder.
-     */
     private static VertexFormat attributeFormat() {
         VertexFormat.Builder builder = VertexFormat.builder();
         for (String name : ATTRIBUTES) builder.add(name, VertexFormatElement.POSITION);
         return builder.build();
     }
 
-    /** Instanced arrays are core in GL 3.3; Minecraft only guarantees 3.2. */
     public static boolean isAvailable() {
         Boolean value = supported;
         if (value == null) {
@@ -106,7 +78,6 @@ public final class GuiBatch {
         return data + (long) count++ * STRIDE;
     }
 
-    /** Slot for {@code texture}; drains the batch first when all eight slots hold other textures. */
     private static int slot(int texture) {
         for (int i = 0; i < textureCount; i++) {
             if (textures[i] == texture) return i;
@@ -116,10 +87,6 @@ public final class GuiBatch {
         return textureCount++;
     }
 
-    /**
-     * One rounded rect over the local box {@code (x0, y0, w, h)}; corner colors are given at
-     * (s, t) = (0,0), (1,0), (0,1), (1,1) with s along x and t along y.
-     */
     static void rect(Matrix4f m, float x0, float y0, float w, float h,
                      int color00, int color10, int color01, int color11,
                      float baseX, float baseY, float sizeX, float sizeY,
@@ -140,7 +107,6 @@ public final class GuiBatch {
         putClip(p + 108L);
     }
 
-    /** Run of MSDF quads; a {@code fadeWidth} of zero disables the label fade. Valid until the next batch call. */
     public static Run msdf(int texture, float range, float thickness, float smoothness,
                            float fadeLeft, float fadeRight, float fadeWidth,
                            float fadeLeftStrength, float fadeRightStrength) {
@@ -149,13 +115,11 @@ public final class GuiBatch {
                 fadeLeftStrength, fadeRightStrength, thickness, smoothness);
     }
 
-    /** Run of textured quads drawn like {@code POSITION_TEX_COLOR}: texture times color. */
     public static Run texture(int texture) {
         int slot = slot(texture);
         return RUN.begin(KIND_TEXTURE | slot << 3, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
-    /** Draws every pending primitive. Callers go through {@link BatchedRectangle#flush}. */
     static void draw() {
         int instances = count;
         int slots = textureCount;
@@ -180,11 +144,9 @@ public final class GuiBatch {
             RenderSystem.disableCull();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-            // Every instance carries its own clip.
             if (scissor) GlStateManager._disableScissorTest();
             ShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
             if (shader == null) {
-                // Later scopes stay closed, so every renderer falls back to its eager path.
                 supported = false;
                 System.err.println("[Phaze/GuiBatch] Disabled: shader " + SHADER_KEY + " failed to load");
                 return;
@@ -234,13 +196,11 @@ public final class GuiBatch {
         else ARBInstancedArrays.glVertexAttribDivisorARB(location, 1);
     }
 
-    /** Drops pending primitives without drawing them. */
     public static void discard() {
         count = 0;
         textureCount = 0;
     }
 
-    /** Releases the GL objects and the instance buffer; the next batch recreates them. */
     public static void close() {
         discard();
         if (vao != 0) {
@@ -255,7 +215,6 @@ public final class GuiBatch {
         }
     }
 
-    /** Origin and edge vectors of the local box under the affine GUI matrix, plus z and meta. */
     private static void putGeometry(long p, Matrix4f m, float x, float y, float w, float h, float z, int meta) {
         MemoryUtil.memPutFloat(p, m.m00() * x + m.m10() * y + m.m20() * z + m.m30());
         MemoryUtil.memPutFloat(p + 4L, m.m01() * x + m.m11() * y + m.m21() * z + m.m31());
@@ -281,12 +240,10 @@ public final class GuiBatch {
         MemoryUtil.memPutShort(p + 6L, GuiClipState.maxY());
     }
 
-    /** ARGB to the RGBA byte order of a little-endian int write. */
     private static int abgr(int argb) {
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 0xFF) | ((argb & 0xFF) << 16);
     }
 
-    /** Quads sharing one kind, texture slot and parameter set. */
     public static final class Run {
         private int meta;
         private float ax, ay, az, aw, bx, by, bz, bw;
@@ -305,10 +262,6 @@ public final class GuiBatch {
             return this;
         }
 
-        /**
-         * Quad over the local box {@code (x, y, w, h)}: u runs {@code u0..u1} along x and v
-         * {@code v0..v1} along y, or, with {@link #UV_SWAP}, u along y and v along x.
-         */
         public void quad(Matrix4f m, float x, float y, float w, float h, float z,
                          float u0, float v0, float u1, float v1, int color, int flags) {
             long p = reserve();

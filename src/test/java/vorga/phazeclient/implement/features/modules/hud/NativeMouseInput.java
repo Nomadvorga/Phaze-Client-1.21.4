@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWNativeWin32;
 
-/** Fabric's callbacks do not change GLFW's native button state; use this window's Win32 queue. */
 final class NativeMouseInput implements AutoCloseable {
     private final WindowsMouse mouse;
     private Pointer targetWindow;
@@ -37,8 +36,6 @@ final class NativeMouseInput implements AutoCloseable {
     }
 
     private void postButton(int action) {
-        // Dispatch through the real GLFW Win32 backend, never its private state
-        // or a global desktop click that could reach an installed client.
         int message = action == GLFW.GLFW_PRESS ? 0x0201 : 0x0202;
         Pointer buttons = action == GLFW.GLFW_PRESS ? new Pointer(1) : Pointer.NULL;
         if (!mouse.PostMessageW(targetWindow, message, buttons, new Pointer(24 | (24 << 16)))) {

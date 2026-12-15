@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-/** Passive observations only; all access is on the client/render thread. */
 public final class LowHealthOverlayProbe {
     public static final Identifier MASK = Identifier.of("phaze", "low_health_vignette_mask");
     private static final List<Frame> frames = new ArrayList<>();
@@ -137,7 +136,6 @@ public final class LowHealthOverlayProbe {
     }
 
     private static boolean insideWarning() {
-        // NativeImage also runs on resource-loading workers; don't attribute their work to this render.
         return Thread.currentThread() == clientThread && frame != null && frame.inWarning;
     }
 

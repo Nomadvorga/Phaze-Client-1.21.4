@@ -190,18 +190,10 @@ public class SelectComponent extends AbstractSettingComponent {
         float textY = MenuStyle.centerMsdfTextY(VALUE_TEXT_SIZE, boxY, SELECT_BOX_HEIGHT);
 
         String selectedName = setting.getSelected();
-        // Display values are localized through Lang while the
-        // underlying storage stays English. Settings still write
-        // and compare against canonical English keys (e.g.
-        // "Sphere -> Totem"), but the user reading Russian sees
-        // the translated label. The cycler's previousValue is
-        // also localized so the cross-fade animation mid-transition
-        // shows two localized labels rather than one raw key.
         String selectedDisplay = Lang.translate(selectedName);
         String previousDisplay = previousValue == null ? null : Lang.translate(previousValue);
 
         if (previousValue != null && progress < 1.0F) {
-            // Both values slide inside the box; a long one starts at its left edge, as it settles.
             ScissorManager scissor = Main.getInstance().getScissorManager();
             scissor.push(positionMatrix, textAreaX, boxY, textAreaWidth, SELECT_BOX_HEIGHT);
             try {

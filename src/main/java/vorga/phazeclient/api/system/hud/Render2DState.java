@@ -14,7 +14,6 @@ import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.system.MemoryStack;
 
-/** Render-thread-only state boundary. Join an existing pass instead of querying GL per primitive. */
 public final class Render2DState implements AutoCloseable {
     private static int depth;
     private static final Render2DState JOINED = new Render2DState(false);
@@ -66,7 +65,6 @@ public final class Render2DState implements AutoCloseable {
         texture1 = RenderSystem.getShaderTexture(1);
         texture2 = RenderSystem.getShaderTexture(2);
         activeTexture = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE);
-        // BufferRenderer binds sampler textures independently of RenderSystem's selected textures.
         for (int i = 0; i < bindings.length; i++) {
             GlStateManager._activeTexture(GL13C.GL_TEXTURE0 + i);
             bindings[i] = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D);
@@ -80,17 +78,14 @@ public final class Render2DState implements AutoCloseable {
         depth++;
     }
 
-    /** Always snapshot: framebuffer capture and offscreen refresh must restore their immediate caller. */
     public static Render2DState capture() { return new Render2DState(true); }
 
     public static boolean isDrawTarget(int framebuffer) {
         return GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) == framebuffer;
     }
 
-    /** Snapshot only for a standalone draw; HUD/menu primitives share their outer boundary. */
     public static Render2DState join() { return depth > 0 ? JOINED : capture(); }
 
-    /** True inside an outer boundary that restores GL state when it closes. */
     public static boolean isJoined() { return depth > 0; }
 
     @Override

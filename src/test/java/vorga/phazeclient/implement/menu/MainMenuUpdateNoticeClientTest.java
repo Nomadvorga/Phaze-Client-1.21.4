@@ -17,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Real native GUI rendering, mouse input, keyboard focus, locales, retry and persistent dismissal. */
 public final class MainMenuUpdateNoticeClientTest implements FabricClientGameTest {
     private static int checks;
     private static final UpdateCandidate CANDIDATE = new UpdateCandidate("99.1", "1.21.4", "PhazeClient-test.jar",

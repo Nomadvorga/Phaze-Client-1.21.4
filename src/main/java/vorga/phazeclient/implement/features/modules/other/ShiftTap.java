@@ -11,7 +11,6 @@ public final class ShiftTap extends Module {
     private static final int MIN_DURATION = 10;
     private static final int MAX_DURATION = 200;
 
-    // Settings
     public final SectionSetting generalSection = new SectionSetting("General");
     public final ValueSetting sneakDuration = new ValueSetting("Sneak Duration", "Duration of sneak in milliseconds")
             .range(MIN_DURATION, MAX_DURATION)

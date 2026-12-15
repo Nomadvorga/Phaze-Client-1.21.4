@@ -19,7 +19,6 @@ void main() {
     bool actor = props.y>.1;
     vec3 albedo = pow(paint,vec3(2.));
     if (props.w >= 10.) {
-        // Each cloth strip carries a continuous section of the Phaze mark.
         vec2 st = vec2(.5-localPos.x/(2.*bounds.x), props.w-10.-localPos.y/(2.*bounds.y*24.));
         vec2 mapUV = (st-vec2(.5,.44))*vec2(1.2,2.25)+.5;
         float glyph = texture(mark,clamp(mapUV,0.,1.)).r * step(max(abs(mapUV.x-.5),abs(mapUV.y-.5)),.5);

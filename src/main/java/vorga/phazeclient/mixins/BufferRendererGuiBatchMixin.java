@@ -9,10 +9,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 
-/**
- * Deferred menu rectangles and MSDF quads were submitted before any foreign draw (vanilla
- * widgets, items, entities), so they must reach the GPU before it.
- */
 @Mixin(BufferRenderer.class)
 public abstract class BufferRendererGuiBatchMixin {
     @Inject(method = "drawWithGlobalProgram", at = @At("HEAD"))

@@ -23,7 +23,6 @@ public class HudBuffer {
 
     public HudBuffer() { this(GL11C.GL_NEAREST); }
 
-    /** Only the isolated editor texture uses linear filtering for fractional translation/resize. */
     public HudBuffer(int textureFilter) {
         this.textureFilter = textureFilter;
         BUFFERS.add(this);
@@ -146,7 +145,6 @@ public class HudBuffer {
                     old.delete();
                 }
                 framebuffer = new SimpleFramebuffer(width, height, true);
-                // Native-resolution HUD caches must not soften text during composition.
                 framebuffer.setTexFilter(textureFilter);
                 lastScreenWidth = width;
                 lastScreenHeight = height;

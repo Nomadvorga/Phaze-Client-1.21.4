@@ -28,18 +28,6 @@ public class Rectangle implements Shape, QuickImports {
 
     @Override
     public void render(ShapeProperties shape) {
-        // Fast batched path: if a BatchedRectangle scope is open
-        // (currently entered for menu rendering only), defer this rect
-        // into the shared BufferBuilder instead of issuing its own
-        // BufferBuilder.begin -> 8 uniform sets -> drawWithGlobalProgram
-        // -> disableBlend cycle. Outside of a batching scope (HUD,
-        // standalone components, etc.) we keep the original eager path
-        // below so unrelated callers see no behavioral change. The
-        // batched path produces pixel-identical output - same SDF math,
-        // same gradient bilinear, same outline blend - because
-        // BatchedRectangle replicates Rectangle's per-rect math and
-        // the gui_batched shader's rect branch is a direct port of
-        // round.fsh with the uniforms reshaped as per-vertex attributes.
         if (BatchedRectangle.isBatching()) {
             BatchedRectangle.submit(shape);
             return;
@@ -69,14 +57,6 @@ public class Rectangle implements Shape, QuickImports {
 
         if (shader == null) return;
         shader.getUniformOrDefault("size").set(width, height);
-        // Use the cross-cutting active render-target FB height instead
-        // of the raw main-window value: while CardSnapshotCache has
-        // bound a card snapshot FBO, gl_FragCoord ranges over the
-        // small card box and the SDF location uniform must match.
-        // This eager path normally only runs when BatchedRectangle is
-        // disabled (Sodium / Iris claimed all GENERIC vertex slots),
-        // but FBO capture still routes through here in that fallback
-        // mode and would otherwise punch out every fragment.
         shader.getUniformOrDefault("location").set(pos.x, BatchedRectangle.getActiveFbHeight() - height - pos.y);
         shader.getUniformOrDefault("radius").set(round);
         shader.getUniformOrDefault("softness").set(softness);
@@ -87,10 +67,8 @@ public class Rectangle implements Shape, QuickImports {
         shader.getUniformOrDefault("color4").set(ColorUtil.redf(shape.getColor().w), ColorUtil.greenf(shape.getColor().w), ColorUtil.bluef(shape.getColor().w), ColorUtil.alphaf(ColorUtil.multAlpha(shape.getColor().w, alpha)));
         shader.getUniformOrDefault("outlineColor").set(ColorUtil.redf(shape.getOutlineColor()), ColorUtil.greenf(shape.getOutlineColor()), ColorUtil.bluef(shape.getOutlineColor()), ColorUtil.alphaf(ColorUtil.multAlpha(shape.getOutlineColor(), alpha)));
 
-        // Resolve shader and all uniforms before reserving tessellator memory.
         BufferBuilder buffer = Render2DBuffers.begin(VertexFormats.POSITION);
         try {
-            // Match the batched SDF quad's framebuffer-space AA padding.
             float pixelScale = Math.max(1.0E-4F, Math.min(Math.abs(size.x), Math.abs(size.y)));
             float geometryPad = Math.max(softness, Math.max(1.0F, softness) / pixelScale);
             drawEngine.quad(matrix4f, buffer, shape.getX() - geometryPad / 2.0F,

@@ -127,7 +127,6 @@ public final class CustomHudRenderer {
     private static final int HUD_PACK_DISPLAY = 27;
     private static final int HUD_BOSS_BAR = 28;
     private static final int RECT_HUD_COUNT = 29;
-    // Armor must never alias a rectangular HUD's blur state (27 is Pack Display).
     private static final int HUD_ARMOR_BLUR_SLOT = RECT_HUD_COUNT;
     private static final int HUD_SNAP_ARMOR = RECT_HUD_COUNT;
     private static final int HUD_SNAP_COUNT = RECT_HUD_COUNT + 1;
@@ -171,7 +170,6 @@ public final class CustomHudRenderer {
     private static final boolean[] HUD_SNAP_VALID = new boolean[HUD_SNAP_COUNT];
     private static final float[] HUD_LAYOUT_BASE_WIDTH = new float[HUD_SNAP_COUNT];
     private static final float[] HUD_LAYOUT_BASE_HEIGHT = new float[HUD_SNAP_COUNT];
-    // Match the existing dispatcher priority, including the non-rectangular Armor HUD.
     private static final int[] HUD_INPUT_ORDER = {HUD_FPS, HUD_CPS, HUD_REACH, HUD_SNAP_ARMOR, HUD_INVENTORY,
             HUD_SPRINT, HUD_COORDINATES, HUD_PING, HUD_KEYSTROKES, HUD_POTION, HUD_DAY_COUNTER, HUD_TIME,
             HUD_SESSION, HUD_MEMORY, HUD_TPS, HUD_COMBO, HUD_SERVER_ADDRESS, HUD_TRAP_TIMER,
@@ -256,34 +254,6 @@ public final class CustomHudRenderer {
     private static float hudHorizontalGuideLeft = 0.0f;
     private static float hudHorizontalGuideRight = 0.0f;
     private static final HudPassState PHAZE_HUD_PASS = new HudPassState();
-    /**
-     * Last observed {@link RectHudModule#hasActiveBackgroundBlur()} value per
-     * HUD instance. Used to detect the exact frame a HUD migrates between the
-     * batched-FBO pass and the direct-blur pass (or vice-versa) so we can
-     * force-invalidate {@link BatchedHudBuffer} and avoid the 1-frame
-     * disappear / black flash the user reported:
-     *
-     * <ul>
-     *   <li>Blur turned ON: the HUD was inside the cached FBO this frame
-     *       but is excluded from the next Pass 1 because it now belongs to
-     *       Pass 2. Without invalidation the cache keeps blitting the
-     *       no-blur version while Pass 2 also draws the blurred version on
-     *       top - briefly stamping two copies until the cache naturally
-     *       expires (up to {@code 1000/refreshRate} ms).</li>
-     *   <li>Blur turned OFF: the HUD just moved from Pass 2 (direct draw)
-     *       into Pass 1 (cache). Pass 1 may not run this frame because the
-     *       cache is still fresh from before the toggle, so the HUD is
-     *       absent from the cache AND skipped by Pass 2 -> 1 frame of
-     *       nothing.</li>
-     * </ul>
-     *
-     * <p>Identity-keyed because every HUD module is a process-wide
-     * singleton; we never want to coalesce two distinct HUD instances.
-     * {@code Object} key (not {@code RectHudModule}) so the same path
-     * also catches {@code ArmorHud}, which extends {@code Module}
-     * directly but exposes the same {@code hasActiveBackgroundBlur}
-     * surface.
-     */
     private static final Map<Object, Boolean> PHAZE_LAST_BLUR_STATE = new IdentityHashMap<>();
     private static float directionDisplayYaw = Float.NaN;
 
@@ -302,7 +272,6 @@ public final class CustomHudRenderer {
         PHAZE_HUD_PASS.reset();
         HudCursorRelay.reset();
         Blur.INSTANCE.beginCachedFrame();
-        // Disabled/invisible widgets must release their guard even on frames without a content capture.
         boolean editing = client != null && client.currentScreen instanceof ChatScreen
                 && client.options != null && !client.options.hudHidden;
         ChatScreen editor = editing ? (ChatScreen) client.currentScreen : null;
@@ -336,7 +305,6 @@ public final class CustomHudRenderer {
             int width = client.getWindow().getFramebufferWidth();
             int height = client.getWindow().getFramebufferHeight();
             if (guiScale != lastHudGuiScale || width != lastHudFramebufferWidth || height != lastHudFramebufferHeight) {
-                // Resize offsets belong to the old coordinate system. Cancel instead of jumping while held.
                 for (int index = 0; index < HUD_SNAP_COUNT; index++) clearHudInteraction(index);
                 selectIsolatedHud(-1);
                 Arrays.fill(HUD_SNAP_VALID, false);
@@ -356,9 +324,6 @@ public final class CustomHudRenderer {
             }
         }
 
-        // Animation clocks must advance at the display FPS, even when
-        // Exordium serves renderHotbar/ChatHud from a cached framebuffer and
-        // therefore skips those vanilla methods for this frame.
         ExordiumAnimationBridge.beginHudFrame(context);
         if (client != null && client.inGameHud != null) {
             if (BossBarHud.getInstance().isEnabled()) {
@@ -379,7 +344,6 @@ public final class CustomHudRenderer {
     }
 
     public static void renderFrame(DrawContext context) {
-        // Drain vanilla geometry before establishing our boundary (Exordium may own the target).
         try {
             context.draw();
         } catch (RuntimeException | Error failure) {
@@ -405,16 +369,9 @@ public final class CustomHudRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         boolean hudHidden = client == null || client.options == null || client.options.hudHidden;
 
-        // Operator announcements sit above everything else the HUD
-        // draws and are deliberately not suppressed by F1: they are
-        // the operator talking, not decoration.
         vorga.phazeclient.implement.menu.AnnouncementOverlay.render(context);
 
         if (!renderedThisFrame) {
-            // Capture the clean world/vanilla-HUD framebuffer at the one safe
-            // point shared by normal gameplay and open GUIs. Doing this before
-            // any Phaze FBO capture prevents live HUD blur from sampling the
-            // cleared/intermediate framebuffer used during Screen rendering.
             boolean hasActiveHudBlurThisFrame = !hudHidden && prescanBlurStateFlips();
             if (!hudHidden && hasActiveHudBlurThisFrame) {
                 context.draw();
@@ -427,63 +384,18 @@ public final class CustomHudRenderer {
                 BatchedHudBuffer.INSTANCE.invalidate();
                 renderHudInternal(context);
             } else if (shouldBypassHudBatchingForCurrentScreen(client)) {
-                // Vanilla pause/inventory/options screens with background blur
-                // run additional framebuffer passes after InGameHud. Rendering
-                // our HUDs directly on those screens avoids the cached-HUD FBO
-                // colliding with vanilla's blur pipeline while keeping every
-                // HUD feature visible and functional.
                 BatchedHudBuffer.INSTANCE.invalidate();
                 renderHudInternal(context);
             } else {
-                // Pre-scan EVERY HUD's blur state BEFORE we decide whether
-                // Pass 1 needs to refresh. The per-renderBufferedHud
-                // trackBlurStateChange that lives inside Pass 1 / Pass 2
-                // is too late to repair the THIS-frame visual: by the
-                // time it invalidates the cache, blit() has already
-                // stamped the previous frame's pre-flip HUD onto the
-                // main framebuffer, while Pass 2 then redraws the
-                // post-flip (blurred) version on top - that's the
-                // "imprinted" ghost the user reports across every HUD
-                // the first frame after a blur toggle (or any other
-                // setting change that crosses the hasActiveBackgroundBlur
-                // boundary). Walking the module list once here flips
-                // BatchedHudBuffer to dirty BEFORE shouldRefresh is
-                // sampled, so the cache is rebuilt on this frame and
-                // blit shows fresh content matching what Pass 2 draws.
                 int configuredRefreshRate = HudOptimizer.getInstance().refreshRate.getInt();
-                // Blur can request a higher cadence; never cap it at the data refresh.
                 int effectiveRefreshRate = HudRefreshPolicy.batch(configuredRefreshRate,
                         hasActiveHudBlurThisFrame, HudOptimizer.getInstance().blurBackgroundFps.getInt());
                 BatchedHudBuffer.INSTANCE.setTargetFps(effectiveRefreshRate);
 
-                // Input runs BEFORE capture and never submits content/blur or invalidates on motion.
                 PHAZE_HUD_PASS.run(HudPassState.Mode.LOGIC, () -> renderHudInternal(context));
                 boolean shouldRefresh = BatchedHudBuffer.INSTANCE.shouldRefresh(false);
 
-                // Refresh frames only: draw all HUDs in their original order,
-                // including blur, into the native-resolution batched FBO.
                 if (shouldRefresh) {
-                    // Flush vanilla's pending deferred draws onto the
-                    // REAL main framebuffer before we switch the bound
-                    // framebuffer to our FBO. {@code InGameHud.render}
-                    // is just {@code layeredDrawer.render}; each layer
-                    // (renderChat in particular) queues
-                    // {@code drawTextWithShadow} / {@code fill} into the
-                    // shared {@code DrawContext} buffer but never
-                    // flushes them itself - vanilla relies on a later
-                    // implicit flush. Without this explicit flush our
-                    // {@code context.draw()} inside the capture phase
-                    // (below) would dump ALL of vanilla's accumulated
-                    // chat draws into the captured FBO, where they get
-                    // stamped onto the throttled cache. On subsequent
-                    // frames the {@code BLIT} overlays that frozen chat
-                    // state - producing the dark "phantom rows" the
-                    // user reported above the live chat and the blink
-                    // when the cache rebuilds at the throttle interval
-                    // (30 ms by default) while real chat updates every
-                    // frame. Flushing here pushes vanilla's chat onto
-                    // the main framebuffer where it belongs, and the
-                    // FBO ends up containing ONLY our own HUD widgets.
                     context.draw();
                     boolean keepIsolatedBounds = isolatedHudIndex >= 0 && HUD_SNAP_VALID[isolatedHudIndex];
                     Arrays.fill(HUD_SNAP_VALID, false);
@@ -494,7 +406,6 @@ public final class CustomHudRenderer {
                             try {
                                 renderHudInternal(context);
                             } finally {
-                                // Also drain partial deferred geometry before abort restores the caller's FBO.
                                 context.draw();
                             }
                             capture.commit();
@@ -507,7 +418,6 @@ public final class CustomHudRenderer {
                 }
                 BatchedHudBuffer.INSTANCE.blit();
                 drawIsolatedHud(client);
-                // Handles, guides and key feedback stay live, but are never frozen inside either FBO.
                 float inverseGuiScale = 1.0F / Math.max(1.0F, (float) client.getWindow().getScaleFactor());
                 renderLiveKeystrokeAnimation(context, client, inverseGuiScale);
                 if (client.currentScreen instanceof ChatScreen) {
@@ -518,52 +428,20 @@ public final class CustomHudRenderer {
         }
         Blur.INSTANCE.endCachedFrame();
 
-        // Render zoom level outside of HUD check (always fresh, not batched)
         if (client != null && client.options != null && !client.options.hudHidden) {
-            // {@code Window.getScaledWidth/Height} returns the
-            // GUI-scale-aware coordinate space that {@code drawText}
-            // renders in. The previous version passed the raw
-            // framebuffer pixels which only happened to land in the
-            // right place at GUI scale 1; on scale 2/3/4 the text
-            // drifted off-centre and below the visible area. The
-            // user explicitly reported "show current zoom uezzhaet
-            // на 2 и более". Using the scaled coords keeps the
-            // overlay centred horizontally and 50px above the bottom
-            // edge regardless of the active GUI scale.
             float screenWidth = client.getWindow().getScaledWidth();
             float screenHeight = client.getWindow().getScaledHeight();
             renderZoomLevel(context, client, screenWidth, screenHeight);
         }
 
-        // Draw the resize readout on the real final framebuffer. Rendering it
-        // inside renderHudInternal lets HudOptimizer capture it into its FBO,
-        // where it can disappear or update only at the cache refresh rate.
         if (client != null && client.currentScreen instanceof ChatScreen) {
             ScaleSnapOverlay.render(context);
         }
 
-        // HUD blur uses temporary shader/framebuffer state. The vanilla
-        // screen is rendered after InGameHud, so leaving the blur shader or
-        // blend state active here makes pause/options buttons and text look
-        // blurred after leaving the HUD editor or opening a GUI.
         context.draw();
-        // Outer Render2DState restores the exact pre-Phaze state, not a guessed GUI baseline.
     }
 
     private static void renderHudInternal(DrawContext context) {
-        // First call within the current frame is responsible for global state
-        // updates that must run once per frame BEFORE per-HUD logic
-        // (delta-time, click tracking, guide reset). A second call (the
-        // blur-only pass after the batch blit) reuses the values computed
-        // during the first call to avoid double-tracking clicks / halving
-        // animation deltas.
-        //
-        // Last call is responsible for state updates that must run AFTER all
-        // HUD drag/resize detection has completed (wasMouseDown edge tracking
-        // and guide rendering). Because blur HUDs only run their drag logic in
-        // pass 2 (inBlurPass), updating wasMouseDown in pass 1 would short-
-        // circuit the press-edge detection for blur HUDs and prevent dragging
-        // them while chat is open.
         boolean firstCallThisFrame = !renderedThisFrame;
         boolean lastCallThisFrame = !PHAZE_HUD_PASS.isBatchPass();
         renderedThisFrame = true;
@@ -649,7 +527,6 @@ public final class CustomHudRenderer {
             int rightCps = RIGHT_CLICKS.size();
             
             if (cpsHud.rightClickCps.isValue()) {
-                // Show both left and right CPS: *left* | *right*
                 if (cpsHud.showCpsText.isValue()) {
                     if (cpsHud.reverseText.isValue()) {
                         return leftCps + " | " + rightCps + " CPS";
@@ -660,7 +537,6 @@ public final class CustomHudRenderer {
                     return leftCps + " | " + rightCps;
                 }
             } else {
-                // Show only left CPS
                 if (cpsHud.showCpsText.isValue()) {
                     if (cpsHud.reverseText.isValue()) {
                         return leftCps + " CPS";
@@ -684,12 +560,6 @@ public final class CustomHudRenderer {
                         BASE_WIDTH + 6.0f, BASE_HEIGHT));
         renderBufferedHud(context, ArmorHud.getInstance(), chatEditing, () ->
                 renderArmorHud(context, client, ArmorHud.getInstance(), chatEditing, mouseX, mouseY, mouseDown, getHudDelta(ArmorHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY));
-        // InventoryHud routes through the same buffered pipeline so
-        // HudOptimizer can park its 27-slot draw inside Pass 1's
-        // throttled FBO cache instead of redrawing every frame -
-        // the user reported it was the heaviest HUD on their
-        // machine, and the icon pass (drawItem x 27 + overlay
-        // submit) is exactly what the cache is meant to absorb.
         renderBufferedHud(context, InventoryHud.getInstance(), chatEditing, () ->
                 renderInventoryHud(context, client, InventoryHud.getInstance(), chatEditing, mouseX, mouseY, mouseDown,
                         getHudDelta(InventoryHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale,
@@ -714,8 +584,6 @@ public final class CustomHudRenderer {
                 renderRectHud(context, client, DayCounterHud.getInstance(), dayTextWrapped, HUD_DAY_COUNTER,
                         chatEditing, mouseX, mouseY, mouseDown, getHudDelta(DayCounterHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY,
                         getTextHudBaseWidth(client, dayTextWrapped), BASE_HEIGHT));
-        // Direction HUD temporarily disabled by request.
-        // TabEditor/NametagHud now affect vanilla TAB list and world nametags directly via dedicated mixins.
         String timeText = getTimeHudText(TimeHud.getInstance(), client);
         final String timeTextWrapped = wrapTextWithBrackets(timeText, TimeHud.getInstance());
         renderBufferedHud(context, TimeHud.getInstance(), chatEditing, () ->
@@ -767,30 +635,20 @@ public final class CustomHudRenderer {
             
             MovementSpeedHud module = MovementSpeedHud.getInstance();
             
-            // Calculate speed using distance between current and previous position (like soup)
             double speed = Math.sqrt(client.player.squaredDistanceTo(new Vec3d(client.player.prevX, client.player.prevY, client.player.prevZ))) * 20.0;
             
-            // If using ground speed only, calculate horizontal component
             if (module.onlyUseGroundSpeed.isValue()) {
                 double dx = client.player.getX() - client.player.prevX;
                 double dz = client.player.getZ() - client.player.prevZ;
                 speed = Math.sqrt(dx * dx + dz * dz) * 20.0;
             }
             
-            // If standing still, show 0
             if (speed < 0.01) speed = 0.0;
             
             String value = module.getSpeedText(speed) + " m/s";
-            // Optional "Speed:" prefix when the user wants the
-            // labelled variant. Default OFF preserves the original
-            // value-only display.
             return module.reverseOrder.isValue() ? "Speed: " + value : value;
         });
         final String speedTextWrapped = wrapTextWithBrackets(speedText, MovementSpeedHud.getInstance());
-        // Pass an explicit baseWidth derived from the actual text - the
-        // earlier 12-arg overload defaulted to {@code BASE_WIDTH} which
-        // is sized for short numeric HUDs and clipped longer strings
-        // such as "Speed: 1.23 m/s" once Reverse Order was enabled.
         renderBufferedHud(context, MovementSpeedHud.getInstance(), chatEditing, () ->
                 renderRectHud(context, client, MovementSpeedHud.getInstance(), speedTextWrapped, HUD_MOVEMENT_SPEED,
                         chatEditing, mouseX, mouseY, mouseDown, getHudDelta(MovementSpeedHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY,
@@ -805,14 +663,6 @@ public final class CustomHudRenderer {
                 renderWailaHud(context, client, WailaHud.getInstance(), wailaText, wailaIcon, HUD_WAILA,
                         chatEditing, mouseX, mouseY, mouseDown, getHudDelta(WailaHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY));
 
-        // Health Indicator: lives in ModuleCategory.OTHER but extends
-        // RectHudModule, so it rides the exact same renderRectHud
-        // pipeline as every other draggable widget. The render lambda
-        // returns early when there's nothing to show so an idle
-        // indicator doesn't steal mouse interactions during normal
-        // gameplay - in chatEditing mode we substitute the static
-        // placeholder "20" so the rect stays visible and grabbable
-        // even when the player isn't currently in a fight.
         final HealthIndicator healthIndicator = HealthIndicator.getInstance();
         renderBufferedHud(context, healthIndicator, chatEditing, () -> {
             String hpText;
@@ -831,9 +681,6 @@ public final class CustomHudRenderer {
                     getTextHudBaseWidth(client, wrappedHpText), BASE_HEIGHT);
         });
 
-        // Pack Display uses the same cached/blurred/draggable rectangle path
-        // as every other HUD. Its text is rebuilt only when the enabled
-        // pack list changes, not every frame.
         final PackDisplayHud packDisplay = PackDisplayHud.getInstance();
         renderBufferedHud(context, packDisplay, chatEditing, () -> {
             net.minecraft.util.Identifier packIcon = packDisplay.getPackIcon(client);
@@ -854,22 +701,6 @@ public final class CustomHudRenderer {
             }
         });
 
-        // Battle Info: same single-line text-rect path as the health
-        // indicator. Per-frame {@code getDisplayText()} build is cheap
-        // (just stitches a handful of cached String.format outputs)
-        // so we don't bother caching at the {@code getCachedHudText}
-        // layer; the rect-render lambda short-circuits on empty text
-        // when no metric is enabled.
-        // BattleInfo HUD removed in a later cleanup. The combo /
-        // reach / damage rolling averages it provided are no longer
-        // surfaced; standalone HUDs (Combo Counter, Reach, Cps)
-        // remain available for users who want individual metrics.
-
-        // Consumable: dedicated render path (icons-not-text) wired
-        // through the same buffered pipeline so it gets the cached
-        // FBO / direct-blur split for free. The custom path knows
-        // how to size itself from the icon grid layout the module
-        // computes.
         final vorga.phazeclient.implement.features.modules.hud.Consumable consumable =
                 vorga.phazeclient.implement.features.modules.hud.Consumable.getInstance();
         renderBufferedHud(context, consumable, chatEditing, () ->
@@ -889,7 +720,6 @@ public final class CustomHudRenderer {
                             bossBar.getBaseWidth(), bossBar.getBaseHeight()));
         }
 
-        // The model uses GUI coordinates, but its expensive entity renderer belongs in the same throttled cache.
         renderBufferedHud(context, PaperDoll.getInstance(), chatEditing, () -> renderPaperDollHud(context));
 
         if (lastCallThisFrame) {
@@ -916,19 +746,6 @@ public final class CustomHudRenderer {
         renderBufferedHudInternal(context, module, renderLogic);
     }
 
-    /**
-     * Drops the batched-HUD cache the first frame a module's blur-state
-     * flips. Otherwise the cache from the previous frame still believes
-     * the HUD was in / out of Pass 1, and the visual lags by one full
-     * refresh cycle - manifesting as the disappear/black-flash reported
-     * by the user when they toggled blur on a HUD.
-     *
-     * <p>Cheap enough to call from every {@code renderBufferedHud}
-     * invocation: the map probe is O(1) identity-hash, the put is a
-     * single-slot rewrite, and the {@code !=} comparison is two
-     * autoboxed-bool reads (the JIT will inline-eliminate the autobox
-     * after warm-up).
-     */
     private static void trackBlurStateChange(Object module, boolean current) {
         Boolean prev = PHAZE_LAST_BLUR_STATE.put(module, current);
         if (prev != null && prev != current) {
@@ -944,32 +761,6 @@ public final class CustomHudRenderer {
         }
     }
 
-    /**
-     * Walks every registered HUD module BEFORE Pass 1 decides whether to
-     * refresh the batched FBO, comparing the current
-     * {@code hasActiveBackgroundBlur()} value against the last value that
-     * was recorded in {@link #PHAZE_LAST_BLUR_STATE}. Any HUD whose blur
-     * state has crossed the Pass-1/Pass-2 boundary forces an immediate
-     * cache invalidation, so the very next {@code shouldRefresh} check
-     * resolves to {@code true} and Pass 1 rebuilds the FBO with the
-     * post-flip pass split.
-     *
-     * <p>The per-{@code renderBufferedHud} {@link #trackBlurStateChange}
-     * call still exists as a defence in depth, but it runs AFTER the
-     * frame's {@code blit()} - too late to repair this frame's visual.
-     * The pre-scan here is what actually prevents the user-visible
-     * "imprinted HUD" ghost on the first frame after any blur toggle:
-     * without it, the stale cache (rendered with the old pass split)
-     * blits to the screen and Pass 2 then redraws the post-flip HUD on
-     * top, stamping every affected HUD twice for one frame.
-     *
-     * <p>Filtering by {@code instanceof} restricts the walk to the two
-     * HUD types that surface {@code hasActiveBackgroundBlur}
-     * ({@link RectHudModule} + {@link ArmorHud}). Modules without a
-     * blur surface (e.g. {@code TabEditor}, {@code NametagHud},
-     * {@code Animations}) don't participate in the Pass split, so
-     * skipping them costs nothing and keeps the per-frame walk cheap.
-     */
     private static boolean prescanBlurStateFlips() {
         Main main = Main.getInstance();
         if (main == null) {
@@ -1005,11 +796,6 @@ public final class CustomHudRenderer {
         renderBufferedHudInternal(context, module, renderLogic);
     }
 
-    /**
-     * Two-pass filter: blur HUDs are skipped during the batched FBO pass, and
-     * non-blur HUDs are skipped during the direct blur-only pass. In the
-     * normal (un-batched) path both passes are inactive and all HUDs render.
-     */
     private static boolean shouldSkipForCurrentPass(boolean hasBlur) {
         if (PHAZE_HUD_PASS.isLogicOnlyPass()) return true;
         if (PHAZE_HUD_PASS.isBatchPass() && hasBlur && !PHAZE_HUD_PASS.includesBlur()) return true;
@@ -1037,7 +823,6 @@ public final class CustomHudRenderer {
                 HudOptimizer.getInstance().blurBackgroundFps.getInt());
         if (!PHAZE_EDITED_HUD_BUFFER.shouldUpdate(fps)) return;
 
-        // Only one spare FBO, reused for every widget. Drain neighbours before switching targets.
         context.draw();
         HUD_SNAP_VALID[isolatedHudIndex] = false;
         try (HudCapture capture = PHAZE_EDITED_HUD_BUFFER.openCapture()) {
@@ -1068,7 +853,6 @@ public final class CustomHudRenderer {
         isolatedHudIndex = index;
         editedHudTransform = null;
         PHAZE_EDITED_HUD_BUFFER.invalidate();
-        // Only membership changes dirty the shared cache. Translation/scale never do.
         BatchedHudBuffer.INSTANCE.invalidate();
     }
 
@@ -1080,7 +864,6 @@ public final class CustomHudRenderer {
     private static void updateCachedHudInteractions(MinecraftClient client, boolean editing,
                                                          double mouseX, double mouseY, boolean mouseDown, float deltaSeconds) {
         int active = -1;
-        // Refresh hit boxes from cached base dimensions, not from text/item/blur renderers.
         for (int index : HUD_INPUT_ORDER) {
             Module owner = HUD_SNAP_OWNER[index];
             if (!HUD_SNAP_VALID[index] || owner == null || !owner.isEnabled()) {
@@ -1173,7 +956,6 @@ public final class CustomHudRenderer {
                     float raw;
                     if (armor || model || index == HUD_CONSUMABLE) {
                         float start = armor ? armorResizeStartScale : RECT_RESIZE_START_WIDTH[index];
-                        // Preserve each legacy resize sensitivity: Armor/Consumable use the fixed reference width.
                         float reference = model ? PaperDoll.BASE_WIDTH : BASE_WIDTH;
                         raw = (start + delta / reference) / 2;
                     } else {
@@ -1215,7 +997,6 @@ public final class CustomHudRenderer {
         float scale = hudPixelScale(HUD_SNAP_OWNER[index], client);
         int framebufferWidth = client.getWindow().getFramebufferWidth();
         int framebufferHeight = client.getWindow().getFramebufferHeight();
-        // Cosmetics (wings, capes, held items) reach arbitrarily far past the doll's panel.
         float padding = index == HUD_PAPER_DOLL ? Math.max(framebufferWidth, framebufferHeight) : Math.max(4, scale * 4);
         return HudCachedTransform.capture(HUD_SNAP_X[index], HUD_SNAP_Y[index], HUD_SNAP_WIDTH[index], HUD_SNAP_HEIGHT[index],
                 scale, padding, framebufferWidth, framebufferHeight);
@@ -1329,7 +1110,6 @@ public final class CustomHudRenderer {
             return;
         }
 
-        // Fixed panel sizes are minimums. Pack Display measures its styled lines separately.
         if (!text.isEmpty() && hudIndex != HUD_PACK_DISPLAY) {
             baseWidth = Math.max(baseWidth, getTextHudBaseWidth(client, text));
         }
@@ -1359,8 +1139,6 @@ public final class CustomHudRenderer {
         RECT_LAYOUT_INITIALIZED[hudIndex] = true;
 
         int handleSize = Math.max(4, Math.min(10, Math.round(5.0f * scale)));
-        // Place resize handle diagonally on the bottom-right corner:
-        // half inside the HUD and half outside, like a corner grip.
         float handleX = x + hudWidth - handleSize / 2.0f;
         float handleY = y + hudHeight - handleSize / 2.0f;
 
@@ -1543,7 +1321,6 @@ public final class CustomHudRenderer {
 
         context.getMatrices().pop();
 
-        // Use custom color for MemoryHud if Color Based On Usage is enabled
         int textColor = resolveHudTextColor();
         if (module instanceof MemoryHud) {
             MemoryHud memoryHud = (MemoryHud) module;
@@ -1552,19 +1329,11 @@ public final class CustomHudRenderer {
                 textColor = memoryColor;
             }
         } else if (module instanceof HealthIndicator) {
-            // HealthIndicator picks its colour from the victim's current
-            // HP (matching the original mod's red/gold/yellow/green/dark-
-            // green table). The method internally returns the white
-            // sentinel HUD_TEXT_COLOR when Color By HP is off OR when no
-            // target is tracked, so this branch transparently degrades
-            // to the inherited default in those cases.
             int healthColor = ((HealthIndicator) module).getCurrentHpColor();
             if (healthColor != HUD_TEXT_COLOR) {
                 textColor = healthColor;
             }
         } else if (module instanceof TpsHud) {
-            // TPS HUD: green / yellow / red tier color when the user
-            // has Color By TPS on. Off = white sentinel.
             int tpsColor = ((TpsHud) module).getColor();
             if (tpsColor != HUD_TEXT_COLOR) {
                 textColor = tpsColor;
@@ -1654,7 +1423,6 @@ public final class CustomHudRenderer {
             return;
         }
 
-        // Reuse cached list instances to eliminate per-frame GC allocations
         armorStacksCache.clear();
         armorDurabilityTextsCache.clear();
 
@@ -1795,7 +1563,6 @@ public final class CustomHudRenderer {
                     float deltaX = (float) mouseX - armorResizeStartMouseX;
                     float deltaY = (float) mouseY - armorResizeStartMouseY;
                     float delta = (deltaX + deltaY) * 0.5f;
-                    // Match resize feel of other rect HUDs (reference width = 64).
                     float newScale = (armorResizeStartScale + (delta * 0.9f) / BASE_WIDTH) / 2.0F;
                     newScale = snapAndAnnounceHudScale(
                             module, newScale, module.getMinHudScale(), module.getMaxHudScale());
@@ -1929,11 +1696,6 @@ public final class CustomHudRenderer {
 
             float textY = rowY + 4.0f;
 
-            // Color By Durability: pick a stoplight colour from the
-            // remaining vs max ratio of THIS row's stack. Falls back
-            // to white when the toggle is off (the inherited
-            // {@code renderScaledHudText} default), so the visual is
-            // unchanged on disabled.
             int stackMax = stackForColor.getMaxDamage();
             int stackRemaining = stackForColor.isDamageable()
                     ? Math.max(0, stackMax - stackForColor.getDamage())
@@ -1970,17 +1732,6 @@ public final class CustomHudRenderer {
         context.getMatrices().pop();
     }
 
-    /**
-     * Custom render path for the {@code Consumable} module - rect HUD
-     * background reused via {@link RectHudModule#getResolvedBackgroundColor}
-     * but populated with {@link DrawContext#drawItem} icons rather
-     * than text. Mirrors the structure of
-     * {@link #renderArmorHud} (drag / resize / hover outline /
-     * resize handle) but compresses the parts that don't apply to
-     * a fixed-grid icon list (no text-on-left flip, no per-row
-     * durability strings, no armor blur slot - Consumable uses its
-     * own RECT_DRAGGING slot instead).
-     */
     private static void renderConsumableHud(
             DrawContext context,
             MinecraftClient client,
@@ -2182,25 +1933,13 @@ public final class CustomHudRenderer {
             context.draw();
         }
 
-        // Icon pass: drawItem internally pushes its own
-        // model-view stack so we don't have to translate per-icon.
-        // Padding mirrors the value computeLayout sized the rect to.
         float padding = 3.0f;
         float itemSize = 18.0f;
         for (vorga.phazeclient.implement.features.modules.hud.Consumable.IconEntry entry : layout.entries()) {
-            // The item model's visible pixels are slightly left-heavy within
-            // its 16px slot. Reserve one extra base pixel on the left so an
-            // icon (and every icon grid cell) is visually centred.
             int iconX = Math.round(padding + 1.0F + entry.col() * itemSize);
             int iconY = Math.round(padding + entry.row() * itemSize);
             context.drawItem(entry.stack(), iconX, iconY);
             if (module.showCount.isValue()) {
-                // drawItemInSlot is the vanilla helper that paints
-                // the small bottom-right stack count number with
-                // the correct shadow / scale baked in. Passing a
-                // null label uses the stack's own count, which is
-                // already pre-baked into the IconEntry's stack
-                // copy.
                 context.drawStackOverlay(client.textRenderer, entry.stack(), iconX, iconY);
             }
         }
@@ -2248,23 +1987,8 @@ public final class CustomHudRenderer {
             return;
         }
 
-        // Rebuild the line set every frame. Caching the list across
-        // frames silently broke the per-axis toggles (Show X / Y / Z /
-        // Biome): once initialised the cache was reused regardless of
-        // setting changes AND it never picked up the player's new
-        // position. The computations here are cheap enough (a single
-        // BlockPos read + at most one biome registry lookup) that
-        // recomputing per frame stays well under the HUD's frame
-        // budget while letting the toggles take immediate effect.
         List<String> updatedLines = new ArrayList<>();
         BlockPos pos = client.player.getBlockPos();
-        // Streamer Mode suppresses only the position-revealing rows
-        // (X / Y / Z / Chunk). Biome and Direction stay visible because
-        // they do not leak the player's absolute location - biome is a
-        // world-type hint and the direction indicator is just yaw. The
-        // rect keeps rendering with whatever remains, instead of
-        // collapsing entirely, so the user still sees the HUD during a
-        // stream just without the coord axes.
         boolean hideCoords = StreamerMode.getInstance().isHideCoordinatesEnabled();
         if (module.showX.isValue() && !hideCoords) {
             updatedLines.add("X: " + pos.getX());
@@ -2278,10 +2002,6 @@ public final class CustomHudRenderer {
         if (module.showChunk.isValue() && !hideCoords) {
             updatedLines.add("C: " + ChunkSectionPos.getLocalCoord(pos.getX()) + "/" + ChunkSectionPos.getLocalCoord(pos.getZ()));
         }
-        // When Show Biome is OFF the row is omitted entirely - the
-        // earlier behaviour kept emitting an empty Biome line in a
-        // dimmed colour, which the user reasonably read as "the toggle
-        // is broken". Now the row only exists when the toggle is on.
         coordinatesBiomeNameCache = "";
         coordinatesBiomeColorCache = 0xFFFF55;
         if (module.showBiome.isValue()) {
@@ -2324,13 +2044,6 @@ public final class CustomHudRenderer {
         context.getMatrices().push();
         context.getMatrices().scale(inverseGuiScale, inverseGuiScale, 1.0f);
 
-        // Vertically centre the text block inside the rect. For the
-        // normal multi-row layout {@code (baseHeight - textBlockHeight)
-        // / 2} equals {@code paddingY}, so nothing changes; the
-        // difference only matters when Streamer Mode strips the X/Y/Z/C
-        // rows and a single Biome line is left rattling around in a
-        // 20 px tall rect - without this fix the line stayed glued to
-        // the top of the rect with a 6 px gap below it.
         float textBlockHeight = lines.size() * lineHeight;
         float textOffsetY = (baseHeight - textBlockHeight) * 0.5f;
         if (textOffsetY < paddingY) {
@@ -2358,31 +2071,11 @@ public final class CustomHudRenderer {
             if (module.showAxisSigns.isValue()) {
                 String topSign = coordinatesTopSignCache;
                 String bottomSign = coordinatesBottomSignCache;
-                // The +/- axis-sign trio (top sign / facing / bottom
-                // sign) is normally laid out at a fixed 10 px offset
-                // above and below the facing letter, which produces a
-                // ~28 px tall stack that visibly overshoots a short
-                // rect (eg the 20 px Streamer Mode rect with just
-                // Biome + compass). Scale the offset so the stack
-                // always fits inside the rect with one pixel of
-                // breathing room top and bottom; for the normal tall
-                // layout we still cap at the original 10 px so the
-                // signs don't drift apart further than designed.
                 float maxStackHalf = baseHeight * 0.5f - 5.0f;
                 if (maxStackHalf < 0.0f) {
                     maxStackHalf = 0.0f;
                 }
                 float signOffset = Math.min(10.0f, maxStackHalf);
-                // Streamer Mode also shrinks the actual glyph size of
-                // the +/- signs (not just their spacing). The default
-                // HUD_TEXT_SIZE is calibrated for the ~50 px tall
-                // four-row rect; shrinking the rect to just Biome +
-                // compass leaves the +/- looking comically large
-                // relative to the column. 5 px (≈63% of 8) keeps the
-                // glyphs visibly recognisable as +/- without
-                // dominating the column. The central facing letter
-                // stays at HUD_TEXT_SIZE because it carries the
-                // primary semantic.
                 float signTextSize = hideCoords ? 5.0f : HUD_TEXT_SIZE;
                 if (!topSign.isEmpty()) {
                     float signWidth = getHudTextWidth(client, topSign, signTextSize);
@@ -2421,11 +2114,6 @@ public final class CustomHudRenderer {
         }
 
         boolean local = client.isIntegratedServerRunning() || client.getCurrentServerEntry() == null;
-        // {@code reverseOrder} swaps the HUD between the labelled
-        // "Ping: 50 ms" and the value-first "50 ms Ping" forms. The
-        // value half (the actual ping number with " ms" unit) is the
-        // colorised segment in both layouts; only its X anchor and the
-        // surrounding label string change.
         boolean reversed = module.reverseOrder.isValue();
         boolean brackets = HudInfoText.usesBrackets(module);
         String prefix = (brackets ? "[" : "") + (reversed ? "" : "Ping: ");
@@ -2602,7 +2290,6 @@ public final class CustomHudRenderer {
             return;
         }
 
-        // Get scoreboard data
         var scoreboard = client.world.getScoreboard();
         var objective = scoreboard.getObjectiveForSlot(net.minecraft.scoreboard.ScoreboardDisplaySlot.SIDEBAR);
         if (objective == null) {
@@ -2634,8 +2321,6 @@ public final class CustomHudRenderer {
             if (shouldHideNick) {
                 decoratedName = nickHider.rewrite(decoratedName);
             }
-            // Respect server-provided number rendering. If the server omits
-            // right-side numbers, do not force-draw them.
             net.minecraft.text.Text formattedScore = net.minecraft.text.Text.empty();
             boolean hasScore = false;
             try {
@@ -2650,7 +2335,6 @@ public final class CustomHudRenderer {
             sidebarEntries.add(new ScoreboardSidebarEntry(decoratedName, formattedScore, hasScore, scoreWidth));
         }
 
-        // Calculate dimensions
         net.minecraft.text.Text title = objective.getDisplayName();
         if (shouldHideNick) {
             title = nickHider.rewrite(title);
@@ -2667,8 +2351,6 @@ public final class CustomHudRenderer {
                     && isZeroScoreText(sidebarEntry.score());
             int scoreWidth = (sidebarEntry.hasScore() && !hideZeroScore) ? sidebarEntry.scoreWidth() : 0;
             if (scoreWidth > 0) {
-                // Vanilla sidebar aligns score to the right edge with a small
-                // fixed gap; no extra ": " separator is rendered.
                 maxContentWidth = Math.max(maxContentWidth, textWidth + scoreWidth + client.textRenderer.getWidth(": "));
             } else {
                 maxContentWidth = Math.max(maxContentWidth, textWidth);
@@ -2683,8 +2365,6 @@ public final class CustomHudRenderer {
         module.layoutSidebar(baseWidth, entryCount, client.getWindow().getScaledHeight(),
                 screenWidth, (float) client.getWindow().getScaleFactor());
 
-        // Keep drag/resize logic from RectHud, but prevent its own background
-        // from drawing here: scoreboard renders a vanilla-style background below.
         boolean prevBackground = module.background.isValue();
         module.background.setValue(false);
         try {
@@ -2692,23 +2372,19 @@ public final class CustomHudRenderer {
                     deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, baseHeight);
         } finally {
             module.background.setValue(prevBackground);
-            // renderRectHud writes clamped coordinates even without editor input.
             if (automatic && !RECT_DRAGGING[HUD_SCOREBOARD] && !RECT_RESIZING[HUD_SCOREBOARD]) {
                 module.retainAutomaticPosition();
             }
         }
 
-        // Get actual position and scale after renderRectHud
         float hudX = module.getHudX();
         float hudY = module.getHudY();
         float hudScale = module.getRenderHudScale();
 
-        // Calculate render positions in local coordinates (relative to hudX, hudY)
         int rightEdgeLocal = Math.round(baseWidth);
         int textLeftLocal = 2;
         int verticalPosLocal = entryCount * 9;
 
-        // Get colors
         int targetTitleBgColor;
         int targetRowBgColor;
         if (module.shouldUseVanillaColors()) {
@@ -2732,27 +2408,19 @@ public final class CustomHudRenderer {
         titleBgColor = scoreboardAnimatedTitleColor;
         rowBgColor = scoreboardAnimatedRowColor;
 
-        // Push matrices and use local coordinates like renderRectHud
         context.getMatrices().push();
         context.getMatrices().scale(inverseGuiScale, inverseGuiScale, 1.0f);
         context.getMatrices().push();
         context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z);
         context.getMatrices().scale(hudScale, hudScale, 1.0f);
-        // Keep all drawable pixels inside RectHud bounds so selection/resize
-        // area always matches, including the title strip.
         context.getMatrices().translate(0.0f, topInset, 0.0f);
 
-        // Render blur and background
         if (module.background.isValue()) {
             int backgroundTopLocal = -topInset;
             int backgroundBottomLocal = verticalPosLocal;
 
             float blurRadius = Math.max(0.0f, module.backgroundBlurRadius.getValue());
             if (blurRadius > 0.0f) {
-                // Match the shared RectHud blur path exactly. The old
-                // scoreboard-only path fed the raw radius through a scaled
-                // matrix, so enlarging the scoreboard also multiplied its
-                // apparent blur strength.
                 float safeScale = Math.max(hudScale, 1.0f);
                 float normalizedBlurRadius = blurRadius;
                 float blurQuality = getOptimizedHudBlurQuality(normalizedBlurRadius);
@@ -2786,14 +2454,12 @@ public final class CustomHudRenderer {
             }
         }
 
-        // Render title (in local coordinates)
         if (module.showTitle.isValue()) {
             int titleX = textLeftLocal + maxContentWidth / 2 - titleWidth / 2;
             var textRenderer = client.textRenderer;
             context.drawText(textRenderer, title, titleX, -topInset + 1, -1, false);
         }
 
-        // Render entries (in local coordinates)
         for (int i = 0; i < entryCount; i++) {
             var sidebarEntry = sidebarEntries.get(i);
             int rowY = verticalPosLocal - (entryCount - i) * 9;
@@ -2908,7 +2574,6 @@ public final class CustomHudRenderer {
         float visibleWidth = Math.max(64.0f, baseWidth - leftPadding - rightPadding);
         float degreesPerPixel = 90.0f / visibleWidth;
 
-        // Final layout rows (relative to HUD Y):
         float yawNumberY = 1.0f;
         float triangleY = 11.0f;
         float majorTickTop = 14.0f;
@@ -2922,7 +2587,6 @@ public final class CustomHudRenderer {
         context.getMatrices().scale(inverseGuiScale, inverseGuiScale, 1.0f);
         context.fill(Math.round(x + leftPadding), Math.round(y + baselineY), Math.round(x + baseWidth - rightPadding), Math.round(y + baselineY + 1.0f), withAlpha(0xFFFFFF, 30));
 
-        // Pass 1: ticks only on fixed world marks.
         for (int deg = 0; deg < 360; deg += 15) {
             float markYaw = deg;
             float delta = shortestAngleDeg(markYaw, directionDisplayYaw);
@@ -2956,7 +2620,6 @@ public final class CustomHudRenderer {
             }
         }
 
-        // Pass 2: labels.
         for (int deg = 0; deg < 360; deg += 15) {
             float markYaw = deg;
             float delta = shortestAngleDeg(markYaw, directionDisplayYaw);
@@ -3131,9 +2794,6 @@ public final class CustomHudRenderer {
         float iconSize = 18.0f;
         float paddingX = 6.0f;
         float paddingY = 3.0f;
-        // Effect-name column shifted 2 px to the left (was iconSize + 5,
-        // now iconSize + 3) so the text sits closer to the icon and
-        // gives the rect a tighter visual feel.
         float textX = paddingX + iconSize + 3.0f;
         int rows = sample ? 1 : effects.size();
         float maxTextWidth = 0.0f;
@@ -3142,11 +2802,7 @@ public final class CustomHudRenderer {
             maxTextWidth = Math.max(maxTextWidth, getHudTextWidth(client, potionDurationsCache.get(i), HUD_TEXT_SIZE));
         }
 
-        // Right side trimmed by 3 px (was paddingX, now paddingX - 3).
-        // Min width also drops by 3 (94 -> 91) so the user-perceived
-        // width matches across the empty / non-empty cases.
         float baseWidth = Math.max(91.0f, textX + maxTextWidth + paddingX - 3.0f);
-        // Keep the panel at the editor origin. Only the content has an inset.
         float baseHeight = 4.0f + rows * rowHeight;
         renderRectHud(context, client, module, "", HUD_POTION, chatEditing, mouseX, mouseY, mouseDown,
                 deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, baseHeight);
@@ -3174,13 +2830,6 @@ public final class CustomHudRenderer {
             String name = potionNamesCache.get(i);
             String duration = potionDurationsCache.get(i);
 
-            // Color By Type: pick a tint for the effect NAME based
-            // on the StatusEffect category (BENEFICIAL / HARMFUL /
-            // NEUTRAL). Fixed colors so no extra picker UI; the
-            // user toggles the whole behaviour with a single
-            // checkbox. When sampling the empty list (chat-edit
-            // preview) we have no live effect to query, so fall
-            // back to plain white.
             int nameColor = resolveHudTextColor();
             if (module.colorByType.isValue() && !sample && i < potionEffectsCache.size()) {
                 StatusEffectInstance effect = potionEffectsCache.get(i);
@@ -3189,9 +2838,6 @@ public final class CustomHudRenderer {
                 else if (cat == StatusEffectCategory.HARMFUL) nameColor = 0xFFFF5555;
             }
 
-            // Flash-on-expiry: pulse the name's alpha when there's
-            // less than 10 seconds left. Sin oscillator so the
-            // change is smooth and breathes at ~5Hz.
             if (module.flashOnExpiry.isValue() && !sample && i < potionEffectsCache.size()) {
                 StatusEffectInstance effect = potionEffectsCache.get(i);
                 if (!effect.isInfinite() && effect.getDuration() < 200) {
@@ -3231,12 +2877,6 @@ public final class CustomHudRenderer {
         KEYSTROKE_PROGRESS[index] = approachExp(KEYSTROKE_PROGRESS[index], pressed ? 1.0f : 0.0f, 16.0f, deltaSeconds);
     }
 
-    /**
-     * Draws only the input-dependent white press layer over the cached
-     * Keystrokes HUD. The backdrop, button idle colors, labels and blur stay
-     * inside BatchedHudBuffer and therefore keep obeying HudOptimizer's FPS
-     * limit; this tiny overlay is the only part submitted every display frame.
-     */
     private static void renderLiveKeystrokeAnimation(
             DrawContext context,
             MinecraftClient client,
@@ -3375,8 +3015,6 @@ public final class CustomHudRenderer {
             float scale,
             boolean shadow
     ) {
-        // Vanilla capitals have seven visible rows and a one-pixel trailing advance.
-        // Translate before drawing so the integer text API preserves half-pixel offsets.
         float textWidth = getHudTextWidth(client, label, HUD_TEXT_SIZE) - 1.0f;
         float left = keyX + (keyWidth - textWidth) * 0.5f;
         float top = keyY + (10.0f - 7.0f) * 0.5f;
@@ -3400,16 +3038,11 @@ public final class CustomHudRenderer {
     }
 
     private static float getOptimizedHudBlurQuality(float normalizedBlurRadius) {
-        // Blur samples screen-space textures: widget matrix scale must not divide its radius.
         float radius = Math.max(0.0f, normalizedBlurRadius);
         if (radius <= 0.001f) {
             return 0.0f;
         }
 
-        // Direct, continuous mapping for HUD blur. The old curve
-        // compressed almost the entire slider into a tiny effective
-        // blur radius, so the first non-zero values looked like the
-        // blur instantly "turned on" and then barely changed.
         float t = MathHelper.clamp(radius / 32.0f, 0.0f, 1.0f);
         float strength = MathHelper.lerp(t, 0.14f, 0.34f);
         return radius * strength;
@@ -3440,7 +3073,6 @@ public final class CustomHudRenderer {
         }
 
         long nowMs = System.currentTimeMillis();
-        // Left click tracking (button 0)
         if (mouseDown && !wasLeftMouseDown) {
             LEFT_CLICKS.addLast(nowMs);
         }
@@ -3450,7 +3082,6 @@ public final class CustomHudRenderer {
             LEFT_CLICKS.removeFirst();
         }
 
-        // Right click tracking (button 1)
         if (rightMouseDown && !wasRightMouseDown) {
             RIGHT_CLICKS.addLast(nowMs);
         }
@@ -3479,11 +3110,6 @@ public final class CustomHudRenderer {
                 || TpsHud.getInstance().isEnabled()
                 || ComboCounterHud.getInstance().isEnabled()
                 || ServerAddressHud.getInstance().isEnabled()
-                // Missing entries caused the parent dispatch to early-return
-                // when MovementSpeedHud or WailaHud was the only HUD enabled,
-                // making the HUD silently invisible. They render through the
-                // same renderBufferedHud path as the others, so they have to
-                // be counted here to unblock the dispatch.
                 || MovementSpeedHud.getInstance().isEnabled()
                 || WailaHud.getInstance().isEnabled()
                 || HealthIndicator.getInstance().isEnabled()
@@ -3503,11 +3129,6 @@ public final class CustomHudRenderer {
         return armorDragging || armorResizing;
     }
 
-    /**
-     * Keeps the natural resize range while making the original 1:1 HUD size
-     * easy to recover. The overlay is updated only from active chat/HUD resize
-     * paths, so ordinary GUI Scale sliders never produce this readout.
-     */
     private static float snapAndAnnounceHudScale(Module module, float rawScale, float minScale, float maxScale) {
         float clamped = MathHelper.clamp(rawScale, minScale, maxScale);
         boolean canReachDefault = minScale <= 1.0F && maxScale >= 1.0F;
@@ -3573,7 +3194,6 @@ public final class CustomHudRenderer {
         float pixelScale = hudPixelScale(owner, client);
         HUD_LAYOUT_BASE_WIDTH[hudIndex] = width / pixelScale;
         HUD_LAYOUT_BASE_HEIGHT[hudIndex] = height / pixelScale;
-        // Persist the final resized footprint, not the pre-resize size used at the start of rendering.
         float coordinateScale = owner instanceof PaperDoll ? (float) client.getWindow().getScaleFactor() : 1;
         if (owner instanceof RectHudModule rect) rect.setHudLayoutSize(width / coordinateScale, height / coordinateScale);
         else ((ArmorHud) owner).setHudLayoutSize(width, height);
@@ -3603,7 +3223,6 @@ public final class CustomHudRenderer {
             float targetCenterX = (HUD_SNAP_X[index] + HUD_SNAP_WIDTH[index] * 0.5f) / safeCoordinateScale;
             float targetRight = (HUD_SNAP_X[index] + HUD_SNAP_WIDTH[index]) / safeCoordinateScale;
 
-            // Center wins equal-distance ties, then matching outer edges.
             float distance = Math.abs((x + width * 0.5f) - targetCenterX);
             if (distance <= HUD_TO_HUD_SNAP_RADIUS && distance < bestDistance) {
                 bestDistance = distance;
@@ -3801,13 +3420,6 @@ public final class CustomHudRenderer {
                 chatEditing, mouseX, mouseY, mouseDown, deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY,
                 getTextHudBaseWidth(client, text), BASE_HEIGHT);
 
-        // Server icon is drawn AFTER renderRectHud so it overlays nothing
-        // important and so module.getHudX/Y read the post-clamp / post-
-        // drag positions that renderRectHud has just written back. The
-        // icon hugs the rect's left edge at the same Y and is sized 1:1
-        // to the rect's rendered height (BASE_HEIGHT * scale), per the
-        // user's spec - "to the left of the IP, square, same size as
-        // the rect Y dimension".
         if (module.displayServerIcon.isValue()) {
             float scale = module.getRenderHudScale();
             float hudHeight = BASE_HEIGHT * scale;
@@ -3835,14 +3447,9 @@ public final class CustomHudRenderer {
     ) {
         float lineHeight = 10.0f;
         float scale = module.getRenderHudScale();
-        // Nominal icon size matches the original two-line-tall sprite. We
-        // clamp it down per-frame against {@code baseHeight} so a small
-        // rect (e.g. block name only, every sub-toggle disabled) doesn't
-        // overflow the rect with a 18 px icon.
         float nominalIconSize = lineHeight * 2.0f / 1.1f;
         boolean noTarget = text.isEmpty() || text.contains("No target");
 
-        // Split text into lines and compute base dimensions (without scale, like PotionHud)
         String[] lines = text.split("\n");
         float maxTextWidth = 0.0f;
         for (String line : lines) {
@@ -3851,54 +3458,22 @@ public final class CustomHudRenderer {
             }
         }
 
-        // Height: vanilla two-line minimum for the "no target" pill so it
-        // doesn't collapse into a sliver; otherwise hug the actual text
-        // line count + 2 px breathing room. This is what makes the rect
-        // grow / shrink automatically as the user toggles Show Break Time
-        // / Show Coordinates / Show Correct Tool - fewer enabled options
-        // -> fewer lines -> shorter rect.
         float baseHeight = noTarget ? 20.0f : lines.length * lineHeight + 2.0f;
 
-        // Effective icon size: shrink so the icon always fits inside the
-        // rect with 2 px of padding top + bottom. For a 4-line targeting
-        // rect (42 px) the icon stays at its 18 px nominal; for a single-
-        // line block-name-only rect (12 px) it shrinks to 8 px and still
-        // sits cleanly in the centre. Floored at 8 px so the icon never
-        // becomes a single pixel speck.
         float effectiveIconSize = icon != null
                 ? Math.max(8.0f, Math.min(nominalIconSize, baseHeight - 4.0f))
                 : 0.0f;
         float iconOffset = icon != null ? effectiveIconSize + 3.0f : 0.0f;
 
         float baseWidth = iconOffset + maxTextWidth;
-        // Universal +4 px right-side padding so the WAILA text never sits
-        // flush against the rect's right edge.
         baseWidth += 4.0f;
-        // Compensate for the +4 px icon-X nudge applied below (see
-        // {@code iconLocalX}). The text follows the icon and would
-        // otherwise overshoot the rect's right edge by exactly 4 px;
-        // padding the rect itself by +4 keeps both icon and text
-        // proportionally inside.
         baseWidth += 4.0f;
-        // Extra +2 px specifically for the "no target" pill - the empty
-        // / "No target" copy is shorter than block-name text and the
-        // user wants the rect to feel less cramped when nothing is
-        // selected.
         if (noTarget) {
             baseWidth += 2.0f;
         } else {
-            // And another +2 px on the targeting state per the user's
-            // follow-up request: block-name text plus the optional
-            // tool / break-time / coord lines were sitting flush
-            // against the rect's right edge on long block names like
-            // "Cracked Polished Blackstone Bricks", which read as a
-            // visual cramp rather than a tight design choice.
             baseWidth += 2.0f;
         }
 
-        // The rect is drawn exactly at module.getHudY(): the editor outline, resize
-        // handle, drag hit-test and isolated-HUD cache all read that same coordinate.
-        // renderRectHud handles scaling internally, pass base dimensions
         renderRectHud(context, client, module, "", hudIndex,
                 chatEditing, mouseX, mouseY, mouseDown, deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY,
                 baseWidth, baseHeight);
@@ -3909,18 +3484,8 @@ public final class CustomHudRenderer {
         context.getMatrices().push();
         context.getMatrices().scale(inverseGuiScale, inverseGuiScale, 1.0f);
 
-        // Horizontal nudge of the icon by +4 px in HUD-local space, in
-        // both the "no target" and "targeting" states - shifts the icon
-        // away from the rect's left edge so it has a bit of breathing
-        // room. The text x-anchor still uses {@code iconOffset + 4} so
-        // text follows the icon's new x without overlapping it.
         float iconLocalX = 1.0f + 4.0f;
 
-        // Render icon - translate to its centred slot in HUD-local space
-        // first, THEN scale the 16x16 sprite to {@code effectiveIconSize}.
-        // Separating translate and scale lets us reason about position
-        // (always centred vertically in {@code baseHeight}) without
-        // worrying about how it interacts with the sprite-scale factor.
         if (icon != null) {
             float iconLocalY = (baseHeight - effectiveIconSize) * 0.5f;
             context.getMatrices().push();
@@ -3929,33 +3494,13 @@ public final class CustomHudRenderer {
             context.getMatrices().translate(iconLocalX, iconLocalY, 0.0f);
             float iconDrawScale = effectiveIconSize / 16.0f;
             context.getMatrices().scale(iconDrawScale, iconDrawScale, 1.0f);
-            // Disable blend to prevent blur from affecting icon
             RenderSystem.disableBlend();
             context.drawItem(icon, 0, 0);
             context.draw();
-            // Re-enable blend so subsequent HUD elements (hotbar selection,
-            // tab list, chat, etc.) render with proper alpha blending. Without
-            // this the rest of the HUD inherits a blend-off state and looks
-            // noticeably darker/desaturated until something else triggers a
-            // RenderLayer state re-setup (e.g. a context.draw() flush).
             RenderSystem.enableBlend();
             context.getMatrices().pop();
         }
 
-        // Text is centred vertically inside the rect for ALL states - both
-        // "no target" and "targeting", regardless of how many sub-toggles
-        // are enabled. This is the single source of truth requested: "в
-        // любых вкл/выкл оно должно быть нормального размера и по центру
-        // ректа по высоте". The "no target" pill receives an extra +1 px
-        // downward nudge per the user's typography preference - the
-        // single-word "No target" copy reads visually higher than the
-        // optical centre, so the +1 brings it down to the perceptual
-        // middle of the pill. The targeting state was later given the
-        // same +1 nudge: block-name + tool/break/coord text was reading
-        // visually higher than centre on multi-line rects because the
-        // capital-letter baseline of vanilla's font sits slightly above
-        // the geometric line midpoint, so the +1 brings the perceived
-        // text mass into the rect's optical centre.
         float totalTextHeight = lines.length * lineHeight;
         float verticalOffset = (baseHeight - totalTextHeight) * 0.5f;
         if (noTarget) {
@@ -3963,11 +3508,6 @@ public final class CustomHudRenderer {
         } else {
             verticalOffset += 1.0f;
         }
-        // Text x-anchor follows the icon's new shifted column so the
-        // gap between icon and text stays constant. Original layout was
-        // {@code iconOffset + 4}; with the icon nudged by +4 px we add
-        // the same +4 to the text so the visual relationship between
-        // them is preserved.
         float textXOffset = iconOffset + 4.0f + 4.0f;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -3991,19 +3531,13 @@ public final class CustomHudRenderer {
         context.drawText(client.textRenderer, Text.literal(displayText), (int)x, (int)y, 0xFFFFFFFF, true);
     }
 
-    // ---------- PaperDoll editor state ----------
     private static boolean pmWasMouseDown = false;
 
-    // ---------- InventoryHud drag state ----------
     private static final int PHAZE_INV_SLOT = 18;
     private static final int PHAZE_INV_ICON = 16;
     private static final int PHAZE_INV_BORDER = 7;
     private static final int PHAZE_INV_SLOT_OFFSET = 8;
     private static final Identifier PHAZE_INV_PANEL_SPRITE = Identifier.of("phaze", "shulker_box_tooltip");
-
-    // ====================================================================
-    // 8) PaperDoll: shared throttled HUD dispatcher
-    // ====================================================================
 
     private static void renderPaperDollHud(DrawContext context) {
         PaperDoll module = PaperDoll.getInstance();
@@ -4181,8 +3715,6 @@ public final class CustomHudRenderer {
 
         if (chatEditing && handleInput && RECT_HOVER_PROGRESS[hudIndex] > 0.05F) {
             int outlineColor = withAlpha(0xFFFFFF, (int) (165.0F * RECT_HOVER_PROGRESS[hudIndex]));
-            // The model now renders above every HUD layer; keep its editor
-            // outline in front of the model so hovering stays readable.
             context.getMatrices().push();
             context.getMatrices().translate(0.0F, 0.0F, PAPER_DOLL_EDITOR_Z);
             drawOuterOutline(context, hoverX, panelY, hoverW, panelH, 1, outlineColor);
@@ -4204,24 +3736,6 @@ public final class CustomHudRenderer {
         }
     }
 
-    // ====================================================================
-    // 9) InventoryHud: render TAIL — 9x3 panel with optional drag
-    // ====================================================================
-
-    /**
-     * Render the InventoryHud panel. Refactored out of the
-     * legacy {@code @Inject(method="render", at=TAIL)} entry point
-     * so it can flow through {@code renderBufferedHud} like every
-     * other HUD module - HudOptimizer routes it into Pass 1 (cached
-     * FBO at the user's refresh rate) instead of redrawing the 27
-     * slot icons every render frame, which is what made it spike
-     * frame time on the user's machine.
-     *
-     * <p>Self-contained: the method pulls mouse / world / screen
-     * state from {@link MinecraftClient} so the
-     * {@code renderBufferedHud} call site doesn't need to thread
-     * any extra context.
-     */
     private static void renderInventoryHud(
             DrawContext context,
             MinecraftClient client,
@@ -4244,13 +3758,6 @@ public final class CustomHudRenderer {
             return;
         }
 
-        // Snapshot the live inventory at most once per game tick.
-        // The 27 storage slots are a server-driven state - they
-        // only change when packets land - so re-querying them per
-        // frame plus re-evaluating cooldown / damage flags is
-        // wasted work at modern HUD rates. Refresh is a no-op when
-        // the tick counter hasn't advanced, so calling it every
-        // frame is essentially free on the hot path.
         InventoryHud.refreshSnapshotIfStale(client);
         ItemStack[] snapshot = InventoryHud.getSnapshotStacks();
         boolean[] overlayFlags = InventoryHud.getSnapshotOverlayFlags();

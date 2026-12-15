@@ -11,7 +11,6 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Focused non-reference regressions for production geometry and native vertex replay. */
 public final class ThreeDSkinsGeometryChecks {
     private static final int COLOR = 0xFF89ABCD;
     private static final int LIGHT = 0x00A00050;

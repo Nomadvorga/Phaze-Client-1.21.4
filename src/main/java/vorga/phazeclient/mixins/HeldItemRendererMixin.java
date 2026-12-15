@@ -29,15 +29,6 @@ import vorga.phazeclient.implement.features.modules.other.ChangeHand;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 
-/**
- * Consolidated {@link HeldItemRenderer} mixin:
- * <ul>
- *   <li><b>Hand tweaks:</b> offset + scale on first-person items (ChangeHand).</li>
- *   <li><b>No hand sway:</b> camera-following rotation suppression (ChangeHand).</li>
- *   <li><b>Old Animations:</b> 1.7 BlockHit, 1.7 Sword Blocking, 1.7/1.8 Swing,
- *       No Re-Equip, 1.7 Eating, and offhand shield lowering.</li>
- * </ul>
- */
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
 
@@ -68,11 +59,9 @@ public abstract class HeldItemRendererMixin {
         if (mod == null || !mod.isEnabled()) {
             return;
         }
-        // Keep the existing item-only behavior: maps and empty hands have separate render paths.
         if (item.isEmpty() || item.contains(DataComponentTypes.MAP_ID)) {
             return;
         }
-        // Offset in view space, before swing/use rotations can rotate the slider axes.
         mod.applyHandOffset(matrices, hand == Hand.MAIN_HAND, player.getMainArm());
     }
 
@@ -99,14 +88,12 @@ public abstract class HeldItemRendererMixin {
         float xSign = (player.getMainArm() == Arm.LEFT) ? -1.0f : 1.0f;
         boolean isMain = (hand == Hand.MAIN_HAND);
 
-        // --- Render Tweaks: Lower Shield ---
         NoRender noRender = NoRender.getInstance();
         if (noRender != null && noRender.isEnabled() && !isMain && item.getItem() instanceof ShieldItem && noRender.lowerShield.isValue()) {
             matrices.translate(0.0F, -0.2F, 0.0F);
             matrices.scale(0.85F, 0.85F, 0.85F);
         }
 
-        // --- Old Animations extras (1.7 Rod, 1.7 Bow) ---
         OldAnimations oldAnim = OldAnimations.getInstance();
         if (oldAnim != null && oldAnim.isEnabled()) {
             if (isMain && item.getItem() instanceof FishingRodItem && oldAnim.oldRod.isValue()) {
@@ -115,13 +102,11 @@ public abstract class HeldItemRendererMixin {
                 matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(8.0F));
             }
             if (oldAnim.oldBow.isValue() && item.isOf(Items.BOW) && player.isUsingItem()) {
-                // Slightly turn bow outward to the right without pushing it too far off-screen
                 matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(xSign * 25.0F));
                 matrices.translate(xSign * 0.02F, 0.0F, 0.0F);
             }
         }
 
-        // --- Change Hand Scale (item-local, after the animation pose) ---
         ChangeHand mod = ChangeHand.getInstance();
         if (mod == null || !mod.isEnabled()) {
             return;
@@ -165,10 +150,6 @@ public abstract class HeldItemRendererMixin {
         return false;
     }
 
-    // =========================================================================
-    // Old Animations: 1.7 BlockHit, Sword Blocking, 1.7 Swing
-    // =========================================================================
-
     @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true)
     private void phaze$handleOldSwingAndBlockHit(
             float swingProgress,
@@ -204,10 +185,6 @@ public abstract class HeldItemRendererMixin {
             OldAnimations.renderOldSwing(matrices, arm, armSign, swingProgress, equipProgress);
         }
     }
-
-    // =========================================================================
-    // Old Animations: No Re-Equip
-    // =========================================================================
 
     @Inject(method = "shouldSkipHandAnimationOnSwap", at = @At("HEAD"), cancellable = true)
     private void phaze$noReEquipOnSwap(ItemStack from, ItemStack to, CallbackInfoReturnable<Boolean> cir) {

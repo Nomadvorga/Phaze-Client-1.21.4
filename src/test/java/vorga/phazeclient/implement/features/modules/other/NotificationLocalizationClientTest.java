@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Actual client translations, native Text components, emitted chat, and warmed resource reloads. */
 public final class NotificationLocalizationClientTest implements FabricClientGameTest {
     private static final String HELMET_KEY = "item.minecraft.golden_helmet";
     private static final String EN_HELMET = "Golden Helmet";
@@ -73,7 +72,6 @@ public final class NotificationLocalizationClientTest implements FabricClientGam
                         String expected = phazeLocale.equals(Lang.RU) ? RU_HELMET : EN_HELMET;
                         helperNames(client, expected);
                         emittedMessages(client, expected);
-                        // Switching Phaze alone must not reuse the previous locale's cached name.
                         selectPhazeLanguage(phazeLocale.equals(Lang.RU) ? Lang.EN : Lang.RU);
                         equal(Lang.itemName(new ItemStack(Items.GOLDEN_HELMET)).getString(),
                                 phazeLocale.equals(Lang.RU) ? EN_HELMET : RU_HELMET,
@@ -137,7 +135,6 @@ public final class NotificationLocalizationClientTest implements FabricClientGam
         Text result = Lang.itemName(renamed);
         customText(result, customBefore, nativeBefore, "custom item helper");
         unchanged(renamed, before, "custom Text and all item components remain unchanged");
-        // A server/anvil name identical to a vanilla label still belongs to the user.
         for (String literal : new String[]{EN_HELMET, RU_HELMET, "Phaze Client", "[Phaze]"}) {
             renamed.set(DataComponentTypes.CUSTOM_NAME, Text.literal(literal));
             equal(Lang.itemName(renamed).getString(), literal, "literal custom name is never translated: " + literal);
@@ -321,7 +318,6 @@ public final class NotificationLocalizationClientTest implements FabricClientGam
         armorMessage(reminder, expectedName, helmet, custom, nativeName, false);
         equal(reminder.getString(), first.getString(), "repeat retains the complete localized warning");
 
-        // The break tick has no equipped stack. The retained item must honor the current Phaze language.
         if (switchBeforeBreak) selectPhazeLanguage(originalLocale.equals(Lang.RU) ? Lang.EN : Lang.RU);
         client.player.equipStack(EquipmentSlot.HEAD, ItemStack.EMPTY);
         setField(ArmorNotifier.class, "nextRepeatMs", armor, 0L);
@@ -417,7 +413,6 @@ public final class NotificationLocalizationClientTest implements FabricClientGam
                         .append(Text.literal(" ✦").formatted(Formatting.BLUE, Formatting.ITALIC)));
     }
 
-    /** ItemStack.copy and Text.copy retain child Text references; expected styles must be independent. */
     private static Text snapshotText(Text text) {
         var copy = text.copyContentOnly().setStyle(text.getStyle());
         for (Text sibling : text.getSiblings()) copy.append(snapshotText(sibling));
@@ -513,7 +508,6 @@ public final class NotificationLocalizationClientTest implements FabricClientGam
             writePackLanguages(pack, revision);
             reloadResources(context);
             context.runOnClient(client -> {
-                // Both helper tables were already used before the pack was enabled; B also changes the same pack in place.
                 for (String locale : new String[]{Lang.EN, Lang.RU, Lang.EN}) {
                     selectPhazeLanguage(locale);
                     String expected = locale.equals(Lang.RU) ? "Тестовый шлем " + revision : "Reload Helmet " + revision;

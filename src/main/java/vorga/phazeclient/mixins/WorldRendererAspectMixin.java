@@ -7,7 +7,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.other.AspectRatio;
 
-/** Vanilla caches visible chunks at fixed yaw and pitch. Sodium replaces setupTerrain. */
 @Mixin(WorldRenderer.class)
 public abstract class WorldRendererAspectMixin {
     @Unique private float phaze$lastAspectOverride;

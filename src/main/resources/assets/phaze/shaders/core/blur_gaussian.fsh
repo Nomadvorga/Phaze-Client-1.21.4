@@ -17,11 +17,6 @@ void main() {
     vec4 result = texture(Sampler0, texCoord);
     float weightSum = 1.0;
 
-    // Optimized separable Gaussian using bilinear pair sampling:
-    // each iteration folds two neighboring taps into one filtered
-    // sample per side, which keeps the blur profile close to a true
-    // Gaussian while nearly halving texture fetches versus the old
-    // 1-tap-per-pixel loop.
     for (int i = 1; i <= 64; i += 2) {
         if (i > Support) {
             break;

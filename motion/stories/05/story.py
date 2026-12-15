@@ -1,4 +1,3 @@
-# uv run --with pillow --with numpy python story.py [proof]
 from PIL import Image,ImageDraw,ImageFont,ImageColor
 from pathlib import Path
 from functools import lru_cache
@@ -100,7 +99,6 @@ def frame(winter,T):
         if i%6==0:star(x,y,3+round(2*sin(t*4+i)),cream)
         else:r(x,y,2,2,white if winter else gold)
     if winter:
-        # Snow hides the depth of the pocket until the prankster sinks.
         for j in range(2):
             for i in range(5):tile(i*72,392+j*72,True)
         for i in range(36):
@@ -127,7 +125,6 @@ def frame(winter,T):
         if t>7.1:
             for i in range(3):r(200+12*i,286+10*i+sin(t*7+i)*4,6,11,'#89faff')
     else:
-        # The right stone disintegrates as the chick jumps.
         for i in range(3):tile(i*72,392)
         for j in range(1,5):
             for i in range(2):tile(i*72,392+j*72)

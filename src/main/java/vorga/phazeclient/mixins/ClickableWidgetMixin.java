@@ -12,28 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
-/**
- * Consolidated {@link ClickableWidget} mixin merging the cursor-
- * shape hover handler and the slider-drag detector. Both target
- * {@code ClickableWidget} so co-locating them is a pure
- * source-organisation change.
- *
- * <h3>Hover hand cursor</h3>
- * On TAIL of {@code render}, request the hand pointer if the live
- * mouse position falls inside the widget bbox. Subclasses of
- * {@link TextFieldWidget} get the I-beam shape instead (we duplicate
- * the check here as a fallback for subclasses that override
- * {@code renderWidget} without calling super, which is rare but
- * happens in modded inputs).
- *
- * <h3>Drag-slider detection</h3>
- * On HEAD of {@code mouseDragged}, if the dragged widget's class
- * name looks slider-shaped (contains "slider" / "range" / "bar")
- * and isn't the vanilla {@link SliderWidget} (which has its own
- * mixin pinning the H-resize cursor on press), arm the
- * {@link CursorManager} scroll-override window so the cursor flips
- * to ↔ for the duration of the drag.
- */
 @Mixin(ClickableWidget.class)
 public abstract class ClickableWidgetMixin {
 
@@ -73,27 +51,15 @@ public abstract class ClickableWidgetMixin {
             return;
         }
         ClickableWidget self = (ClickableWidget) (Object) this;
-        // Vanilla SliderWidget has its own onClick → beginDrag pin
-        // via SliderWidgetCursorMixin; skip it here to keep the
-        // priority chain clean.
         if (self instanceof SliderWidget) {
             return;
         }
         if (!phaze$looksLikeSlider(self)) {
             return;
         }
-        // Re-arm the scroll-override window every drag tick. The
-        // 150 ms self-expiry inside CursorManager keeps the resize
-        // cursor stable across the entire drag.
         CursorManager.notifyScroll(1.0, 0.0);
     }
 
-    /**
-     * Class-name match for "this looks like a slider/range control".
-     * Sodium uses {@code FlatSliderWidget}, Iris uses
-     * {@code IrisOptionSliderWidget}, generic mods often use
-     * {@code Slider}/{@code Bar}/{@code Range} in the type name.
-     */
     private static boolean phaze$looksLikeSlider(ClickableWidget w) {
         String n = w.getClass().getSimpleName();
         if (n == null || n.isEmpty()) {

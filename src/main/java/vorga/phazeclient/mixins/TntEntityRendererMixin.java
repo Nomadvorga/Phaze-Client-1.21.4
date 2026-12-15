@@ -31,9 +31,6 @@ public abstract class TntEntityRendererMixin extends EntityRenderer<TntEntity, T
         if (module == null || !module.showText.isValue() || IrisCompat.isShadowPass()) {
             return;
         }
-        // TNT does not normally have a name label, so its render state leaves
-        // nameLabelPos null. Populate the label anchor before using the
-        // vanilla label renderer; without this guard it returns immediately.
         state.nameLabelPos = new Vec3d(0.0, 1.0, 0.0);
         TntCountdown.renderTimer(state, matrices, vertexConsumers,
                 this.dispatcher.getRotation(), this.getTextRenderer());

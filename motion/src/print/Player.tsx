@@ -1,7 +1,6 @@
 import {interpolateColors} from 'remotion';
 import {at, butter, ink, mint, paper, range} from './art';
 
-// Skin coordinates are in pixels. The hip is (0, 0), with 12 pixels above and below it.
 type PlayerProps={x:number;y:number;size:number;f:number;flip?:boolean;rival?:boolean;
   lean?:number;look?:number;arm?:number;backArm?:number;leg?:number;backLeg?:number;
   hit?:number;cape?:number;mark?:string;opacity?:number;ghost?:string};
@@ -74,7 +73,6 @@ const Limb=({p,foot=false,back=false}:{p:Skin;foot?:boolean;back?:boolean})=><g>
   </g>
 </g>;
 
-// Draw the travelling wave in strips so the hem, border and printed mark bend together.
 const Cape=({f,extension,mark}:{f:number;extension:number;mark:string})=>{
   const count=32;
   const rise=(t:number)=>t*(3.4*Math.sin(t*6.8-f*.136)+2.15*Math.cos(t*3.1+1.1-f*.052));

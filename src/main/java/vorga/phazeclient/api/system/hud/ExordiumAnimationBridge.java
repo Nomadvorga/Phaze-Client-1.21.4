@@ -25,25 +25,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/**
- * Optional, reflection-backed bridge for Exordium 1.4.x.
- *
- * <p>Exordium already does the expensive part well: it renders each vanilla
- * HUD component into a framebuffer only when its data changes. The problem is
- * that a cached component's vanilla render method is skipped, so animations
- * implemented inside that method advance only at Exordium's component FPS.
- *
- * <p>This bridge keeps Exordium's framebuffer and invalidation logic intact.
- * During an active animation it removes only the affected cached component
- * from Exordium's multi-texture batch and draws that already-built texture with
- * a live transform. No player-list rebuilding, item rendering, text layout, or
- * chat wrapping is repeated per display frame.
- *
- * <p>There is intentionally no compile-time dependency on Exordium. All
- * external objects enter through optional pseudo-mixins and private fields are
- * resolved once. Without Exordium installed this class is just a few inert
- * state setters.
- */
 public final class ExordiumAnimationBridge {
     public static final String HOTBAR = "minecraft:hotbar";
     public static final String PLAYER_LIST = "minecraft:player_list";
@@ -161,11 +142,6 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    /**
-     * Called at BufferInstance#renderBuffer HEAD. Registers a one-shot update
-     * listener and releases Exordium's pacing cooldown only when Phaze needs a
-     * clean, unanimated source texture.
-     */
     public static void beforeBufferRender(Object instance, DrawContext context) {
         if (instance == null || reflectionFailed) {
             return;
@@ -215,11 +191,6 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    /**
-     * Called at BufferInstance#renderBuffer RETURN. A false return is not
-     * sufficient to identify capture (disabled components also return false),
-     * so the real private isCapturing flag is sampled.
-     */
     public static void afterBufferRender(Object instance) {
         if (instance == null || reflectionFailed) {
             return;
@@ -233,9 +204,6 @@ public final class ExordiumAnimationBridge {
             if (id == null) {
                 id = readId(instance);
             }
-            // A screen-size change can force capture before Exordium evaluates
-            // update listeners. Consume the one-shot here as well so the next
-            // frame does not perform a redundant second capture.
             FORCE_CAPTURE.remove(id);
             CAPTURING.set(id);
             if (HOTBAR.equals(id)) {
@@ -280,23 +248,12 @@ public final class ExordiumAnimationBridge {
         return isCapturing(CHAT) && lastChatAnimationEnabled;
     }
 
-    /**
-     * Called from BufferedComponent#renderBuffer HEAD. Returning true removes
-     * this one cached texture from Exordium's delayed multi-texture batch; it
-     * will be drawn after that batch with a live transform.
-     */
     public static boolean deferBufferedComponent(Object buffer) {
         String id = COMPONENT_BY_BUFFER.get(buffer);
         if (id == null) {
             return false;
         }
         if (SCOREBOARD.equals(id) && shouldSuppressVanillaScoreboard()) {
-            // Exordium can serve an older cached vanilla sidebar without
-            // entering InGameHud#renderScoreboardSidebar, so the regular
-            // cancellable mixin never gets a chance to hide it. Dropping just
-            // this cached component keeps the custom Phaze scoreboard as the
-            // only visible sidebar while every other Exordium buffer remains
-            // batched normally.
             return true;
         }
         if (BOSS_BAR.equals(id)) {
@@ -306,8 +263,6 @@ public final class ExordiumAnimationBridge {
 
         boolean defer;
         if (HOTBAR.equals(id)) {
-            // The cache has no selector, but its background/items need no live transform.
-            // Keep it in Exordium's combined draw rather than replaying a full-screen texture.
             hotbarSubmitted = lastHotbarEnabled && hotbarSelector != null;
             return false;
         } else if (PLAYER_LIST.equals(id)) {
@@ -327,10 +282,6 @@ public final class ExordiumAnimationBridge {
         return defer;
     }
 
-    /**
-     * Called after Exordium's normal batch. Submit the live hotbar selector
-     * and only the other cached textures that require a live transform.
-     */
     public static void renderDeferredComponents() {
         DrawContext context = frameContext;
         if (context == null || (!hotbarSubmitted && DEFERRED.isEmpty()) || reflectionFailed) {
@@ -352,7 +303,6 @@ public final class ExordiumAnimationBridge {
         try {
             if (hotbarSubmitted) {
                 renderHotbarSelection(context);
-                // Only the small live selector; the cache was drawn by the normal batch.
                 context.draw();
             }
             for (Map.Entry<Object, String> entry : DEFERRED.entrySet()) {
@@ -378,12 +328,6 @@ public final class ExordiumAnimationBridge {
             hotbarSubmitted = false;
             RenderSystem.setShaderTexture(0, 0);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            // This hook runs immediately before Exordium's own
-            // MultiStateHolder#apply. Let that captured state restore
-            // blend/depth exactly as they were before the delayed HUD pass.
-            // Unconditionally disabling blend here poisoned the next
-            // component capture and baked opaque black TAB/chat backgrounds
-            // into their cached framebuffers.
         }
     }
 
@@ -406,12 +350,6 @@ public final class ExordiumAnimationBridge {
         float screenHeight = client.getWindow().getScaledHeight();
         float hotbarLeft = screenWidth * 0.5F - 91.0F;
         Rect clip = new Rect(hotbarLeft, screenHeight - 22.0F, hotbarLeft + 182.0F, screenHeight);
-        // Keep an absolute slot-zero origin. The cached selector may have
-        // been captured for the previous selected slot because Exordium
-        // intentionally rate-limits hotbar refreshes. Applying
-        // (current-target) to that stale X causes a one-frame jump in the
-        // wrong direction. The slot-zero origin stays valid across selection
-        // changes, so only Phaze's display-FPS animation position is added.
         int baseX = x - Math.round(hotbarTargetSlotX);
         hotbarSelector = new HotbarSelector(layerFactory, texture, baseX, y, width, height, clip);
     }
@@ -493,10 +431,6 @@ public final class ExordiumAnimationBridge {
             matrix.scale(scale, scale, 1.0F);
             matrix.translate(-tabPivotX, -tabPivotY, 0.0F);
         }
-        // Exordium stores the whole player list in one texture, so applying
-        // animation alpha here also fades its vanilla background. Keep the
-        // cached texture at native opacity; movement/scale still uses the same
-        // single cached draw and therefore has no additional FPS cost.
         drawExordiumTexture(texture, matrix, 1.0F);
     }
 
@@ -531,12 +465,6 @@ public final class ExordiumAnimationBridge {
                 || animations.currentTabAlpha() < 0.999F;
     }
 
-    /**
-     * Draws the already-captured Exordium player-list texture during Phaze's
-     * close animation. This avoids calling PlayerListHud#render every display
-     * frame after the key is released, which is especially expensive on
-     * servers with large player lists.
-     */
     public static boolean renderClosingPlayerListFromCache() {
         DrawContext context = frameContext;
         Object buffer = playerListBuffer;
@@ -577,9 +505,6 @@ public final class ExordiumAnimationBridge {
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
             RenderSystem.defaultBlendFunc();
-            // Player-list close can run outside Exordium's delayed pass.
-            // Leave GUI blending enabled for subsequent HUD captures instead
-            // of leaking a disabled blend state into the next frame.
             RenderSystem.enableBlend();
         }
     }
@@ -616,15 +541,6 @@ public final class ExordiumAnimationBridge {
                 new Rect(clippedHole.right, clippedHole.top, component.right, clippedHole.bottom));
     }
 
-    /**
-     * Uses Exordium's own full-screen model and shader for transformed cache
-     * draws. Its framebuffer textures are authored for that exact
-     * premultiplied-alpha path. Sampling a cropped quad with Minecraft's
-     * generic POSITION_TEX_COLOR program made the transparent clear area
-     * behave as opaque black on some drivers, which was visible while TAB or
-     * a new chat row was moving. Scissoring the proven Exordium pass keeps the
-     * cached rendering and only changes its display transform.
-     */
     private static void drawExordiumTextureClipped(
             DrawContext context,
             int texture,

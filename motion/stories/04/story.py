@@ -70,7 +70,6 @@ def backdrop(ru):
 
 def actor(x,y,kind,t,run=0,face=1,mood='',ghost=False,hat=False):
     global d
-    # local sprite coordinates, ankles anchored on the ground
     layer=Image.new('RGBA',(112,112));old=d;d=ImageDraw.Draw(layer)
     a,b,c={'cat':('#28cbab','#107788',mint),'bear':('#fc794a','#ab364c','#ffba57'),'bun':('#fff0d0','#c38199','#ffffff'),'bird':(gold,'#ef7c29','#ffffaa')}[kind]
     phase=sin(t*22)*run;bob=round(abs(phase)*4+sin(t*5));Y=104-bob

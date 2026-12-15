@@ -16,7 +16,6 @@ import vorga.phazeclient.implement.menu.components.implement.settings.ValueCompo
 import java.nio.ByteBuffer;
 import java.util.List;
 
-/** Isolated GL checks for the retained ordinary post-process and its native sliders. */
 public final class ColorCorrectionClientTest implements FabricClientGameTest {
     private static int checks;
 

@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Render-thread scope: tint only the progress pass, never the name or background. */
 public final class BossBarColorContext {
     private static int tint = 0xFFFFFFFF;
 

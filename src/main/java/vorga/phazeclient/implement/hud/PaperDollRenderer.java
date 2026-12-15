@@ -20,10 +20,6 @@ import vorga.phazeclient.mixins.AbstractClientPlayerEntityAccessor;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Draws {@link PaperDoll}: the camera entity (plus whatever it rides) posed
- * from a fixed view. Every field it overrides is put back before returning.
- */
 public final class PaperDollRenderer {
     private static final long AUTO_HIDE_LINGER_MS = 500L;
     private static final float RADIANS = (float) (Math.PI / 180.0);
@@ -58,7 +54,6 @@ public final class PaperDollRenderer {
         return camera != null ? camera : client.player;
     }
 
-    /** Visibility rules that only apply outside the HUD editor. */
     public static boolean isHidden(MinecraftClient client, PaperDoll doll, Entity subject) {
         if (doll.hideDuringF3.isValue() && client.getDebugHud().shouldShowDebugHud()) return true;
         if (doll.hideDuringScreens.isValue() && client.currentScreen != null) return true;
@@ -80,11 +75,6 @@ public final class PaperDollRenderer {
                 || entity.hurtTime > 0 || entity.isOnFire() || entity.inPowderSnow;
     }
 
-    /**
-     * @param feetX GUI x of the subject's feet
-     * @param feetY GUI y of the subject's feet
-     * @param size  GUI pixels per block
-     */
     public static void draw(DrawContext context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
@@ -94,7 +84,6 @@ public final class PaperDollRenderer {
         float fixedPitch = -tilt * 20.0F;
 
         if (subject instanceof LivingEntity living && (living.isGliding() || living.isUsingRiptide())) {
-            // A horizontal body pivots around the feet, so lift it back into the panel.
             float ticks = living.getGlidingTicks() + tickDelta;
             float progress = MathHelper.clamp(ticks * ticks / 100.0F, 0.0F, 1.0F);
             feetY -= size * (1.0F + progress / 90.0F) - size * 0.2F;
@@ -167,7 +156,6 @@ public final class PaperDollRenderer {
         }
     }
 
-    /** The vehicle first so riders composite over it, the subject last. */
     private static void collect(Entity subject, Entity root) {
         count = 0;
         if (root != subject) {

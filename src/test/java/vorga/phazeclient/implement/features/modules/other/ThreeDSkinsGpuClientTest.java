@@ -18,7 +18,6 @@ import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.hud.Render2DState;
 
-/** Explicit client/GPU positive control; not part of the normal game-test suite. */
 public final class ThreeDSkinsGpuClientTest implements FabricClientGameTest {
     private static final Identifier SKIN = Identifier.of("phaze", "three_d_skins_gpu_fixture");
     private static final int SIZE = 96;
@@ -61,16 +60,12 @@ public final class ThreeDSkinsGpuClientTest implements FabricClientGameTest {
 
             MatrixStack matrices = new MatrixStack();
             SkinLayerPose.apply(matrices, SkinLayerPose.HEAD, false, false);
-            // The menu has no world lightmap: use vanilla's emissive entity layer
-            // for this geometry/texture-upload positive control, not a lighting test.
             RenderLayer layer = RenderLayer.getEntityTranslucentEmissive(SKIN);
             BufferBuilder buffer = new BufferBuilder(allocator, layer.getDrawMode(), layer.getVertexFormat());
             baked.hat.render(matrices.peek(), buffer, 0x00F000F0, OverlayTexture.DEFAULT_UV, -1);
             try (var built = buffer.end()) {
                 layer.startDrawing();
                 try {
-                    // Vanilla entity layers bind the main framebuffer during setup.
-                    // Rebind our target after setup, before submitting the native mesh.
                     target.beginWrite(true);
                     BufferRenderer.drawWithGlobalProgram(built);
                 } finally {
@@ -80,7 +75,6 @@ public final class ThreeDSkinsGpuClientTest implements FabricClientGameTest {
             target.endWrite();
 
             try (NativeImage pixels = new NativeImage(SIZE, SIZE, false)) {
-                // NativeImage reads the bound texture at a mip level, not a texture ID.
                 RenderSystem.bindTexture(target.getColorAttachment());
                 pixels.loadFromTextureImage(0, false);
                 int colored = 0;

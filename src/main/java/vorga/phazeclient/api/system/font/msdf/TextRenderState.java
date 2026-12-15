@@ -14,7 +14,6 @@ import org.lwjgl.system.MemoryStack;
 import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 
-/** Restores both RenderSystem's cached state and the bindings touched by immediate text draws. */
 final class TextRenderState implements AutoCloseable {
     private final boolean joined;
     private boolean blend, cull, depth, depthMask;
@@ -35,8 +34,6 @@ final class TextRenderState implements AutoCloseable {
 
     TextRenderState(boolean vanilla) {
         this.vanilla = vanilla;
-        // An outer menu/HUD boundary restores the real GL state when it closes. Querying
-        // GL here stalls the driver once per string, so only RenderSystem's cache is kept.
         joined = !vanilla && MsdfBatch.isEnabled() && Render2DState.isJoined();
         if (joined) return;
         GuiDrawStats.stateSnapshots++;
@@ -58,7 +55,6 @@ final class TextRenderState implements AutoCloseable {
         texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         shaderLightmapTexture = vanilla ? RenderSystem.getShaderTexture(2) : 0;
         if (vanilla) {
-            // Vanilla binds named Sampler2 to sampler-list index 1, not necessarily GL texture unit 2.
             GlStateManager._activeTexture(GL13.GL_TEXTURE1);
             fallbackTexture1 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             GlStateManager._activeTexture(GL13.GL_TEXTURE2);
@@ -79,7 +75,6 @@ final class TextRenderState implements AutoCloseable {
             restoreJoined(shader, shaderTexture, color);
             return;
         }
-        // BufferRenderer caches the VAO it last bound; invalidate that cache before restoring another VAO.
         BufferRenderer.resetCurrentVertexBuffer();
         GlStateManager._glBindVertexArray(vertexArray);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
@@ -108,7 +103,6 @@ final class TextRenderState implements AutoCloseable {
         if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
     }
 
-    /** Same exit state as a joined rectangle flush: cached selections restored, cull on, blend off. */
     static void restoreJoined(ShaderProgram shader, int shaderTexture, float[] color) {
         RenderSystem.setShader(shader);
         RenderSystem.setShaderTexture(0, shaderTexture);

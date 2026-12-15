@@ -46,7 +46,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.CRC32;
 
-/** Native GLFW input and actual world-backed HUD rendering. All files and options stay in build/. */
 public final class HudEditorClientTest implements FabricClientGameTest {
     private static int checks;
 

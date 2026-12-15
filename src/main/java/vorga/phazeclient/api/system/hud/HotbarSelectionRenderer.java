@@ -8,7 +8,6 @@ import net.minecraft.util.Identifier;
 
 import java.util.function.Function;
 
-/** Crops the default selector's UVs instead of splitting the GUI batch with a GPU scissor. */
 public final class HotbarSelectionRenderer {
     private HotbarSelectionRenderer() {}
 
@@ -27,7 +26,6 @@ public final class HotbarSelectionRenderer {
             context.drawGuiTexture(layerFactory, texture, width, height,
                     x1 - x, y1 - y, x1, y1, x2 - x1, y2 - y1);
         } else {
-            // Resource packs may tile/nine-slice this sprite. Keep their exact scaling semantics.
             context.enableScissor(left, top, right, bottom);
             try {
                 context.drawGuiTexture(layerFactory, texture, x, y, width, height);

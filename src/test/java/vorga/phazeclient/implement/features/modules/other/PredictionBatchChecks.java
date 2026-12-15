@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Actual Minecraft buffers, without a GL context: batching must change cost, not the displayed arc. */
 public final class PredictionBatchChecks {
     private static final Object WORLD = new Object(), OWNER = new Object();
     private static final float[][] OLD_COS = new float[65][], OLD_SIN = new float[65][];
@@ -93,7 +92,6 @@ public final class PredictionBatchChecks {
         }
     }
 
-    /** Original local-origin fade math, including the split at the fade-distance boundary. */
     static void emitOldTrail(MatrixStack matrices, BufferBuilder buffer, List<Vec3d> points, Vec3d camera, int color, float fade) {
         Vec3d origin = points.getFirst();
         matrices.push();
@@ -158,7 +156,6 @@ public final class PredictionBatchChecks {
         }
     }
 
-    /** Original sphere geometry with cached angles; no GL operations, suitable for the CPU benchmark. */
     static void emitOldSphere(Matrix4f matrix, BufferBuilder buffer, float x, float y, float z, float radius,
                               int color, int stacks, int segments) {
         float red = ((color >>> 16) & 255) / 255F, green = ((color >>> 8) & 255) / 255F;
@@ -393,7 +390,7 @@ public final class PredictionBatchChecks {
                 check(Math.abs(a.getFloat(offset + coordinate) - b.getFloat(offset + coordinate)) <= epsilon,
                         "batch preserves transformed vertex positions");
             for (int attribute = 12; attribute < stride; attribute++) {
-                if (lines && attribute == 19) continue; // Unspecified alignment padding is not an attribute.
+                if (lines && attribute == 19) continue;
                 check(a.get(offset + attribute) == b.get(offset + attribute), "batch preserves colour, UV and packed line tangents");
             }
         }

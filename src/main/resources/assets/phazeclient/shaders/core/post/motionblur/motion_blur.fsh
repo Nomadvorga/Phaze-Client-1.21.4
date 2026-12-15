@@ -43,9 +43,6 @@ float noise(vec2 pos) {
 void main() {
     float depth = texture(MainDepthSampler, texCoord).r;
     
-    // Исключаем руки из размытия
-    // Руки рендерятся с depth близким к 0 (очень близко к камере)
-    // Используем настраиваемый порог для точной настройки
     if (depth < handDepthThreshold) {
         fragColor = texture(MainSampler, texCoord);
         return;
@@ -56,14 +53,6 @@ void main() {
 
     vec2 totalOffset = BlendFactor * velocity;
 
-    // Ранний выход при пренебрежимо малом смещении.
-    //
-    // Выборки распределены по отрезку длиной totalOffset вокруг texCoord.
-    // Если весь этот отрезок короче четверти пикселя, все выборки попадают
-    // в один и тот же тексель, и цикл просто пересчитывает исходный пиксель:
-    // sqrt(sum(c*c) / N) == c. Порог намеренно консервативный - разница
-    // заведомо ниже кванта 1/255, поэтому качество не страдает, а
-    // неподвижная камера перестаёт стоить целого прохода с выборками.
     vec2 spanPixels = totalOffset * view_res;
     if (dot(spanPixels, spanPixels) < 0.0625) {
         fragColor = vec4(texture(MainSampler, texCoord).rgb, 1.0);

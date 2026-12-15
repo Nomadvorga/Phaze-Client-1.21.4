@@ -19,7 +19,6 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Three independent late-world draws for ALL held/live paths, halos and marker bodies. */
 final class PredictionRenderBatch implements AutoCloseable {
     private static final Identifier GLOW_TEXTURE = Identifier.of("phaze", "textures/particles/bloom/bloom_soft.png");
     private static final int[] SPHERE_STACKS = {6, 8, 10, 12};
@@ -72,8 +71,6 @@ final class PredictionRenderBatch implements AutoCloseable {
         float clipY = forward.m01() * x + forward.m11() * y + forward.m21() * z + forward.m31();
         float offAxis = Math.max(Math.abs(clipX) * inverseXScale, Math.abs(clipY) * inverseYScale)
                 / Math.max(0.0001F, depth);
-        // Conservative near-side/projective bound, including wide-FOV screen edges.
-        // Close or off-axis markers cannot silently drop below their original detail.
         return focalPixels * radius * (1 + offAxis) / Math.max(0.0001F, depth - radius * depthScale);
     }
 
@@ -129,7 +126,6 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private void tangent(double dx, double dy, double dz, double length) {
-        // Transform the tangent ONCE per segment, using Minecraft's exact normal-matrix rules.
         entry.transformNormal((float) (dx / length), (float) (dy / length), (float) (dz / length), normal);
     }
 
@@ -198,7 +194,6 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private BufferBuilder vertex(BufferBuilder buffer, float x, float y, float z) {
-        // VertexConsumer's matrix overload allocates a temporary Vector3f at EVERY vertex.
         matrix.transformPosition(x, y, z, position);
         buffer.vertex(position.x, position.y, position.z);
         return buffer;
@@ -229,7 +224,6 @@ final class PredictionRenderBatch implements AutoCloseable {
             }
             if (markers != null) {
                 RenderSystem.defaultBlendFunc();
-                // Same outward sphere winding and back-face culling as the original renderer.
                 if (sphere) RenderSystem.enableCull();
                 RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
                 try (BuiltBuffer built = endMarkers()) {
@@ -266,7 +260,6 @@ final class PredictionRenderBatch implements AutoCloseable {
 
     void discard() {
         try (BuiltBuffer ignored = endLines(); BuiltBuffer ignoredMarkers = endMarkers(); BuiltBuffer ignoredGlows = endGlows()) {
-            // Close unfinished/exceptional frames without issuing a GPU draw.
         }
     }
 

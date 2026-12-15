@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 
-/** Actual column tracking and Sodium packing, with a deterministic clock and no GL/server services. */
 public final class ChunkAnimatorChecks {
     private static final String SUBJECT = "vorga/phazeclient/implement/features/modules/other/ChunkAnimator";
     private static final String MIXIN = "vorga/phazeclient/mixins/sodium/DefaultChunkRendererChunkAnimatorMixin";
@@ -157,7 +156,7 @@ public final class ChunkAnimatorChecks {
                         0, "vanilla finishes at the same Duration");
 
                 now = START + 10_000;
-                harness.columns.clear(); // Equivalent to lazy eviction after completion.
+                harness.columns.clear();
                 check(!harness.offsets(region, slots, out) && harness.columns.isEmpty(),
                         "frustum return after eviction cannot register or replay an animation");
                 near(harness.vanilla(new BlockPos(region.originX + 32, region.originY, region.originZ + 80)),
@@ -256,10 +255,8 @@ public final class ChunkAnimatorChecks {
                 "world reset clears all animation trackers");
     }
 
-    /** Test-only replacement for System.currentTimeMillis in the isolated compiled animator. */
     public static long currentTimeMillis() { return now; }
 
-    /** Only the three coordinate getters used by the real CPU-side Sodium packer. */
     public record Region(int originX, int originY, int originZ) {
         public int getOriginX() { return originX; }
         public int getOriginY() { return originY; }
@@ -280,9 +277,6 @@ public final class ChunkAnimatorChecks {
         Harness() throws Exception {
             OfflineClasses loader = new OfflineClasses();
             ClassNode node = read(SUBJECT);
-            // Bypass unrelated server-policy services and their persisted client ID.
-            // The real settings and animation methods stay intact. Event wiring is
-            // checked above; its callbacks are not installed in a non-Fabric JVM.
             check(node.methods.stream().noneMatch(method -> method.name.equals("isEnabled")), "offline eligibility does not overwrite animator logic");
             MethodNode eligibility = new MethodNode(Opcodes.ACC_PUBLIC, "isEnabled", "()Z", null, null);
             eligibility.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
@@ -330,8 +324,6 @@ public final class ChunkAnimatorChecks {
             vanilla = typeClass.getMethod("getYOffset", BlockPos.class);
             fallback = typeClass.getMethod("getRegionMagnitude", int.class, int.class, int.class, int[].class, int.class);
 
-            // Run the compiled CPU packer, not a hand-written copy of its math.
-            // Strip only GL hooks and replace RenderRegion with the coordinate fixture.
             ClassNode packer = read(MIXIN);
             packer.methods.removeIf(method -> !Set.of("phaze$fillIdentity", "phaze$packAnimData").contains(method.name));
             packer.fields.removeIf(field -> !Set.of("PHAZE$DIR", "PHAZE$SLOT_BUFFER", "PHAZE$SCALAR_SCRATCH").contains(field.name));

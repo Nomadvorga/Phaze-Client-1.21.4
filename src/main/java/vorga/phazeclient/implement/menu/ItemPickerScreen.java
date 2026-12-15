@@ -160,7 +160,6 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
                 if (selectable) {
                     context.drawItem(stack, Math.round(slotX + 1.0F), Math.round(slotY + 1.0F));
-                    // Keep vanilla durability/cooldown geometry; suppress its bitmap count label.
                     context.drawStackOverlay(MinecraftClient.getInstance().textRenderer, stack,
                             Math.round(slotX + 1.0F), Math.round(slotY + 1.0F), "");
                     if (stack.getCount() > 1) {

@@ -33,16 +33,8 @@ import vorga.phazeclient.implement.features.modules.other.Translator;
 
 import java.util.List;
 
-/**
- * Consolidated mixin for {@link ChatHud}: Collapse, HistoryLimit,
- * MentionHighlight, MessageSlide, NickHider and Translator.
- */
 @Mixin(ChatHud.class)
 public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
-
-    // ---------------------------------------------------------------
-    // ChatHudMessageSlideMixin: shadows + unique state
-    // ---------------------------------------------------------------
 
     @Shadow private int scrolledLines;
 
@@ -61,22 +53,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @Unique private float phaze$frameDx = 0.0F;
     @Unique private float phaze$frameDy = 0.0F;
     @Unique private boolean phaze$frameActive = false;
-
-    // ---------------------------------------------------------------
-    // ChatHudNickHiderMixin + MentionHighlight (combined HEAD)
-    // ---------------------------------------------------------------
-    // Order matters: MentionHighlight must see the ORIGINAL text so
-    // it can match against the player's real username; only AFTER the
-    // mention has been processed do we let NickHider replace the
-    // username with the user's configured stand-in. The previous
-    // setup ran the two as separate {@code @ModifyVariable} hooks at
-    // the same HEAD point - the order between sibling ModifyVariable
-    // hooks is undefined per Mixin spec, and on the user's machine it
-    // happened to land NickHider first, which silently stripped the
-    // username before MentionHighlight could match it. Combining the
-    // two into a single hook (mention → hide) guarantees the order
-    // and fixes the "ping doesn't fire when other players say my
-    // name" bug.
 
     @ModifyVariable(
             method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
@@ -103,10 +79,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         return result;
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudCollapseMixin
-    // ---------------------------------------------------------------
-
     @Inject(
             method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
             at = @At("HEAD"),
@@ -128,10 +100,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         helper.runWithBypass(() -> hud.addMessage(replacement));
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudTranslatorMixin
-    // ---------------------------------------------------------------
-
     @Inject(
             method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
             at = @At("HEAD")
@@ -143,10 +111,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         }
         translator.onIncomingChat(message, signature);
     }
-
-    // ---------------------------------------------------------------
-    // ChatHudHistoryLimitMixin
-    // ---------------------------------------------------------------
 
     @ModifyExpressionValue(
             method = {
@@ -164,10 +128,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         return helper.getChatHistoryLimit();
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudMessageSlideMixin: arrival stamp + per-frame compute
-    // ---------------------------------------------------------------
-
     @Inject(
             method = "addMessage(Lnet/minecraft/client/gui/hud/ChatHudLine;)V",
             at = @At("TAIL")
@@ -177,8 +137,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         if (!visibleMessages.isEmpty()) {
             phaze$latestAddedTick = visibleMessages.get(0).addedTime();
         }
-        // Do not wait for Exordium's component FPS cooldown: the next HUD
-        // frame captures the new row once, then the animation uses that cache.
         ExordiumAnimationBridge.requestImmediateCapture(ExordiumAnimationBridge.CHAT);
     }
 

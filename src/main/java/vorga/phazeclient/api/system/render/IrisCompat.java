@@ -3,16 +3,11 @@ package vorga.phazeclient.api.system.render;
 import net.fabricmc.loader.api.FabricLoader;
 import net.irisshaders.iris.api.v0.IrisApi;
 
-/** Optional Iris queries. Iris classes are only touched when the mod is actually loaded. */
 public final class IrisCompat {
     private static final boolean LOADED = FabricLoader.getInstance().isModLoaded("iris");
 
     private IrisCompat() {}
 
-    /**
-     * Iris renders entities a second time from the sun's point of view. Geometry captured
-     * there carries the shadow camera in its matrices and must never reach the main view.
-     */
     public static boolean isShadowPass() {
         return LOADED && Api.isShadowPass();
     }
@@ -21,10 +16,8 @@ public final class IrisCompat {
         return LOADED && Api.isShaderPackInUse();
     }
 
-    /** Known Iris entity buffers are ordinary depth/lighting sources while shaders are disabled. */
     public static boolean isUnshadedEntityConsumer(Object consumers) {
         if (!LOADED || Api.isShaderPackInUse()) return false;
-        // Names avoid resolving Iris's intermediary-mapped Minecraft superclass at compile time.
         String name = consumers.getClass().getName();
         return name.equals("net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource")
                 || name.equals("net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource$UnflushableWrapper");

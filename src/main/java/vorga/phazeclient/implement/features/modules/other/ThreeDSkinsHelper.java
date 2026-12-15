@@ -16,7 +16,6 @@ import vorga.phazeclient.mixins.ThreeDSkinsTextureAccessor;
 
 import java.util.IdentityHashMap;
 
-/** Immediate 1.21.4 renderer bridge for immutable 3D skin meshes. */
 public final class ThreeDSkinsHelper {
     private static final IdentityHashMap<ModelPart, Boolean> HIDDEN_PARTS = new IdentityHashMap<>();
     private static boolean active;
@@ -28,7 +27,6 @@ public final class ThreeDSkinsHelper {
 
     private ThreeDSkinsHelper() {}
 
-    /** Called after vanilla has copied the current skin toggles into model parts. */
     public static void preRender(PlayerEntityModel model, PlayerEntityRenderState state) {
         restoreVisibility();
         clearPlayerState();
@@ -74,7 +72,6 @@ public final class ThreeDSkinsHelper {
         active = drawHat || drawJacket || drawLeftSleeve || drawRightSleeve || drawLeftPants || drawRightPants;
     }
 
-    /** Called within the live entity matrix after vanilla has submitted the player model. */
     public static void postRender(PlayerEntityModel model, PlayerEntityRenderState state, MatrixStack matrices,
                                   VertexConsumerProvider consumers, int light, int overlay) {
         try {
@@ -125,7 +122,6 @@ public final class ThreeDSkinsHelper {
         }
     }
 
-    /** Null means a player head item; false marks an out-of-range placed head. */
     public static Boolean setSkullContext(Boolean allowed) {
         Boolean previous = skullContext;
         skullContext = allowed;

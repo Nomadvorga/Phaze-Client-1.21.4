@@ -37,7 +37,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** One immutable mesh per model/material and one shared stream of independent bone matrices. */
 final class CosmeticsGpuRenderer {
     private static final String[] ATTRIBUTES = {"Position", "UV0", "Normal", "BoneIndex",
             "InstanceColor", "InstanceLight", "InstanceOverlay", "PaletteOffset"};
@@ -74,7 +73,6 @@ final class CosmeticsGpuRenderer {
         if (!enabled || IrisCompat.isShaderPackInUse()) return;
         var caps = GL.getCapabilities();
         if (!caps.OpenGL31 || (!caps.OpenGL33 && !caps.GL_ARB_instanced_arrays)) return;
-        // Minecraft can request an older context even on drivers exposing base-instance draws.
         baseInstance = caps.OpenGL42 || caps.GL_ARB_base_instance;
         if (paletteLimit == 0) paletteLimit = (int) Math.min(8L * 1024 * 1024,
                 (long) GL11C.glGetInteger(GL31C.GL_MAX_TEXTURE_BUFFER_SIZE) * 16);
@@ -156,7 +154,6 @@ final class CosmeticsGpuRenderer {
     }
 
     static void release(Object geometry) {
-        // Prewarmed CPU models may be discarded by their worker and never own GL resources.
         if (!RenderSystem.isOnRenderThread()) return;
         Mesh mesh = MESHES.remove(geometry);
         if (mesh != null) {
@@ -191,7 +188,6 @@ final class CosmeticsGpuRenderer {
             if ((long) BONES.used + BONE_BYTES > paletteLimit) return null;
             Mesh mesh = MESHES.get(batches);
             if (mesh == null) {
-                // Identity lookup stays O(1) on hot frames. Only compare contents on first use.
                 MeshKey key = new MeshKey(layer, batches);
                 mesh = SHARED.get(key);
                 if (mesh == null) {
@@ -296,8 +292,6 @@ final class CosmeticsGpuRenderer {
                     for (int batch = 0; batch < batches.size(); batch++) {
                         var part = batches.get(batch);
                         float[] vertices = part.vertices();
-                        // The lower three bits retain the original power-of-two LOD bucket;
-                        // one palette entry is then shared by every detail group of the same bone.
                         int lod = 0;
                         float bucket = .015625F;
                         if (part.detailSize() > 0) {
@@ -414,7 +408,6 @@ final class CosmeticsGpuRenderer {
         uploads++;
     }
 
-    /** All VAOs reference one buffer. Each draw selects its contiguous instance range. */
     private static final class InstanceStream {
         private int buffer, capacity, slot;
         private long data;
@@ -436,7 +429,6 @@ final class CosmeticsGpuRenderer {
                 capacity = next;
                 GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, bytes * RING_SIZE, GL15C.GL_STREAM_DRAW);
             }
-            // SubData keeps wraparound synchronized even when the GPU is more than three frames behind.
             int start = slot * capacity;
             slot = (slot + 1) % RING_SIZE;
             int count = 0;

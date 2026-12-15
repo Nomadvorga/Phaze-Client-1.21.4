@@ -27,7 +27,6 @@ void main() {
         vec2 duv=(rd-light).xy;
         float d=square(duv);
         col+=mix(vec3(1.,.92,.62),haze,.5)*(.016/(.012+ds*ds)+4.*(1.-smoothstep(.057,.059,d))*step(.92,dot(rd,light)));
-        // Stepped cloud banks, stars and a thin horizontal scattering band.
         vec2 cloud = (eye.xz+rd.xz*14./max(.008,rd.y)+vec2(travel*.38,0.));
         vec2 tile = floor(cloud/vec2(6.,2.2));
         float cl = hash(tile)*.6+hash(floor(tile/vec2(3.,2.)))*.4;

@@ -36,10 +36,6 @@ import vorga.phazeclient.implement.hud.vanilla.TabListSlide;
 
 import java.util.function.Function;
 
-/**
- * Hook points into the vanilla in-game HUD. All behaviour lives in plain classes under
- * {@code implement.hud}; injectors sharing a target run in declaration order, so keep it stable.
- */
 @Mixin(InGameHud.class)
 public class InGameHudMixin {
     @Shadow @Final private MinecraftClient client;
@@ -79,7 +75,6 @@ public class InGameHudMixin {
         vorga.phazeclient.implement.messenger.MessengerToasts.render(context);
     }
 
-    /** The Phaze Potion HUD replaces the vanilla top-right effect icons instead of duplicating them. */
     @Inject(method = "renderStatusEffectOverlay", at = @At("HEAD"), cancellable = true)
     private void phaze$suppressVanillaStatusEffectOverlay(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
         if (PotionHud.getInstance().isEnabled()) {

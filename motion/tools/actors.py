@@ -6,7 +6,6 @@ from geometry import pose, mix
 
 def cape(boxes, torso, f, wind):
     joint = torso @ pose(0, .72, -.194)
-    # A travelling wave along a constant-length chain keeps the printed P intact.
     for i in range(24):
         t = (i+.5)/24
         tilt = .23 + wind*(.72+.24*t) + (.11+.26*t)*sin(f*.119 - t*5.4)
@@ -17,7 +16,6 @@ def cape(boxes, torso, f, wind):
 
 
 def player(boxes, position, yaw, f, *, rival=False, gait=0., punch=0., windup=0., recoil=0., red=0., wind=0., lean=0., show_cape=False, hand=-1):
-    # +Z is the front. All limb angles are relative to the root at the waist.
     ink, shell, panel, edge, led, lens = (
         ('24203b', 'ded9fe', '8a81ba', 'fcf4ff', 'ff8b25', '4e2756') if rival else
         ('080f21', '1b3448', '164b5c', 'addbde', '14ffae', '0c7269'))
@@ -30,7 +28,6 @@ def player(boxes, position, yaw, f, *, rival=False, gait=0., punch=0., windup=0.
 
     if show_cape:
         cape(boxes, torso, f, wind)
-    # Track jacket, cropped shoulder yoke and layered high collar.
     part(torso, (0, .38, 0), (.5,.75,.295), shell)
     part(torso, (0,.11,0), (.515,.16,.31), ink)
     part(torso, (0,.093,.159), (.18,.075,.04), panel)
@@ -44,7 +41,6 @@ def player(boxes, position, yaw, f, *, rival=False, gait=0., punch=0., windup=0.
         part(torso, (.191*s,.55,.181), (.114,.038,.023), edge)
         part(torso, (.223*s,.375,.159), (.035,.164,.029), panel)
         part(torso, (.24*s,.632,-.149), (.051,.1,.058), edge)
-    # P monogram made from luminous inlaid blocks.
     for x, y, w, h in [(-.042,.562,.034,.151),(.014,.622,.086,.031),(.014,.557,.086,.028),(.059,.591,.031,.065)]:
         part(torso,(x,y,.185),(w,h,.024),led,1.35)
     head = base @ pose(ry=hand*(.23*windup-.15*punch))

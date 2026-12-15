@@ -22,7 +22,6 @@ import vorga.phazeclient.implement.hud.CustomHudRenderer;
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.Function;
 
-/** Hotbar additions: cooldown numbers, the sliding selector and per-slot utility highlights. */
 public final class HotbarTweaks {
     private static final int SLOT_PX = 20;
     private static final int BG_W = 182;
@@ -31,7 +30,6 @@ public final class HotbarTweaks {
     private static final DoubleUnaryOperator SMOOTHNESS =
             speed -> Animations.getInstance().smoothnessForSpeed((float) speed);
 
-    /** Draws the vanilla selector sprite at the given x; supplied by the caller's original draw call. */
     @FunctionalInterface
     public interface SelectionDraw {
         void drawAt(int x);
@@ -62,12 +60,10 @@ public final class HotbarTweaks {
         int textWidth = mc.textRenderer.getWidth(text);
         int drawX = x + 8 - textWidth / 2;
         int drawY = y + 1;
-        // +200 Z keeps the digits above the 3D item glyph, the same trick vanilla uses for stack counts.
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate(0.0F, 0.0F, 200.0F);
         context.drawText(mc.textRenderer, text, drawX, drawY, color, module.textShadow.isValue());
-        // Flush under this Z so the pop doesn't leave the digits behind later hotbar overlays.
         context.draw();
         matrices.pop();
     }
@@ -110,9 +106,6 @@ public final class HotbarTweaks {
 
         if (ExordiumAnimationBridge.isCapturingHotbar()) {
             ExordiumAnimationBridge.recordHotbarSelection(layerFactory, texture, x, y, width, height);
-            // The cached layer deliberately contains the expensive hotbar
-            // background/items but not the selection frame. The frame is one
-            // cheap live sprite, so it can move at display FPS over the cache.
             return;
         }
 

@@ -1,4 +1,3 @@
-# uv run --with pillow --with numpy python shots.py [proof|EN03|RU03]
 from pathlib import Path
 import random,sys,wave,subprocess
 import numpy as np
@@ -112,7 +111,6 @@ def flag(x,y):
     for j in range(7):
         for i in range(4):r(x+6+j*10,y-216+10*i+sin(j+t*8)*3,10,11,white if (i+j)%2 else dark)
 def parkour():
-    # Player travels in world coordinates. Camera pans back independently.
     a=ease(0,1.99);pan=ease(1.66,2.83);home=ease(5.52,6.42);run=ramp(6.42,8.35)
     cam=185*a-113*pan+104*home+218*run;backdrop(cam)
     ledge(-174-cam,446,5);ledge(274-cam,446,8);flag(513-cam,436)

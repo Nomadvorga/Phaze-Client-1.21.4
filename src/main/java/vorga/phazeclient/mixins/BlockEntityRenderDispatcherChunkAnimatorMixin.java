@@ -14,12 +14,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 
-/**
- * Chests, shulker boxes and barrels are block entities, rendered in a separate
- * pass from their chunk mesh. While World Animator moves/fades/scales a chunk,
- * these containers otherwise remain at their final coordinates. Hide them for
- * the short animation window so they appear together with their terrain.
- */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
     @Inject(
@@ -40,8 +34,6 @@ public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
         }
     }
 
-    // Some renderer paths invoke the dispatcher helper directly. Cover it as
-    // well, so the rule works with vanilla, Sodium and Iris render pipelines.
     @Inject(
             method = "render(Lnet/minecraft/client/render/block/entity/BlockEntityRenderer;Lnet/minecraft/block/entity/BlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;)V",
             at = @At("HEAD"),

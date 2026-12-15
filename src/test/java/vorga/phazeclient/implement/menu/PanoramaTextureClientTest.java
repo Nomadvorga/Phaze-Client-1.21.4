@@ -24,7 +24,6 @@ import static org.lwjgl.opengl.GL13C.*;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL21C.*;
 
-/** Run only in an isolated game-test directory; this class owns and removes its ZIP fixture. */
 public final class PanoramaTextureClientTest implements FabricClientGameTest {
     private int checks;
 
@@ -39,8 +38,6 @@ public final class PanoramaTextureClientTest implements FabricClientGameTest {
                 MenuPanoramaRegistry.reload();
                 var panorama = MenuPanoramaRegistry.findById(id);
                 check(panorama.isCustom(), "fixture is discovered");
-                // Reproduce bootstrap discovery without a registered preview. Startup tasks
-                // must repair that state even if the descriptor already exists.
                 int oldPreview = client.getTextureManager().getTexture(panorama.previewTexture()).getGlId();
                 client.getTextureManager().destroyTexture(panorama.previewTexture());
                 check(!glIsTexture(oldPreview), "destroying the preview frees its GL allocation");
@@ -93,7 +90,6 @@ public final class PanoramaTextureClientTest implements FabricClientGameTest {
                 check(recovered.closed(),
                         "external file deletion closes all GPU resources");
                 check(!MenuPanoramaRegistry.findById(id).isCustom(), "external deletion removes the descriptor");
-                // A task captured before deletion cannot resurrect that archive's textures.
                 staleTasks.forEach(Runnable::run);
                 check(field(recovered.descriptor, "faceTextures") == null,
                         "closed descriptor cannot re-upload pixels");
@@ -136,7 +132,6 @@ public final class PanoramaTextureClientTest implements FabricClientGameTest {
         texture.close();
         check(!glIsTexture(gpu), "double close safely releases a GPU-only preview");
 
-        // Exercise vanilla shutdown independently of the real client's TextureManager.
         TextureManager manager = new TextureManager(client.getResourceManager());
         PanoramaTexture managed = new PanoramaTexture(new NativeImage(8, 8, false));
         int managedGpu = managed.getGlId();
@@ -199,7 +194,6 @@ public final class PanoramaTextureClientTest implements FabricClientGameTest {
         }
     }
 
-    /** Screenshot/PBO reads can leave a row stride or buffer binding active. */
     private static final class PixelPackState implements AutoCloseable {
         private static final int[] PARAMETERS = {GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH,
                 GL_PACK_SKIP_ROWS, GL_PACK_SKIP_PIXELS, GL_PACK_IMAGE_HEIGHT, GL_PACK_SKIP_IMAGES,
@@ -298,7 +292,6 @@ public final class PanoramaTextureClientTest implements FabricClientGameTest {
     private record Snapshot(MenuUiSettings.PanoramaDescriptor descriptor, Object[] faces, PanoramaTexture preview,
                             int[] textures, int previewGpu) {
         boolean closed() {
-            // A replacement can reuse deleted GL names in this same reload.
             try {
                 Field id = net.minecraft.client.texture.AbstractTexture.class.getDeclaredField("glId");
                 id.setAccessible(true);

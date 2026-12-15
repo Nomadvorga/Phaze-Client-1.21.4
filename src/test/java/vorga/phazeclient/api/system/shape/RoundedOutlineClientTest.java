@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Real shader pixels, no surrogate shader math. Main suite owns entrypoint registration. */
 public final class RoundedOutlineClientTest implements FabricClientGameTest {
     private static final int SIZE = 64;
     private static final int STEP = 88;
@@ -36,7 +35,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
                         verifyTile(pixels, row, column);
                     }
                 }
-                // Both paths must agree despite the eager shader's RGB-only dithering.
                 for (int column = 0; column < FILLS.length; column++) {
                     for (int y = 0; y < SIZE; y++) {
                         for (int x = 0; x < SIZE; x++) {
@@ -83,8 +81,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             int channelShift = column == 3 ? 0 : 16;
             int straightEdge = pixels.getColorArgb(left + SIZE / 2, top);
             int roundedCorner = pixels.getColorArgb(left + 5, top + 5);
-            // At the pixel centre the 1.2px stroke covers 0.284 of the sample.
-            // Over black with alpha 170/255 this yields 24 (grey) or 48 (blue).
             int expected = column == 3 ? 48 : 24;
             int actual = channel(straightEdge, channelShift);
             check(Math.abs(actual - expected) <= 1,
@@ -122,7 +118,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             context.getMatrices().push();
             try {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
-                // Exact framebuffer pixels independent of Minecraft GUI scale.
                 float inverseScale = (float) (1.0 / client.getWindow().getScaleFactor());
                 context.getMatrices().scale(inverseScale, inverseScale, 1);
                 renderRow(context, 0);
@@ -142,9 +137,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
         private void renderRow(DrawContext context, int row) {
             ScissorManager scissor = new ScissorManager();
             for (int column = 0; column < FILLS.length; column++) {
-                // Half-pixel placement plus a matching clip exercises the
-                // config-sidebar failure: the old inward-rounded scissor
-                // removed this first covered edge pixel at fractional GUI coordinates.
                 float x = 20.25F + column * STEP;
                 float y = 21.5F + row * STEP;
                 scissor.push(context.getMatrices().peek().getPositionMatrix(), x, y, SIZE, SIZE);

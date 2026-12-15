@@ -81,7 +81,6 @@ function paint(c:CanvasRenderingContext2D,f:number){
      box(x,y,32,44,'#27194c');box(x,y,32,3,'#9874df');box(x,y+3,3,34,'#6043a2');
      for(let j=0;j<19;j++){let u=x+rand(j+i)*25,v=y+4+rand(j+72)*26;box(u,v,6,5,j%3?'#423070':'#20bcb6');if(j%3===0)box(u,v,4,2,mint)}
    }
-   // Swing about the base of the handle.
    pick(53+36*Math.sin(angle),191-36*Math.cos(angle),2.55,angle);
    for(let i=0;i<29;i++){
     const t=a/24,x=122+(rand(i)*150-90)*t,y=195-(rand(80+i)*135)*t+125*t*t;

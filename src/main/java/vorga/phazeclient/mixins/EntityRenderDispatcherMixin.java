@@ -31,7 +31,6 @@ public class EntityRenderDispatcherMixin {
 
     @Inject(method = "render", at = @At("HEAD"))
     private void startNametagBatching(CallbackInfo ci) {
-        // Start batching at the beginning of entity rendering
         NametagBlurStorage.setEnabled(true);
         NametagBlurStorage.clear();
     }
@@ -78,8 +77,6 @@ public class EntityRenderDispatcherMixin {
         float g = ((colorInt >>> 8) & 0xFF) / 255.0f;
         float b = (colorInt & 0xFF) / 255.0f;
 
-        // The dispatcher already translated by the interpolated camera-relative
-        // position. Keep this box entity-local; the late pass supplies the view.
         Box box = entity.getBoundingBox().offset(-entity.getX(), -entity.getY(), -entity.getZ());
 
         float thickness = Math.max(1.0f, module.outlineThickness.getValue());

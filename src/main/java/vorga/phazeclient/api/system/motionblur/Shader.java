@@ -11,43 +11,16 @@ public class Shader {
     private final MotionBlur config;
     private final PostEffectShader motionBlurShader;
 
-    /**
-     * Smoothing factor for the frame-rate estimate.
-     *
-     * <p>{@code currentFPS} used to be the reciprocal of a single frame's
-     * delta, which is extremely noisy - one hitched frame was enough to move
-     * it across a sample-count threshold. Since the sample count drives the
-     * shader's loop length, that showed up as the blur visibly changing
-     * quality from frame to frame. An exponential moving average over
-     * roughly ten frames removes the jitter without adding perceptible lag.
-     */
     private static final float FPS_SMOOTHING = 0.1f;
-    /** Fractional dead-band around each sample tier boundary. */
     private static final float TIER_GUARD = 0.06f;
 
     private long lastNano = System.nanoTime();
     private float currentBlur = 0.0f;
     private float currentFPS = 0.0f;
     private int sampleTier = -1;
-    /**
-     * Consecutive frames whose camera matrices matched the previous frame's.
-     *
-     * <p>A single-frame test is not usable here: at high frame rates the
-     * render loop outruns the mouse polling rate, so while the player is
-     * actively turning there are still plenty of individual frames with an
-     * unchanged camera. Gating the pass on that made it run every other
-     * frame, and since the pass rebinds the framebuffer and normalises depth
-     * / blend state right before the hand is drawn, the hand visibly blinked.
-     * The pass is only dropped after the camera has genuinely been at rest
-     * for {@link #STATIC_FRAMES_TO_SKIP} frames, and resumes on the first
-     * frame that moves.
-     */
     private int staticFrames = 0;
     private static final int STATIC_FRAMES_TO_SKIP = 8;
 
-    // Last values pushed to the shader. The uniform setters walk every pass
-    // and look the uniform up by name, so re-sending a value that has not
-    // changed is pure overhead once per frame per uniform.
     private int lastSampleAmount = -1;
     private float lastViewWidth = -1.0f;
     private float lastViewHeight = -1.0f;
@@ -86,11 +59,6 @@ public class Shader {
         }
 
         if (staticFrames >= STATIC_FRAMES_TO_SKIP) {
-            // Camera at rest: the pass would write back exactly what it read,
-            // so skip the work - but leave the render state exactly as the
-            // pass would have, because renderHand runs straight after this
-            // and depends on it. Without this the hand blinked on every
-            // transition between the two paths.
             leaveRenderStateAsPassWould();
             return;
         }
@@ -98,11 +66,6 @@ public class Shader {
         applyMotionBlur();
     }
 
-    /**
-     * Reproduces the framebuffer binding and depth / blend state that a
-     * completed motion-blur pass leaves behind, for the path where the pass
-     * itself is skipped.
-     */
     private void leaveRenderStateAsPassWould() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.getFramebuffer() == null) {
@@ -110,7 +73,7 @@ public class Shader {
         }
         client.getFramebuffer().beginWrite(true);
         RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(515); // GL_LEQUAL
+        RenderSystem.depthFunc(515);
         RenderSystem.depthMask(true);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -165,7 +128,7 @@ public class Shader {
         motionBlurShader.render(0.0f);
 
         RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(515); // GL_LEQUAL
+        RenderSystem.depthFunc(515);
         RenderSystem.depthMask(true);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -192,17 +155,6 @@ public class Shader {
         };
     }
 
-    /**
-     * Picks the quality tier for the current frame rate, with a dead-band
-     * around each boundary.
-     *
-     * <p>The tier used to be recomputed from scratch with hard comparisons,
-     * so a frame rate sitting on 60 or 144 flipped it constantly and the
-     * blur's sample count - and therefore its look - oscillated. The tier now
-     * only moves once the smoothed frame rate has cleared the boundary by
-     * {@link #TIER_GUARD}, and only one step at a time, which the smoothing
-     * makes sufficient.
-     */
     private int resolveSampleTier(float fps) {
         if (sampleTier < 0) {
             return fps < 30.0f ? 0 : fps < 60.0f ? 1 : fps > 144.0f ? 3 : 2;
@@ -237,12 +189,6 @@ public class Shader {
     public void setFrameMotionBlur(Matrix4f modelView, Matrix4f prevModelView,
                                    Matrix4f projection, Matrix4f prevProjection,
                                    Vector3f cameraPos, Vector3f prevCameraPos) {
-        // With both matrices and the camera position unchanged, reproject()
-        // maps every pixel back onto itself, so the velocity is exactly zero
-        // across the frame and the pass would write back what it read. The
-        // shader has a per-pixel guard for this too, but detecting it here
-        // skips the framebuffer bind, the blit and the fragment work
-        // altogether.
         boolean unchanged = modelView.equals(prevModelView)
                 && projection.equals(prevProjection)
                 && cameraPos.equals(prevCameraPos);
@@ -263,9 +209,6 @@ public class Shader {
 
     public void reload() {
         motionBlurShader.reload();
-        // The processor is rebuilt from scratch, so every uniform is back at
-        // its default. Drop the "already sent" state or the skip-if-unchanged
-        // guards above would suppress the values the new program needs.
         lastSampleAmount = -1;
         lastViewWidth = -1.0f;
         lastViewHeight = -1.0f;

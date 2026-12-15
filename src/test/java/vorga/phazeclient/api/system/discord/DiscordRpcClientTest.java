@@ -22,7 +22,6 @@ import java.lang.reflect.Method;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Isolated real-client checks; no RPC commands are sent by the fixture. */
 public final class DiscordRpcClientTest implements FabricClientGameTest {
     private static int checks;
 
@@ -158,7 +157,6 @@ public final class DiscordRpcClientTest implements FabricClientGameTest {
         });
         context.waitTicks(4);
         context.runOnClient(client -> {
-            // Refocusing must work even when the menu has not repainted the changed setting yet.
             rpc.detailsTemplate.setText("");
             focus(rpc.detailsTemplate);
             type("{}");

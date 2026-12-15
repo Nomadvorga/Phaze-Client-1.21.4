@@ -14,7 +14,6 @@ import org.lwjgl.opengl.GL13C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.system.MemoryUtil;
 
-/** Real GL pixel reference for cropped, fractional, premultiplied editor-cache composition. */
 public final class HudCachedReplayClientTest implements FabricClientGameTest {
     private static int checks;
 
@@ -40,7 +39,6 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                         clearRect(height, 48, 48, 16, 12, 0, 0, 1, 1);
                         clearRect(height, 32, 60, 16, 12, 0, 1, 0, 1);
                         clearRect(height, 48, 60, 16, 12, 0.5F, 0.25F, 0, 0.5F);
-                        // This unrelated image must not appear in the cropped replay.
                         clearRect(height, 220, 24, 12, 12, 1, 0, 1, 1);
                         capture.commit();
                     }

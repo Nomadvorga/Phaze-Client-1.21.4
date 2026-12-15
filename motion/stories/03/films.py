@@ -1,4 +1,3 @@
-# uv run --with pillow --with numpy python films.py [proof|EN03|RU03]
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 from math import sin, cos, pi
 from pathlib import Path

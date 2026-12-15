@@ -1,4 +1,3 @@
-# uv run --no-project --with pillow --with numpy python story.py [preview|EN01|RU01]
 from PIL import Image,ImageDraw,ImageFont,ImageColor
 import numpy as np, random, sys, subprocess as sp, wave, os
 from math import sin,cos,pi,exp
@@ -73,7 +72,6 @@ def boot(x,y,s,good):
     q(-4,-9,8,9,ink);q(-4,-5,11,5,ink);q(-3,-8,6,6,b);q(-3,-4,9,3,b);q(-3,-8,6,2,c);q(-1,-4,7,2,c);q(-2,-8,2,1,cream);q(3,-4,2,1,cream)
     if not good:q(0,-8,1,3,ink);q(-1,-6,1,3,ink);q(0,-4,1,2,ink)
 def actor(x,y,s,kind,phase=0,arms=0,bow=None,smile=False,scarf=True):
-    # Feet anchor. Costume layers share skeleton with the HUD miniature.
     fox=kind=='fox';bun=kind=='bun';bird=kind=='bird';hero=kind=='hero'
     c,b,h=('#ff852e','#b63f32','#ffc659') if fox else ('#fff3e3','#be8abd','#ffffff') if bun else ('#354276','#192345','#6777ac') if bird else ('#ed3654','#982454','#ff865c')
     def q(a,f,w,l,col):box(x+a*s,y+f*s,w*s,l*s,col)
@@ -145,7 +143,6 @@ def rescue():
         if 8.15<t<9.65:title('Keep the scarf.',97,34,angle=3)
         for i in [-1,1]:heart(180+i*95,330+18*sin(t*4+i),4)
 def party():
-    # The bunny expects a blue bow. All three guests have red ones.
     end=t>=9.65;meet=ease(6.5,7.85,t);dance=max(0,t-7.8);jump=abs(sin(dance*7))*28
     for j in [0,1]:
         x=70+j*220+(2*j-1)*meet*135;y=394+5*sin(7*t+j)

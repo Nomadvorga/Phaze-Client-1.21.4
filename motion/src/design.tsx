@@ -34,7 +34,6 @@ export const centered = (x: number|string,y: number|string, transform=''): CSSPr
 
 export type Shot = {f: number; w: number; h: number; v: boolean; plate: string; anchor: number[]};
 
-// Cap-height and advances in the bundled Anton face. Align from the ink, independent of the line box.
 const advances = [.4854,.4785,.4741,.4932,.4116,.3989,.4849,.499,.2266,.4663,.4722,.3975,.7461,.498,.4863,.4722,.4937,.4766,.4614,.3955,.4736,.4692,.7119,.4839,.4463,.4102,.2344,.2285,.4941,.3306,.4941,.4941,.4941,.4941,.4941,.4941,.4941,.4941];
 const widthOf = (letter: string) => advances['ABCDEFGHIJKLMNOPQRSTUVWXYZ .0123456789'.indexOf(letter)] ?? .5;
 

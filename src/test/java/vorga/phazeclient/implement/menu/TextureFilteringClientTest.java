@@ -29,7 +29,6 @@ import java.util.List;
 
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Warm resource draws must never change a previously bound world/HUD texture's sampler. */
 public final class TextureFilteringClientTest implements FabricClientGameTest {
     private static final int ATLAS_UNIT = GL_TEXTURE0 + BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX;
     private static final String HUE = "textures/color_picker/hue.png";
@@ -73,8 +72,6 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                 for (String texture : UI_TEXTURES) client.getTextureManager().getTexture(Identifier.of(texture));
                 UiMsdfIconAtlas.warmup();
                 List<Draw> draws = draws(matrices);
-                // The dangerous pattern often looks safe on a cold load, because the
-                // texture loader happens to bind the image. Exercise already-loaded images.
                 for (Draw draw : draws) {
                     prime(hud.getColorAttachment(), GL_TEXTURE0);
                     draw.action.run();
@@ -156,7 +153,6 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                 check(expected.equals(sampler(atlas)), draw.name + " preserves the real block/item atlas sampler");
             }
         } finally {
-            // A failing baseline must not leave the fixture's real Minecraft atlas corrupted.
             RenderSystem.activeTexture(GL_TEXTURE0);
             RenderSystem.bindTexture(atlas);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, expected.min);
@@ -183,8 +179,6 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                         "loading preserves selected shader samplers (not just hardware bindings)");
                 verifyBindingCache();
             }
-            // Deliberately leave an owned atlas bound on two units during disposal.
-            // Raw glDeleteTextures would unbind it in GL but leave a stale name in the cache.
             Object renderer = field(BootstrapLoadingRenderer.class, "instance", null);
             Object font = field(renderer.getClass(), "medium", renderer);
             int owned = (int) field(font.getClass(), "texture", font);

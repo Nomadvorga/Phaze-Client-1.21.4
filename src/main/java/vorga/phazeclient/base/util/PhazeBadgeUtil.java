@@ -22,22 +22,12 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Shared badge helpers for marking known Phaze users in vanilla text
- * surfaces (chat, tab list, world nametags). The text only gains an
- * invisible fixed-width slot; the pixel-art icon is drawn over it.
- */
 public final class PhazeBadgeUtil {
     public static final Identifier BADGE_ICON =
             Identifier.of("phaze", "textures/gui/phaze_user_badge.png");
     public static final Identifier CODE_BADGE_ICON =
             Identifier.of("phaze", "textures/gui/phaze_code_badge.png");
-    /** The badge square in a TAB row: its letter, 7 of the texture's 8 units, fits the 8-unit row. */
     public static final float TAB_BADGE_SIZE = 8.0F;
-    /**
-     * Pixel art stays sharp only when every texel covers a whole number of screen pixels,
-     * so each badge is drawn in two resolutions and the one that fits best is scaled up.
-     */
     private static final BadgeTexture[] USER_TEXTURES = {
             new BadgeTexture(BADGE_ICON, 16),
             new BadgeTexture(Identifier.of("phaze", "textures/gui/phaze_user_badge_small.png"), 12)
@@ -46,11 +36,6 @@ public final class PhazeBadgeUtil {
             new BadgeTexture(CODE_BADGE_ICON, 16),
             new BadgeTexture(Identifier.of("phaze", "textures/gui/phaze_code_badge_small.png"), 12)
     };
-    /**
-     * Invisible glyphs of the {@code phaze:badge} font that reserve the badge's slot. A font of
-     * our own keeps the slot's width fixed under server resource packs that resize spaces, and
-     * lets a rendered line say by itself whether, and which, badge it carries.
-     */
     public static final Identifier BADGE_FONT = Identifier.of("phaze", "badge");
     public static final int NO_BADGE = 0;
     public static final int USER_BADGE = 1;
@@ -58,7 +43,6 @@ public final class PhazeBadgeUtil {
     private static final char USER_MARK = '\uE000';
     private static final char CODE_MARK = '\uE001';
     private static final Pattern LEADING_TAGS = Pattern.compile("^(?:\\[[^\\]]*]\\s*)+");
-    /** Render-thread scratch for {@link #badgeAt}, so the per-frame check allocates nothing. */
     private static int firstMark;
     private static final CharacterVisitor FIRST_MARK = (index, style, codePoint) -> {
         firstMark = BADGE_FONT.equals(style.getFont()) ? markBadge(codePoint) : NO_BADGE;
@@ -84,7 +68,6 @@ public final class PhazeBadgeUtil {
         ).isPresent();
     }
 
-    /** Which badge a rendered line opens with: {@link #USER_BADGE}, {@link #CODE_BADGE} or {@link #NO_BADGE}. */
     public static int badgeAt(OrderedText line) {
         firstMark = NO_BADGE;
         if (line != null) {
@@ -93,7 +76,6 @@ public final class PhazeBadgeUtil {
         return firstMark;
     }
 
-    /** The badge slot ahead of everything a server put in the name, prefixes and rank glyphs included. */
     public static Text withBadge(Text text, boolean codeBadge) {
         return withBadge(text, codeBadge, 0);
     }
@@ -109,10 +91,6 @@ public final class PhazeBadgeUtil {
         return prefixed.append(text);
     }
 
-    /**
-     * Puts the badge slot at the start of the line that names the sender: servers that open a
-     * message with blank or decorative lines still get the badge beside the nickname.
-     */
     public static Text withChatBadge(Text text, String sender, boolean codeBadge) {
         if (text == null || hasBadge(text)) {
             return text;
@@ -141,7 +119,6 @@ public final class PhazeBadgeUtil {
         return out;
     }
 
-    /** Start of the first non-blank line naming {@code sender}, else of the first non-blank line. */
     static int senderLineStart(String flat, String sender) {
         String needle = sender == null || sender.isBlank() ? null : sender.toLowerCase(Locale.ROOT);
         int firstContent = -1;
@@ -377,7 +354,6 @@ public final class PhazeBadgeUtil {
         return codeBadge ? CODE_BADGE_ICON : BADGE_ICON;
     }
 
-    /** The badges carry their own colours: only the caller's alpha is applied. */
     private static int badgeColor(int color) {
         return alphaWhite(color);
     }

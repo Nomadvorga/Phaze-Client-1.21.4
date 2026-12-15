@@ -6,7 +6,6 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import org.joml.Matrix4f;
 
-/** Smooth contour geometry in the existing vanilla GUI batch, with no additional render passes. */
 public final class HudBackgroundGeometryRenderer {
     private HudBackgroundGeometryRenderer() {}
 

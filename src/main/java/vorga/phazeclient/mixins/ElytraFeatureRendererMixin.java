@@ -16,10 +16,6 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
 
-/**
- * Prevents the vanilla elytra mesh from clipping through an equipped
- * client-side back cosmetic. The item and its gameplay remain untouched.
- */
 @Mixin(ElytraFeatureRenderer.class)
 public abstract class ElytraFeatureRendererMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

@@ -114,7 +114,6 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
         });
 
         if (Boolean.getBoolean("phaze.startupCache.dashCompat")) {
-            // Wait through the game's test scheduler, keeping the render thread available to the cache writer.
             context.waitFor(client -> dashCacheSaved());
             check(dashCacheSaved(), "DashLoader's vanilla completion hook finishes saving its metadata");
             verifyWorldReloads(context);
@@ -122,7 +121,6 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
             return;
         }
 
-        // Later overlays must keep vanilla's lifecycle and never restart process-wide preparation.
         boolean customLoading = MenuUiSettings.isCustomLoadingScreenEnabled();
         try {
             for (boolean custom : new boolean[]{true, false}) {

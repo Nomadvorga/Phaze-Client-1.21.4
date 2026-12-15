@@ -17,11 +17,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Persistent state and curated local catalog for the standalone cosmetics page. */
 public final class CosmeticsState {
     public static final String NONE = "None";
 
-    /** Retained as source-compatible identifiers for older renderer/UI call sites. */
     @Deprecated public static final String WIMGS = "wimgs";
     @Deprecated public static final String FLUFFY_WINGS = "fluffy_wings";
     @Deprecated public static final String GOLDFISH_PET = "goldfish_pet";
@@ -63,7 +61,6 @@ public final class CosmeticsState {
         return selectedWing;
     }
 
-    /** Selects a curated wing/hat id, or clears the selected wing with {@link #NONE}. */
     public synchronized void setSelected(String selected) {
         if (selected == null || selected.isBlank()) return;
         if (NONE.equalsIgnoreCase(selected)) {
@@ -83,7 +80,6 @@ public final class CosmeticsState {
         }
     }
 
-    /** Selects a curated head cosmetic or clears that slot with {@link #NONE}. */
     public synchronized void setSelectedHat(String selected) {
         if (selected == null || selected.isBlank()) return;
         String canonical = NONE;
@@ -118,7 +114,6 @@ public final class CosmeticsState {
         return selectedWing;
     }
 
-    /** Deprecated compatibility method for local callers. */
     @Deprecated
     public synchronized String getSelectedCape() {
         return NONE;
@@ -142,7 +137,6 @@ public final class CosmeticsState {
         return wingEquipped && !NONE.equalsIgnoreCase(selectedWing);
     }
 
-    /** Deprecated compatibility method; the curated catalog has no capes. */
     @Deprecated
     public synchronized boolean isCapeEquipped() {
         return false;
@@ -186,12 +180,10 @@ public final class CosmeticsState {
         CosmeticsSyncService.getInstance().publishLocalState();
     }
 
-    /** Controls how quickly the companion catches up with the player. */
     public synchronized float getPetFollowIntensity() {
         return petFollowIntensity;
     }
 
-    /** Controls how quickly the companion catches up with the player. */
     public synchronized void setPetFollowIntensity(float intensity) {
         petFollowIntensity = Math.max(0.0F, Math.min(1.0F, intensity));
         save();
@@ -205,7 +197,6 @@ public final class CosmeticsState {
         return catalog;
     }
 
-    /** Rebuilds from the curated metadata only; unrelated local files are ignored. */
     public synchronized void refreshCatalog() {
         List<CosmeticEntry> entries = new ArrayList<>();
         Path directory = cosmeticsDirectory();
@@ -222,7 +213,6 @@ public final class CosmeticsState {
                 }
             }
         } catch (Throwable ignored) {
-            // An unavailable local directory produces an empty catalog.
         }
         entries.sort(Comparator.comparing(CosmeticEntry::category)
                 .thenComparing(CosmeticEntry::name, String.CASE_INSENSITIVE_ORDER)
@@ -233,7 +223,6 @@ public final class CosmeticsState {
             lookup.put(entry.name().toLowerCase(Locale.ROOT), entry);
         }
         fastLookup = java.util.Map.copyOf(lookup);
-        // Keep image assets separate from the curated model slots and attachment types.
         java.util.Map<String, Path> capes = new java.util.TreeMap<>();
         try (var files = Files.list(directory)) {
             files.sorted().forEach(file -> {
@@ -244,7 +233,6 @@ public final class CosmeticsState {
                 capes.putIfAbsent(name.substring(0, name.length() - 4), path);
             });
         } catch (java.io.IOException | java.io.UncheckedIOException ignored) {
-            // The local cosmetics directory may be unavailable.
         }
         capes.keySet().removeAll(lookup.keySet());
         capes.remove(NONE.toLowerCase(Locale.ROOT));
@@ -268,7 +256,6 @@ public final class CosmeticsState {
         return null;
     }
 
-    /** Rendering asks per card and frame; limit file-stat checks to once per second. */
     private boolean fileExists(Path file) {
         long now = Util.getMeasuringTimeMs();
         if (now - fileExistsCheckedMs >= FILE_EXISTS_RECHECK_MS) {
@@ -286,15 +273,12 @@ public final class CosmeticsState {
         return runDirectory.resolve("Phaze").resolve("cosmetics");
     }
 
-    /** Upgrades only byte-identical previous bundles; edited local models are preserved. */
     private void installBundledModels() {
         Path directory = cosmeticsDirectory();
         JsonObject previousHashes = new JsonObject();
         try (InputStream input = CosmeticsState.class.getResourceAsStream("/assets/phaze/cosmetics/models/previous-bundled-hashes.json")) {
             if (input != null) previousHashes = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (Exception ignored) { }
-        // The curated catalog ignores legacy files. Do not delete files from
-        // the player's directory: a same-name model might be their own work.
         for (CosmeticsCatalog.Definition definition : CosmeticsCatalog.entries()) {
             Path target = directory.resolve(definition.fileName());
             if (Files.isRegularFile(target)) {
@@ -312,7 +296,6 @@ public final class CosmeticsState {
                 Files.createDirectories(directory);
                 Files.copy(input, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } catch (Throwable ignored) {
-                // Preserve usability when resources are missing or the directory is read-only.
             }
         }
     }
@@ -374,7 +357,6 @@ public final class CosmeticsState {
             petFollowIntensity = Math.max(0.0F, Math.min(1.0F,
                     floatValue(object, "petFollowIntensity", 0.75F)));
         } catch (Throwable ignored) {
-            // A malformed local preference file must never prevent startup.
         }
     }
 
@@ -447,7 +429,6 @@ public final class CosmeticsState {
             object.addProperty("petFollowIntensity", petFollowIntensity);
             Files.writeString(file, GSON.toJson(object), StandardCharsets.UTF_8);
         } catch (Throwable ignored) {
-            // Cosmetic preferences are non-critical; rendering can continue.
         }
     }
 
@@ -480,14 +461,12 @@ public final class CosmeticsState {
         return typeOf(cosmetic) == CosmeticType.PET;
     }
 
-    /** Unknown and unavailable ids safely retain the historical wing fallback. */
     public static CosmeticType typeOf(String cosmetic) {
         CosmeticsState state = INSTANCE;
         CosmeticEntry entry = state == null ? null : state.resolveEntry(cosmetic);
         return entry == null ? CosmeticType.WING : entry.type();
     }
 
-    /** Returns the curated English or Russian label for a stable catalog id. */
     public static String displayNameFor(String cosmetic) {
         if (cosmetic == null) return "";
         String id = cosmetic.toLowerCase(Locale.ROOT);
@@ -517,7 +496,6 @@ public final class CosmeticsState {
             String attachmentGroup,
             float attachmentDepthAdjustment
     ) {
-        /** Legacy constructor defaults to wing metadata; catalog entries use explicit metadata. */
         public CosmeticEntry(String name, Path file, String textureVariant) {
             this(name, file, textureVariant, CosmeticType.WING, CosmeticsCatalog.Category.WINGS, "", 0.0F);
         }

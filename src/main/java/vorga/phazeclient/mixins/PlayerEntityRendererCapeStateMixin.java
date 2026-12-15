@@ -12,11 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 
-/**
- * Installs the selected Phaze cape into the vanilla player render state.
- * Doing this at state creation makes every later cape render path see the
- * custom texture, including shader/modded feature pipelines.
- */
 @Mixin(PlayerEntityRenderer.class)
 public abstract class PlayerEntityRendererCapeStateMixin {
     @Inject(

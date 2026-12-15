@@ -62,10 +62,8 @@ public abstract class PackScreenMixin extends Screen {
             TextFieldWidget searchField = new TextFieldWidget(this.textRenderer, x, y, w, h, Text.literal(Lang.translate("Search")));
             searchField.setPlaceholder(Text.literal(Lang.translate("Search packs...")));
             searchField.setMaxLength(256);
-            // Keep the query on this screen, including when vanilla recreates its widgets.
             searchField.setText(this.phaze$packSearchQuery);
             searchField.setChangedListener(query -> {
-                // TextFieldWidget also notifies its listener when only the cursor moves.
                 if (!this.phaze$packSearchQuery.equals(query)) {
                     this.phaze$packSearchQuery = query;
                     this.updatePackLists();
@@ -109,7 +107,6 @@ public abstract class PackScreenMixin extends Screen {
         PackPreviewRenderer.clear(this.client);
     }
 
-    /** Filter presentation only; vanilla retains the complete pack selection and order. */
     @ModifyVariable(method = "updatePackList", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private Stream<ResourcePackOrganizer.Pack> phaze$filterPacks(Stream<ResourcePackOrganizer.Pack> packs) {
         if (!this.phaze$isPackSearchEnabled() || this.phaze$packSearchQuery.isEmpty()) {
@@ -122,7 +119,6 @@ public abstract class PackScreenMixin extends Screen {
     @Inject(method = "updatePackLists", at = @At("TAIL"))
     private void phaze$keepDoneButtonUsable(CallbackInfo ci) {
         if (this.phaze$isPackSearchEnabled() && !this.phaze$packSearchQuery.isEmpty()) {
-            // An empty search result does not mean that no resource packs are enabled.
             this.doneButton.active = this.organizer.getEnabledPacks().findAny().isPresent();
         }
     }
@@ -133,7 +129,6 @@ public abstract class PackScreenMixin extends Screen {
         return module != null && module.isEnabled() && module.searchBar.isValue();
     }
 
-    /** Hide vanilla's long drop hint so it cannot sit beneath the search field. */
     @ModifyArg(method = "init", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/widget/TextWidget;<init>(Lnet/minecraft/text/Text;Lnet/minecraft/client/font/TextRenderer;)V",
             ordinal = 1), index = 0)

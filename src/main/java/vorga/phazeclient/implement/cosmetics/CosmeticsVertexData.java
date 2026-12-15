@@ -5,7 +5,6 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.ColorHelper;
 import org.lwjgl.system.MemoryUtil;
 
-/** Writes the standard 36-byte entity layout after reserving the entire batch in BufferBuilder. */
 public final class CosmeticsVertexData {
     private CosmeticsVertexData() { }
 

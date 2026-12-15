@@ -18,15 +18,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.CustomFog;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-/**
- * Custom fog colour + distance override. We rebuild the final
- * fog state from Phaze's module settings instead of inheriting any
- * distances, alpha, or enable-state semantics from vanilla. That
- * keeps Custom Fog visually active even when Mojang's fog path is
- * effectively disabled. Submersion fog (water / lava / powder snow)
- * and blindness / darkness status effects are still skipped so
- * gameplay-critical visibility cues are preserved.
- */
 @Mixin(BackgroundRenderer.class)
 public class BackgroundRendererCustomFogMixin {
 
@@ -96,10 +87,6 @@ public class BackgroundRendererCustomFogMixin {
         if (phaze$shouldntApplyCustomFog(camera, fogType)) {
             return;
         }
-        // Short-circuit the entire vanilla path so global fogEnabled,
-        // render-distance based fog ramps, thick-fog branches, and
-        // renderer-specific wrappers (e.g. Sodium's terrain shader
-        // fog variant) all receive our own fog packet instead.
         cir.setReturnValue(phaze$buildCustomFog());
     }
 
@@ -123,8 +110,6 @@ public class BackgroundRendererCustomFogMixin {
         float g = ((rgb >> 8) & 0xFF) / 255.0F;
         float b = (rgb & 0xFF) / 255.0F;
 
-        // Always emit a fully-specified fog packet from module
-        // settings so vanilla's own fog-enabled toggle cannot mute it.
         return new Fog(start, end, FogShape.CYLINDER, r, g, b, 1.0F);
     }
 }

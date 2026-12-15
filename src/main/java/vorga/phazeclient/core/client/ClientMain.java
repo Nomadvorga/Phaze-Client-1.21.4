@@ -58,7 +58,6 @@ public class ClientMain implements ClientModInitializer {
                 MsdfFonts.onResourcesReloaded();
                 UiMsdfIconAtlas.onResourcesReloaded();
                 MenuPanoramaRenderer.onResourcesReloaded();
-                // External ZIP panoramas keep their dynamic textures across resource-pack reloads.
                 vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance().onResourcesReloaded(MinecraftClient.getInstance());
                 vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().invalidateNameWidths();
                 ClientRenderResources.clear(MinecraftClient.getInstance());

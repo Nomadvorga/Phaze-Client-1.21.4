@@ -52,10 +52,7 @@ import java.util.Set;
 import java.text.Collator;
 import java.util.Comparator;
 
-/** Standalone cosmetics catalog and fitting room. */
 public final class CosmeticsViewComponent extends AbstractComponent {
-    // All page geometry uses the same four-unit rhythm. Layout owns both
-    // drawing bounds and hit targets, including the compact minimum size.
     private static final float UNIT = 4.0F;
     private static final float SORT_WIDTH = 39.5F;
     private static final float SORT_LABEL_SIZE = 6.2F;
@@ -105,7 +102,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private final Map<String, Long> catalogPreviewCaptureTimes = new HashMap<>();
     private static final long CATALOG_IDLE_REFRESH_NS = 1_000_000_000L / 15L;
     private final Set<String> livePreviewFallback = new HashSet<>();
-    /** First-time snapshot captures allowed per frame; spreads scroll spikes. */
     private int catalogCaptureBudget;
     private static final long PLAYER_PREVIEW_REFRESH_NS = 1_000_000_000L / 15L;
     private static final float PREVIEW_SUPERSAMPLE = 1.5F;
@@ -150,11 +146,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
     public void open() {
         open = true;
-        // Top-level pages switch instantly, like Mods/Settings/Configs.
         pageAnimation.setDirectionAndFinish(Direction.FORWARDS);
         CosmeticsState.getInstance().refreshCatalog();
-        // Decode/parse catalog assets off the render thread so scrolling
-        // never waits on a first-time model load or GIF decode.
         List<String> prewarmIds = new ArrayList<>();
         for (CosmeticsState.CosmeticEntry entry : CosmeticsState.getInstance().getCatalog()) {
             prewarmIds.add(entry.name());
@@ -193,8 +186,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         if (!shouldRender()) return;
 
-        // Hand prewarmed (background-decoded) assets to the GL side a couple
-        // at a time; keeps first-open frames free of upload spikes.
         if (CosmeticsRenderer.uploadPrewarmed(2) > 0) FrameRepaint.now();
         if (draggingPreview || draggingCatalogScrollbar) FrameRepaint.now();
         if (searchFocused) FrameRepaint.blink(500L);
@@ -380,10 +371,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 ));
             }
 
-            // Retain the two-capture budget and reusable per-cosmetic snapshots.
             BatchedRectangle.flushIfBatching();
             catalogCaptureBudget = 2;
-            // Oldest visible snapshots go first, so lower rows cannot starve.
             visibleCards.sort(Comparator.comparingLong(card -> catalogPreviewCaptureTimes.getOrDefault(
                     card.item.id.toLowerCase(Locale.ROOT), 0L)));
             for (VisibleCard card : visibleCards) {
@@ -402,7 +391,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             }
             context.draw();
 
-            // Submit text and markers after models so thumbnails cannot cover UI.
             for (VisibleCard card : visibleCards) {
                 drawWrappedText(context, card.label, MsdfFonts.medium(), CARD_LABEL_SIZE,
                         card.x + UNIT, card.y + card.height - CARD_CAPTION_HEIGHT + UNIT,
@@ -430,8 +418,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                         renderEquippedBadge(context, card.x, card.y, card.width, card.height - CARD_CAPTION_HEIGHT);
                     }
                     if (card.hoverProgress > 0.002F) {
-                        // Draw after the model's scissor is removed and inside the card edge.
-                        // The SDF needs its AA band in addition to the visible 0.6-pixel stroke.
                         rectangle.render(ShapeProperties.create(context.getMatrices(), card.x + 0.5F, card.y + 0.5F,
                                         card.width - 1, card.height - CARD_CAPTION_HEIGHT - 1)
                                 .round(UNIT - 0.5F).color(0).thickness(1.6F)
@@ -519,17 +505,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         boolean needsCapture = !snapshot.populated || snapshot.hash != visualHash;
         boolean idleRefresh = now - catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, 0L) >= CATALOG_IDLE_REFRESH_NS;
         if ((needsCapture || idleRefresh) && catalogCaptureBudget > 0) {
-            // Several synchronous captures + GPU readbacks in a single frame
-            // is what stuttered while scrolling; defer the rest to next frame.
             catalogCaptureBudget--;
             boolean rendered = false;
             boolean captureCompleted = false;
             CardSnapshotCache.beginCapture(snapshot, previewW, previewH);
             try {
-                // Use a genuinely card-local DrawContext. Mutating the
-                // page's shared MatrixStack was not sufficient because its
-                // provider retained the outer GUI pass state; that produced
-                // transparent snapshots even for plain cape textures.
                 DrawContext captureContext = new DrawContext(
                         client,
                         client.getBufferBuilders().getEntityVertexConsumers()
@@ -544,8 +524,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             } finally {
                 CardSnapshotCache.endCapture(captureCompleted && rendered);
             }
-            // A model may still be loading/invalid on the first catalog
-            // frame. Do not permanently cache that transparent attempt.
             if (rendered && (!needsCapture || CardSnapshotCache.hasVisiblePixels(snapshot))) {
                 snapshot.hash = visualHash;
                 catalogPreviewCaptureTimes.put(normalizedSelection, now);
@@ -554,7 +532,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 livePreviewFallback.add(normalizedSelection);
             }
         }
-        // Keep the two-card upload budget moving, then wake at the next visible model's deadline.
         if (!snapshot.populated || snapshot.hash != visualHash) FrameRepaint.now();
         else FrameRepaint.at(catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, now) + CATALOG_IDLE_REFRESH_NS);
         CardSnapshotCache.blit(
@@ -626,8 +603,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return;
         }
 
-        // Clip the final cached quad AND the live fallback to the fitting
-        // room. Snapshot capture itself keeps its own GL-state boundary.
         BatchedRectangle.flushIfBatching();
         Main.getInstance().getScissorManager().push(
                 context.getMatrices().peek().getPositionMatrix(),
@@ -659,11 +634,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             drawPlayerPreviewEntity(context, player, centerX, bottomY, previewScale, alpha);
             return;
         }
-        // The player plus an imported cosmetic is the most expensive thing in
-        // the menu; it is redrawn into a transparent snapshot at a fixed rate
-        // (or at once on selection/rotation changes) and blitted otherwise.
-        // Capture only the visible fitting room, spending pixels on its model
-        // instead of the large offscreen region previously clipped at blit time.
         float boxX = viewport.x;
         float boxY = viewport.y;
         float boxW = viewport.width;
@@ -700,7 +670,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             if (!playerPreviewValidated) {
                 playerPreviewValidated = true;
                 if (!CardSnapshotCache.hasVisiblePixels(snapshot)) {
-                    // A shader pipeline redirected the capture; stay live.
                     livePlayerPreview = true;
                     drawPlayerPreviewEntity(context, player, centerX, bottomY, previewScale, alpha);
                     return;
@@ -732,9 +701,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 .rotateZ((float) Math.PI)
                 .rotateX((float) Math.toRadians(previewPitch))
                 .rotateY((float) Math.toRadians(previewYaw));
-        // Move the rotation pivot from the feet to the middle of the standing player.
         Vector3f pivotOffset = bodyRotation.transform(new Vector3f(0.0F, -0.9F, 0.0F));
-        // Layout fits the available stage once; dragging never changes size.
         EntityPose previousPose = player.getPose();
         try {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
@@ -899,7 +866,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         context.getMatrices().push();
         try {
             context.getMatrices().translate(0, -UNIT * (1 - progress), 900);
-            // One shared progress controls the whole popup, with no per-row reveal or cached text.
             globalAlpha *= progress;
             fill(context, menu, buttonSurface(false, 0), UNIT);
             for (int i = 0; i < 2; i++) {
@@ -970,7 +936,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    /** Tint model vertices because item render layers override the global shader color. */
     private record PickerVertexConsumer(VertexConsumer delegate, float brightness, float alpha) implements VertexConsumer {
         @Override public VertexConsumer vertex(float x, float y, float z) {
             delegate.vertex(x, y, z); return this;

@@ -6,7 +6,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState.CosmeticType;
 
-/** p2 followed by ascending three-digit hexadecimal IDs, omitting empty slots. */
 final class CosmeticIds {
     static final String EMPTY = "p2";
     private static final Map<Integer, CosmeticsCatalog.Definition> ITEMS = CosmeticsCatalog.entries().stream()

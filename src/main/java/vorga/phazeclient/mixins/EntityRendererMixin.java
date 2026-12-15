@@ -32,26 +32,6 @@ import vorga.phazeclient.implement.hud.PaperDollRenderer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Consolidated {@link EntityRenderer} mixin merging the {@link NametagHud}
- * customisation (visibility / colour / blurred backdrop / first-person
- * tag) and the {@link TotemTracker} per-player loss suffix.
- *
- * <h3>Independence</h3>
- * Both features touch {@code renderLabelIfPresent}'s {@link Text} arg
- * via {@code @ModifyVariable(argsOnly=true, ordinal=0)} and Mixin
- * stacks them in declaration order across the file. Order between
- * "append totem suffix" and "recolor own name" is irrelevant - the
- * suffix is gray/red literal, the recolor edits style on the original
- * substring; they commute.
- *
- * <h3>Caches</h3>
- * Width / colour / settings-signature LinkedHashMap caches are
- * static, bounded ({@link #NAMETAG_CACHE_MAX} entries), and shared
- * across both features because cache pressure scales with the number
- * of distinct nametag strings on screen, not the number of features
- * touching them.
- */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {
     private static boolean phaze$backgroundDrawnThisLabel = false;
@@ -98,11 +78,6 @@ public abstract class EntityRendererMixin {
         boolean isSelf = entity == client.getCameraEntity() || entity == client.player;
         if (!isSelf) return;
 
-        // Never render the camera entity's label in first person. Its
-        // billboard sits on the near plane, so even a tiny 10px backdrop is
-        // projected into a giant rounded-looking shape over most of the
-        // screen. The option controls the useful case only: the local label
-        // while the player model is visible in third person.
         boolean firstPerson = client.options.getPerspective().isFirstPerson();
         cir.setReturnValue(!firstPerson && module.thirdPersonNametag.isValue());
     }
@@ -113,19 +88,11 @@ public abstract class EntityRendererMixin {
             cancellable = true
     )
     private void phaze$controlNametagVisibility(EntityRenderState state, Text text, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
-        // InventoryScreen applies the cosmetics preview yaw to everything the
-        // entity renderer draws, including its label. Undo only that yaw so
-        // the nametag remains billboarded toward the GUI camera when the
-        // player is viewed from behind.
         Float previewBodyYaw = CosmeticsRenderer.previewBodyYaw();
         if (previewBodyYaw != null) {
             matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(-previewBodyYaw));
         }
 
-        // renderLabelIfPresent is shared by every entity renderer. Reset all
-        // per-label state before any module-specific early return so a badge
-        // selected for one player can never leak into a later armor stand or
-        // hologram line.
         phaze$backgroundDrawnThisLabel = false;
         phaze$drawBadgeThisLabel = false;
         phaze$drawCodeBadgeThisLabel = false;
@@ -256,7 +223,6 @@ public abstract class EntityRendererMixin {
         return styled;
     }
 
-    /** Group mates on this server get the teammate colour; ranks and suffixes with their own colour keep it. */
     @ModifyVariable(
             method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
             at = @At("HEAD"),
@@ -273,14 +239,6 @@ public abstract class EntityRendererMixin {
         return styled;
     }
 
-    /**
-     * TotemTracker per-player loss suffix. Independent
-     * {@code @ModifyVariable} on the same arg as
-     * {@link #phaze$modifyNametagText}; Mixin chains them so both
-     * contributions land on the rendered label. Order between the
-     * two doesn't matter: this one appends literal gray/red text,
-     * the other rewrites style on the original substring.
-     */
     @ModifyVariable(
             method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
             at = @At("HEAD"),
@@ -313,9 +271,6 @@ public abstract class EntityRendererMixin {
             ordinal = 0
     )
     private Text phaze$prependBadgePadding(Text original) {
-        // Server holograms and armor-stand labels often contain a player's
-        // name, but they are not that player's nametag. Badge only the label
-        // emitted by the real player renderer.
         if (original == null || !((Object) this instanceof PlayerEntityRenderer)) {
             return original;
         }
@@ -373,10 +328,6 @@ public abstract class EntityRendererMixin {
         if (!phaze$drawBadgeThisLabel) {
             return;
         }
-        // Eight units put the 16px badge on the font's half-pixel grid, with
-        // the letter as tall as the nametag's capitals. Its slot runs from the
-        // backdrop's edge (x - 1) to the name (x + 8); the letter, a unit
-        // narrower than the texture on each side, sits 1.5 from both.
         float badgeSize = 8.0F;
         PhazeBadgeUtil.drawWorldBadge(
                 matrix, vertexConsumers, layerType, x - 0.5F, y,
@@ -401,17 +352,8 @@ public abstract class EntityRendererMixin {
         float blurRadius = module.backgroundBlurRadius.getValue();
         int background = phaze$resolvedBackgroundColor(vanillaBackgroundColor);
 
-        // Draw the blur itself only on the primary text pass. The auxiliary
-        // pass contributes just the cheap selected-color fallback.
         if (layerType != TextRenderer.TextLayerType.NORMAL) {
-            // Vanilla already submits the through-wall background in this
-            // SEE_THROUGH text pass. Reuse that rectangle as our selected-color
-            // fallback instead of issuing a separate solid draw for every
-            // normal (non-sneaking) nametag.
             if (phaze$shouldDrawDepthAwareBlur(textWidth, blurRadius)) {
-                // Flush the current entity before its SEE_THROUGH text is
-                // queued. This puts the player model into the depth buffer
-                // while keeping the label itself out of its blur snapshot.
                 phaze$prepareDepthAwareBlur(vertexConsumers);
             }
             if (blurRadius > 0.0f) {
@@ -430,9 +372,6 @@ public abstract class EntityRendererMixin {
         float rightExtend = -1.0f;
         float width = textWidth + 2.0f + rightExtend;
         float height = 10.0f;
-        // Stabilize backdrop against sub-pixel jitter from entity label
-        // interpolation: snap rect geometry to half-pixel grid so tiny
-        // float drift between frames doesn't show as blur flicker.
         left = phaze$snapHalfPixel(left);
         top = phaze$snapHalfPixel(top);
         width = phaze$snapHalfPixel(Math.max(0.0f, width));
@@ -466,13 +405,7 @@ public abstract class EntityRendererMixin {
             quality *= speedFactor;
         }
 
-        // Sneaking labels have no SEE_THROUGH pass, so prepare their depth and
-        // clean blur input here. Normal labels have already done this before
-        // queuing their auxiliary text pass.
         if (phaze$fallbackQueuedThisLabel) {
-            // Commit the fallback + dim through-wall text before the immediate
-            // blur draw. TextRenderer would flush this layer on the following
-            // NORMAL request anyway; only the timing moves forward.
             phaze$flushCurrentNametagLayer(vertexConsumers);
         }
         phaze$prepareDepthAwareBlur(vertexConsumers);
@@ -528,10 +461,6 @@ public abstract class EntityRendererMixin {
             immediate = ((OutlineVertexConsumerProviderAccessor) outline).phaze$getParent();
         }
         if (immediate != null) {
-            // The current dynamic entity layer would be flushed immediately
-            // afterward when TextRenderer requests its own layer anyway.
-            // Move only that flush forward instead of draining every fixed
-            // entity buffer for every nametag.
             immediate.drawCurrentLayer();
         }
     }

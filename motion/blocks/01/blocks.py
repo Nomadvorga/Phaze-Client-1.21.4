@@ -1,4 +1,3 @@
-# uv run --no-project --with pillow --with numpy python blocks.py [preview|RU01|EN01]
 import os, sys, wave, subprocess, random
 from pathlib import Path
 from math import sin,cos,pi,exp
@@ -88,7 +87,6 @@ def scene(k):
     return s
 scenes=[scene(k) for k in range(3)]
 
-# 8x8 head, 8x12 torso and four 4x12 limbs. Local pivots stay fixed as each cuboid swings.
 @lru_cache(None)
 def part(which,mode,smile):
     p=Image.new('RGBA',(160,160));a=ImageDraw.Draw(p);w=8 if which in ('head','body') else 4;h=8 if which=='head' else 12

@@ -6,7 +6,6 @@ import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudPaint.*;
 import static vorga.phazeclient.implement.hud.HudTextDraw.*;
 
-/** Pure geometry and easing helpers for HUD layout and animation. */
 final class HudMath {
     private HudMath() {}
 

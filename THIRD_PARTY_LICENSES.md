@@ -60,6 +60,68 @@ SOFTWARE.
 
 ---
 
+## Additional MIT-licensed adaptations
+
+- [ZakoHealthIndicator](https://github.com/3ako/ZakoHealthIndicator),
+  Copyright (c) 2023 3ako. Adapted for `HealthIndicator`.
+- [hitrange](https://github.com/uku3lig/hitrange), Copyright (c) 2023 uku.
+  Phaze replaced the settings and keybinding integration, added a mode
+  enum and geometry update callback, and adapted the renderer and mixins
+  for nearest-player tracking, color selection and circle rendering.
+- [HitboxPlus](https://github.com/PingIsFun/hitboxplus),
+  Copyright (c) 2022 PingIsFun. Adapted for `HitboxCustomizer`,
+  `HitboxRenderUtil` and `EntityRendererHitboxMixin`.
+- [ShulkerBoxTooltip](https://github.com/MisterPeModder/ShulkerBoxTooltip),
+  Copyright (c) 2019 Yanis Guaye (MisterPeModder). `ShulkerPreview` adapts
+  the chest frame, slot highlighting and tinting from `ModPreviewRenderer`.
+  The shulker box tooltip sprite and metadata come from the upstream pack.
+- [ok-boomer](https://modrinth.com/mod/ok-boomer), Copyright (c) 2022 glisco.
+  Adapted for `Zoom`, `GameRendererZoomMixin` and `ScreenOpenMixin`.
+
+The following terms apply to each of the works listed above.
+
+```
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Gradle wrapper for Windows
+
+`gradlew.bat` has been modified to remove comments.
+
+```
+Copyright 2015 the original author or authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+     https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 ## Inf Chat History (xBackpack/InfChatHistory)
 
 The Longer Chat History feature inside

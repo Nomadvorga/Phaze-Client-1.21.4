@@ -36,10 +36,7 @@ public class Image implements Shape, QuickImports {
         RenderSystem.enableBlend();
         vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
 
-        // Parsing validates every path character; menus re-render the same few textures each frame.
         Identifier textureId = IDENTIFIERS.computeIfAbsent(texture, Identifier::of);
-        // Filtering is defined by the image's .mcmeta at load time. Shader texture
-        // selection is deferred and cannot make ambient glTexParameteri calls safe.
 
         float width = shape.getWidth();
         float x = shape.getX() + width;
@@ -86,7 +83,6 @@ public class Image implements Shape, QuickImports {
         BufferRenderer.drawWithGlobalProgram(buffer.end());
     }
 
-    /** Unit-UV quad, in the vertex order the eager {@code POSITION_TEX_COLOR} path always used. */
     public static void emitTexturedQuad(VertexConsumer consumer, Matrix4f matrix, float x, float y, float width, float height, int color) {
         consumer.vertex(matrix, x, y, 0.0F).texture(0.0F, 0.0F).color(color);
         consumer.vertex(matrix, x, y + height, 0.0F).texture(0.0F, 1.0F).color(color);
@@ -94,7 +90,6 @@ public class Image implements Shape, QuickImports {
         consumer.vertex(matrix, x + width, y, 0.0F).texture(1.0F, 0.0F).color(color);
     }
 
-    /** GL name of a (lazily loaded) texture, as {@link RenderSystem#setShaderTexture(int, Identifier)} resolves it. */
     public static int textureGlId(Identifier textureId) {
         return MinecraftClient.getInstance().getTextureManager().getTexture(textureId).getGlId();
     }

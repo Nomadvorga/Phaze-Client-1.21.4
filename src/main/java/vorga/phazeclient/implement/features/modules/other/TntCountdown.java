@@ -79,8 +79,6 @@ public class TntCountdown extends Module {
         float x = -textRenderer.getWidth(text) / 2.0f;
 
         matrices.push();
-        // Match EntityRenderer's label transform. TNT normally has no name
-        // label, so the mixin supplies this anchor explicitly.
         Vec3d labelPos = state.nameLabelPos != null
                 ? state.nameLabelPos
                 : new Vec3d(0.0, 1.0, 0.0);
@@ -89,8 +87,6 @@ public class TntCountdown extends Module {
         float s = 0.025f * module.scale.getValue();
         matrices.scale(s, -s, s);
 
-        // Same two-layer submission as vanilla name labels: the see-through layer
-        // keeps the countdown readable behind blocks, the normal layer draws it crisp.
         Matrix4f matrix = matrices.peek().getPositionMatrix();
         int background = module.showBackground.isValue() ? 0x90000000 : 0;
         textRenderer.draw(text, x, 0.0f, color, false, matrix, vertexConsumers,
