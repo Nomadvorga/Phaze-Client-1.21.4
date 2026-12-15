@@ -809,8 +809,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         screenshot(context, "cosmetics-redesign-sort-menu");
         context.runOnClient(client -> {
             Object menu = call(layout(), "sortMenu");
-            check(Math.abs(number(menu, "centerX") - number(rect("sort"), "centerX")) < 0.01,
-                    "sort popup is horizontally centered under the sort button");
+            check(Math.abs(number(menu, "x") - number(rect("sort"), "x")) < 0.01,
+                    "sort popup aligns with the left edge of the sort button");
         });
         chooseSort(context, true);
         List<String> descending = context.computeOnClient(client -> catalogIds());
@@ -1346,8 +1346,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 "card columns keep the requested compact four-unit gap");
         Object firstSortOption = call(layout(), "sortOption", new Class<?>[]{int.class}, 0);
         Object secondSortOption = call(layout(), "sortOption", new Class<?>[]{int.class}, 1);
-        check(number(secondSortOption, "y") - number(firstSortOption, "bottom") >= 4,
-                "sort choices have a visible gap between their backgrounds");
+        check(Math.abs(number(secondSortOption, "y") - number(firstSortOption, "bottom") - 2) < 0.01,
+                "sort choices keep a two-unit gap between their backgrounds");
         Object itemRail = call(layout(), "itemRail");
         Object materialRail = call(layout(), "materialRail");
         check(number(itemRail, "x") >= number(rect("itemPicker"), "right") + 4

@@ -60,6 +60,9 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     // All page geometry uses the same four-unit rhythm. Layout owns both
     // drawing bounds and hit targets, including the compact minimum size.
     private static final float UNIT = 4.0F;
+    private static final float SORT_WIDTH = 39.5F;
+    private static final float SORT_LABEL_SIZE = 6.2F;
+    private static final float SORT_OPTION_SIZE = 6.9F;
     private static final float GAP = UNIT * 2.0F;
     private static final float INSET = UNIT * 3.0F;
     private static final float HEADER_OFFSET = 44.0F;
@@ -75,8 +78,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private static final Identifier[] CATEGORY_ICONS = java.util.Arrays.stream(CATEGORIES)
             .map(name -> Identifier.of("phaze", "textures/cosmetics/category_" + name.toLowerCase(Locale.ROOT) + ".png"))
             .toArray(Identifier[]::new);
-    private static final Identifier ICON_SORT_ASC = Identifier.of("phaze", "textures/cosmetics/sort_ascending.png");
-    private static final Identifier ICON_SORT_DESC = Identifier.of("phaze", "textures/cosmetics/sort_descending.png");
+    private static final Identifier ICON_SORT_AZ = Identifier.of("phaze", "textures/cosmetics/sort_descending.png");
+    private static final Identifier ICON_SORT_ZA = Identifier.of("phaze", "textures/cosmetics/sort_ascending.png");
     private static final Identifier ICON_EYE = Identifier.of("phaze", "textures/cosmetics/eye.png");
     private static final Identifier ICON_EYE_SLASH = Identifier.of("phaze", "textures/cosmetics/eye_slash.png");
     private static final float DEFAULT_PREVIEW_YAW = -35.0F;
@@ -889,15 +892,16 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
         float sortHover = hoverProgress("sort", layout.sort.contains(mouseX, mouseY));
         fill(context, layout.sort, buttonSurface(false, sortHover), UNIT);
-        UiMsdfIconAtlas.renderIconInkFitted(context, sortDescending ? ICON_SORT_DESC : ICON_SORT_ASC,
-                layout.sort.x + 9, layout.sort.centerY(), 8, 8, applyGlobalAlpha(MenuStyle.TEXT_MUTED));
-        text(context, sortDescending ? "Z-A" : "A-Z", 5.4F, layout.sort.x + 17,
-                MenuStyle.centerMsdfTextY(5.4F, layout.sort.y, layout.sort.height), MenuStyle.TEXT_PRIMARY);
+        UiMsdfIconAtlas.renderIconInkFitted(context, sortDescending ? ICON_SORT_ZA : ICON_SORT_AZ,
+                layout.sort.x + 9.5F, layout.sort.centerY(), 6.5F, 6.5F, applyGlobalAlpha(MenuStyle.TEXT_MUTED));
+        text(context, sortDescending ? "Z-A" : "A-Z", SORT_LABEL_SIZE, layout.sort.x + 15,
+                MenuStyle.centerMsdfTextY(SORT_LABEL_SIZE, layout.sort.y, layout.sort.height), MenuStyle.TEXT_PRIMARY);
         sortAnimation.setDirection(sortOpen ? Direction.FORWARDS : Direction.BACKWARDS);
         float progress = sortAnimation.getOutputFloat();
         context.getMatrices().push();
         try {
-            context.getMatrices().translate(layout.sort.right() - 7, layout.sort.centerY(), 0);
+            context.getMatrices().translate(layout.sort.right() - 8.5F, layout.sort.centerY(), 0);
+            context.getMatrices().scale(0.55F, 0.55F, 1);
             context.getMatrices().multiply(new Quaternionf().rotateZ((float) Math.PI * progress));
             stroke(context, -2, -1, 0, 1, MenuStyle.TEXT_MUTED);
             stroke(context, 0, 1, 2, -1, MenuStyle.TEXT_MUTED);
@@ -928,11 +932,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             fill(context, menu, buttonSurface(false, 0), UNIT);
             for (int i = 0; i < 2; i++) {
                 Rect option = layout.sortOption(i);
-                if (hovers[i] > 0) fill(context, option, buttonSurface(false, hovers[i]), 3);
-                UiMsdfIconAtlas.renderIconInkFitted(context, i == 0 ? ICON_SORT_ASC : ICON_SORT_DESC,
-                        option.x + GAP, option.centerY(), 7, 7, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY));
-                text(context, labels[i], 5.2F, option.x + 16,
-                        MenuStyle.centerMsdfTextY(5.2F, option.y, option.height), MenuStyle.TEXT_PRIMARY);
+                if (hovers[i] > 0) fill(context, option, buttonSurface(false, hovers[i]), UNIT);
+                UiMsdfIconAtlas.renderIconInkFitted(context, i == 0 ? ICON_SORT_AZ : ICON_SORT_ZA,
+                        option.x + 8, option.centerY(), 6.5F, 6.5F, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY));
+                text(context, labels[i], SORT_OPTION_SIZE, option.x + 13,
+                        MenuStyle.centerMsdfTextY(SORT_OPTION_SIZE, option.y, option.height), MenuStyle.TEXT_PRIMARY);
             }
             BatchedRectangle.flushIfBatching();
         } finally {
@@ -1442,8 +1446,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 heading, panel, categories, catalog, name, playerViewport,
                 action,
                 columns, cardWidth, cardWidth * 0.78F + CARD_CAPTION_HEIGHT, previewScale, previewBottom,
-                 new Rect(catalogX, heading.y - 2, catalogWidth - 56, 16),
-                 new Rect(catalogX + catalogWidth - 52, heading.y - 2, 52, 16),
+                new Rect(catalogX, heading.y - 2, catalogWidth - SORT_WIDTH - UNIT, 16),
+                new Rect(catalogX + catalogWidth - SORT_WIDTH, heading.y - 2.5F, SORT_WIDTH, 17),
                  new Rect(panel.right() - 22, outfit.bottom() + 8, 14, 14),
                 new Rect(panel.x + 8, outfit.bottom() + 8, 14, 14), outfit
         );
@@ -1525,8 +1529,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return new Rect(catalog.right(), catalog.y + (catalog.height - thumbHeight) * progress, GAP, thumbHeight);
         }
 
-        private Rect sortMenu() { return new Rect(sort.centerX() - 58, sort.bottom() + UNIT, 116, 50); }
-        private Rect sortOption(int index) { return new Rect(sortMenu().x + 4, sortMenu().y + 4 + index * 23, 108, 19); }
+        private Rect sortMenu() { return new Rect(sort.x, sort.bottom() + 2, 107, 43); }
+        private Rect sortOption(int index) {
+            Rect menu = sortMenu();
+            return new Rect(menu.x + UNIT, menu.y + UNIT + index * 18.5F, menu.width - 2 * UNIT, 16.5F);
+        }
         private Rect itemRail() { return new Rect(itemPicker.right() + UNIT, itemPicker.y,
                 Math.min(previewPanel.right() - 26 - itemPicker.right() - UNIT, 122) / ITEM_PICKER_REDUCTION,
                 14 / ITEM_PICKER_REDUCTION); }
