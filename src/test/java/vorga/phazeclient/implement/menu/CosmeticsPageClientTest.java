@@ -54,7 +54,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             context.waitFor(client -> client.player != null && client.world != null);
             context.runOnClient(client -> {
                 Settings.getInstance().language.setSelected(Lang.EN);
-                Settings.getInstance().menuTheme.setSelected("Lunar Blue");
+                Settings.getInstance().menuTheme.setSelected("Blue");
                 MenuUiSettings.getInstance().setGuiScale(1.0F);
                 check(CosmeticsState.getInstance().getCatalog().stream().map(CosmeticsState.CosmeticEntry::name).sorted().toList()
                                 .equals(CosmeticsCatalog.entries().stream().map(CosmeticsCatalog.Definition::id).sorted().toList()),
@@ -180,7 +180,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.waitTicks(10);
                 screenshot(context, "cosmetics-redesign-snow-scale-0.9");
                 context.runOnClient(client -> {
-                    Settings.getInstance().menuTheme.setSelected("Lunar Blue");
+                    Settings.getInstance().menuTheme.setSelected("Blue");
                     MenuUiSettings.getInstance().setGuiScale(1.0F);
                 });
                 var reload = context.computeOnClient(client -> client.reloadResources());
