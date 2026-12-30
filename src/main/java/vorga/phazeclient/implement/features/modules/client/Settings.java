@@ -81,6 +81,8 @@ public final class Settings extends Module {
             .selected(Lang.EN)
             .onChange(Lang::setActive);
 
+    public final BooleanSetting hideMyPets = new BooleanSetting(
+            "Hide My Pets in First Person", "Hide your pets in first-person view").setValue(false);
     public final BooleanSetting hideAllOtherCosmetics = new BooleanSetting(
             "Hide All Other Cosmetics", "Hide cosmetics worn by other players").setValue(false);
     private final EnumMap<CosmeticType, BooleanSetting> hiddenCosmetics = new EnumMap<>(CosmeticType.class);
@@ -99,7 +101,8 @@ public final class Settings extends Module {
 
     private void setupCosmetics() {
         hideAllOtherCosmetics.setFullWidth(true);
-        setup(new SectionSetting("Cosmetics"), hideAllOtherCosmetics);
+        hideMyPets.setFullWidth(true);
+        setup(new SectionSetting("Cosmetics"), hideAllOtherCosmetics, hideMyPets);
         for (CosmeticType type : CosmeticType.values()) {
             String label = switch (type) {
                 case WING -> "Hide Wings";

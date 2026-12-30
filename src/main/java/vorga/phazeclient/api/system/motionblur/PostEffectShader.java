@@ -25,6 +25,8 @@ public class PostEffectShader {
     private PostEffectProcessor processor;
     private boolean initialized = false;
     private boolean errored = false;
+    private Object loaderCache;
+    private final java.util.Map<String, Consumer<GlUniform>> values = new java.util.LinkedHashMap<>();
 
     public PostEffectShader(Identifier location, Consumer<PostEffectShader> initCallback) {
         this.location = location;
@@ -36,6 +38,13 @@ public class PostEffectShader {
     }
 
     private void ensureInitialized() {
+        ShaderLoader loader = MinecraftClient.getInstance().getShaderLoader();
+        Object currentCache = ((ShaderLoaderAccessor) loader).getCache();
+        if (loaderCache != currentCache) {
+            loaderCache = currentCache;
+            processor = null;
+            initialized = errored = false;
+        }
         if (initialized || errored) return;
         try {
             MinecraftClient client = MinecraftClient.getInstance();
@@ -44,6 +53,7 @@ public class PostEffectShader {
             this.processor = cache.getOrLoadProcessor(location, DefaultFramebufferSet.MAIN_ONLY);
             this.initialized = true;
             this.initCallback.accept(this);
+            for (var value : values.entrySet()) upload(value.getKey(), value.getValue());
         } catch (Exception e) {
             this.errored = true;
         }
@@ -91,7 +101,8 @@ public class PostEffectShader {
     }
 
     public void setUniformValue(String name, Matrix4f value) {
-        forEachUniform(name, u -> u.set(value));
+        Matrix4f snapshot = new Matrix4f(value);
+        forEachUniform(name, u -> u.set(snapshot));
     }
 
     public void reload() {
@@ -105,9 +116,13 @@ public class PostEffectShader {
     }
 
     private void forEachUniform(String name, Consumer<GlUniform> action) {
+        values.put(name, action);
         ensureInitialized();
-        if (processor == null) return;
+        upload(name, action);
+    }
 
+    private void upload(String name, Consumer<GlUniform> action) {
+        if (processor == null) return;
         List<PostEffectPass> passes = ((PostEffectProcessorAccessor) processor).getPasses();
         for (PostEffectPass pass : passes) {
             GlUniform uniform = pass.getProgram().getUniform(name);

@@ -6,7 +6,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.CharacterVisitor;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
@@ -15,6 +14,7 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -58,7 +58,8 @@ public final class PhazeBadgeUtil {
 
     public static boolean isCodeBadgeUser(String username) {
         return username != null
-                && ("nomadvorgayt".equalsIgnoreCase(username) || "nomadvorga".equalsIgnoreCase(username));
+                && ("nomadvorgayt".equalsIgnoreCase(username)
+                || "nomadvorga".equalsIgnoreCase(username));
     }
 
     public static boolean hasBadge(Text text) {
@@ -68,11 +69,13 @@ public final class PhazeBadgeUtil {
         ).isPresent();
     }
 
+    public static boolean hasBadgePadding(Text text) {
+        return hasBadge(text);
+    }
+
     public static int badgeAt(OrderedText line) {
         firstMark = NO_BADGE;
-        if (line != null) {
-            line.accept(FIRST_MARK);
-        }
+        if (line != null) line.accept(FIRST_MARK);
         return firstMark;
     }
 
@@ -85,20 +88,14 @@ public final class PhazeBadgeUtil {
             return text;
         }
         MutableText prefixed = Text.empty().append(badgeSlot(codeBadge));
-        if (extraSpaces > 0) {
-            prefixed.append(Text.literal(" ".repeat(extraSpaces)));
-        }
+        if (extraSpaces > 0) prefixed.append(Text.literal(" ".repeat(extraSpaces)));
         return prefixed.append(text);
     }
 
     public static Text withChatBadge(Text text, String sender, boolean codeBadge) {
-        if (text == null || hasBadge(text)) {
-            return text;
-        }
+        if (text == null || hasBadge(text)) return text;
         int lineStart = senderLineStart(text.getString(), sender);
-        if (lineStart <= 0) {
-            return withBadge(text, codeBadge);
-        }
+        if (lineStart <= 0) return withBadge(text, codeBadge);
         MutableText out = Text.empty();
         int[] offset = {0};
         text.visit((style, part) -> {
@@ -106,9 +103,7 @@ public final class PhazeBadgeUtil {
             offset[0] += part.length();
             if (lineStart >= start && lineStart < offset[0]) {
                 int cut = lineStart - start;
-                if (cut > 0) {
-                    out.append(Text.literal(part.substring(0, cut)).setStyle(style));
-                }
+                if (cut > 0) out.append(Text.literal(part.substring(0, cut)).setStyle(style));
                 out.append(badgeSlot(codeBadge));
                 out.append(Text.literal(part.substring(cut)).setStyle(style));
             } else if (!part.isEmpty()) {
@@ -125,17 +120,11 @@ public final class PhazeBadgeUtil {
         int start = 0;
         while (start <= flat.length()) {
             int end = flat.indexOf('\n', start);
-            if (end < 0) {
-                end = flat.length();
-            }
+            if (end < 0) end = flat.length();
             String line = Formatting.strip(flat.substring(start, end));
             if (line != null && !line.isBlank()) {
-                if (firstContent < 0) {
-                    firstContent = start;
-                }
-                if (needle != null && line.toLowerCase(Locale.ROOT).contains(needle)) {
-                    return start;
-                }
+                if (firstContent < 0) firstContent = start;
+                if (needle != null && line.toLowerCase(Locale.ROOT).contains(needle)) return start;
             }
             start = end + 1;
         }
@@ -187,7 +176,12 @@ public final class PhazeBadgeUtil {
         String trimmed = stripBadgePadding(flat).trim();
         int suffix = trimmed.indexOf(" | ");
         if (suffix > 0) {
-            trimmed = trimmed.substring(0, suffix);
+            // A totem count may sit before the name instead of after it.
+            if (trimmed.startsWith("-") || trimmed.startsWith("Totems: -")) {
+                trimmed = trimmed.substring(suffix + 3);
+            } else {
+                trimmed = trimmed.substring(0, suffix);
+            }
         }
         String direct = sanitizeUsername(trimmed);
         if (direct != null && isPhazeUser(direct)) {
@@ -215,9 +209,9 @@ public final class PhazeBadgeUtil {
         float guiScale = client == null ? 1.0F : (float) client.getWindow().getScaleFactor();
         MatrixStack matrices = context.getMatrices();
         Matrix4f pose = matrices.peek().getPositionMatrix();
-        float wantedPixels = size * pose.m00() * guiScale;
+        float wantedPixels = size * (float) Math.hypot(pose.m00(), pose.m01()) * guiScale;
 
-        BadgeTexture texture = null;
+        BadgeTexture texture = USER_TEXTURES[0];
         int texelPixels = 1;
         float bestError = Float.MAX_VALUE;
         for (BadgeTexture candidate : codeBadge ? CODE_TEXTURES : USER_TEXTURES) {
@@ -252,7 +246,7 @@ public final class PhazeBadgeUtil {
                 texture.size(),
                 texture.size(),
                 texture.size(),
-                badgeColor(color)
+                alphaWhite(color)
         );
         matrices.pop();
     }
@@ -280,7 +274,7 @@ public final class PhazeBadgeUtil {
             boolean codeBadge
     ) {
         VertexConsumer vertexConsumer = vertexConsumers.getBuffer(resolveTextRenderLayer(layerType, codeBadge));
-        int badgeColor = badgeColor(color);
+        int badgeColor = alphaWhite(color);
         vertexConsumer.vertex(matrix, x, y, 0.0F).color(badgeColor).texture(0.0F, 0.0F).light(light);
         vertexConsumer.vertex(matrix, x, y + size, 0.0F).color(badgeColor).texture(0.0F, 1.0F).light(light);
         vertexConsumer.vertex(matrix, x + size, y + size, 0.0F).color(badgeColor).texture(1.0F, 1.0F).light(light);
@@ -354,16 +348,12 @@ public final class PhazeBadgeUtil {
         return codeBadge ? CODE_BADGE_ICON : BADGE_ICON;
     }
 
-    private static int badgeColor(int color) {
-        return alphaWhite(color);
-    }
-
     private static RenderLayer resolveTextRenderLayer(TextRenderer.TextLayerType layerType, boolean codeBadge) {
-        Identifier icon = badgeIcon(codeBadge);
+
         return switch (layerType) {
-            case SEE_THROUGH -> RenderLayer.getTextSeeThrough(icon);
-            case POLYGON_OFFSET -> RenderLayer.getTextPolygonOffset(icon);
-            case NORMAL -> RenderLayer.getText(icon);
+            case SEE_THROUGH -> RenderLayer.getTextSeeThrough(badgeIcon(codeBadge));
+            case POLYGON_OFFSET -> RenderLayer.getTextPolygonOffset(badgeIcon(codeBadge));
+            case NORMAL -> RenderLayer.getText(badgeIcon(codeBadge));
         };
     }
 

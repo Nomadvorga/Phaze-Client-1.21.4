@@ -4,7 +4,6 @@
   },
   "passes": [
     {
-      "program": "phazeclient:core/post/motionblur/motion_blur",
       "inputs": [
         {
           "sampler_name": "Main",
@@ -16,17 +15,29 @@
           "use_depth_buffer": true
         }
       ],
-      "output": "swap"
+      "output": "swap",
+      "program": "phazeclient:core/post/motionblur/motion_blur"
     },
     {
-      "program": "minecraft:post/blit",
       "inputs": [
         {
           "sampler_name": "In",
           "target": "swap"
         }
       ],
-      "output": "minecraft:main"
+      "output": "minecraft:main",
+      "uniforms": [
+        {
+          "name": "ColorModulate",
+          "values": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "program": "minecraft:post/blit"
     }
   ]
 }

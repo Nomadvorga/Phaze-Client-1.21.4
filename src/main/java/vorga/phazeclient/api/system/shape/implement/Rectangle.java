@@ -41,7 +41,7 @@ public class Rectangle implements Shape, QuickImports {
         RenderSystem.enableCull();
 
         float scale = (float) window().getScaleFactor();
-        float alpha = RenderSystem.getShaderColor()[3];
+        float alpha = (RenderSystem.getShaderColor()[3] * vorga.phazeclient.api.system.draw.PhazeAlpha.get());
 
         Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
         Vector3f pos = matrix4f.transformPosition(shape.getX(), shape.getY(), 0, scratchPosition).mul(scale);
@@ -74,9 +74,7 @@ public class Rectangle implements Shape, QuickImports {
             drawEngine.quad(matrix4f, buffer, shape.getX() - geometryPad / 2.0F,
                     shape.getY() - geometryPad / 2.0F, shape.getWidth() + geometryPad,
                     shape.getHeight() + geometryPad);
-            try (BuiltBuffer built = buffer.end()) {
-                BufferRenderer.drawWithGlobalProgram(built);
-            }
+            BufferRenderer.drawWithGlobalProgram(buffer.end());
         } catch (RuntimeException | Error failure) {
             Render2DBuffers.discardImmediate();
             throw failure;

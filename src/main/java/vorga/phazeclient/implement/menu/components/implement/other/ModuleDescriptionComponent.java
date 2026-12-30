@@ -1,11 +1,13 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+
 import lombok.Getter;
 import lombok.Setter;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.base.util.render.GuiMatrix;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
@@ -66,6 +68,9 @@ public class ModuleDescriptionComponent extends AbstractComponent {
         boxY = Math.max(10f, Math.min(boxY, (float) screenHeight - boxHeight - 10f));
 
         MatrixStack matrices = context.getMatrices();
+
+        MatrixStack textPose = fontPose(context);
+
         rectangle.render(ShapeProperties.create(matrices, boxX, boxY, boxWidth, boxHeight)
                 .round(4).softness(1).thickness(1.4F)
                 .outlineColor(MenuStyle.BORDER_LIGHT)
@@ -76,9 +81,15 @@ public class ModuleDescriptionComponent extends AbstractComponent {
         float textX = boxX + padding;
         float textY = boxY + padding;
         for (String line : lines) {
-            GuiFonts.getSize(fontSize).drawString(matrices, line, textX, textY - 0.5f, textColor);
+            GuiFonts.getSize(fontSize).drawString(context.getMatrices(), line, textX, textY - 0.5f, textColor);
             textY += lineHeight;
         }
+    }
+
+    private static MatrixStack fontPose(DrawContext context) {
+        MatrixStack pose = new MatrixStack();
+        pose.multiplyPositionMatrix(GuiMatrix.mat4(context.getMatrices()));
+        return pose;
     }
 
     public void setHoveredModule(Module module) {

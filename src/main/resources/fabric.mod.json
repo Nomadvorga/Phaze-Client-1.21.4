@@ -1,7 +1,6 @@
-
 {
-  "accessWidener": "phaze.accesswidener",
   "schemaVersion": 1,
+  "accessWidener": "phaze.accesswidener",
   "id": "phaze",
   "version": "${version}",
   "name": "PhazeClient",
@@ -11,8 +10,8 @@
     "Nomadvorga"
   ],
   "contact": {
-    "sources": "https://github.com/Nomadvorga/Phaze-Client-1.21.4",
-    "issues": "https://github.com/Nomadvorga/Phaze-Client-1.21.4/issues"
+    "sources": "https://github.com/Nomadvorga/phaze-client-1.21.4",
+    "issues": "https://github.com/Nomadvorga/phaze-client-1.21.4/issues"
   },
   "license": "MIT",
   "environment": "client",

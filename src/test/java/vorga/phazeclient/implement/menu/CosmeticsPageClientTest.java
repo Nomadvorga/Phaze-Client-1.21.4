@@ -2,6 +2,7 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.gui.screen.world.WorldCreator;
 import net.minecraft.client.option.Perspective;
 import net.minecraft.client.sound.SoundInstanceListener;
@@ -25,6 +26,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import vorga.phazeclient.implement.menu.components.implement.other.CosmeticsViewComponent;
@@ -66,8 +68,18 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);
                 MenuScreen.INSTANCE.openCosmeticsView();
             });
+            if ("catalog-close".equals(System.getProperty("phaze.cosmetics.capture"))) {
+                checkCatalogClose(context);
+                return;
+            }
+            if ("trails".equals(System.getProperty("phaze.cosmetics.capture"))) {
+                resize(context, 1280, 720);
+                benchmarkOnPlayer(context);
+                return;
+            }
             boolean pastelFit = "pastel-fit".equals(System.getProperty("phaze.cosmetics.capture"));
-            if (pastelFit || "glass-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
+            boolean owlFit = "owl-fit".equals(System.getProperty("phaze.cosmetics.capture"));
+            if (owlFit || pastelFit || "glass-fit".equals(System.getProperty("phaze.cosmetics.capture"))) {
                 resize(context, 1280, 720);
                 context.runOnClient(client -> {
                     MenuScreen.INSTANCE.closeCosmeticsView();
@@ -82,6 +94,23 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
                 });
                 context.waitTicks(30);
+                if (owlFit) {
+                    context.runOnClient(client -> {
+                        var state = CosmeticsState.getInstance();
+                        state.setSelected("shoulder_owl_pet");
+                        state.setEquipped("shoulder_owl_pet", true);
+                        client.player.setHeadYaw(0);
+                        client.player.setBodyYaw(0);
+                    });
+                    for (int pose = 0; pose < 4; pose++) {
+                        context.waitTicks(12);
+                        worldScreenshot(context, "owl-fit-front-" + pose);
+                    }
+                    context.runOnClient(client -> client.options.setPerspective(Perspective.THIRD_PERSON_BACK));
+                    context.waitTicks(5);
+                    worldScreenshot(context, "owl-fit-back");
+                    return;
+                }
                 if (pastelFit) {
                     capturePastelFit(context);
                     return;
@@ -115,7 +144,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     var stamps = (java.util.Deque<?>) rendererField("TRAIL_STAMPS");
                     check(stamps.isEmpty(), "expired bubbles clear before overlap capture");
                     try {
-                        var ctor = Class.forName(CosmeticsRenderer.class.getName() + "$TrailStamp").getDeclaredConstructors()[0];
+                        var ctor = Class.forName(CosmeticsRenderer.class.getPackageName() + ".CosmeticTrail$TrailStamp").getDeclaredConstructors()[0];
                         ctor.setAccessible(true);
                         double now = (double) rendererField("companionTime");
                         for (int i = 0; i < 6; i++) {
@@ -144,18 +173,22 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                         "the complete sort popup uses the requested 0.25 second transition");
             });
             if (!"before".equals(System.getProperty("phaze.cosmetics.capture"))) {
-                context.runOnClient(client -> check(!(boolean) read(page(), "livePlayerPreview"),
+                context.runOnClient(client -> check((boolean) call(playerFrame(), "isOpen"),
                         "small fitting room uses the player snapshot cache"));
             }
             System.out.println("Cosmetics page screenshot: " + context.takeScreenshot("cosmetics-" + System.getProperty("phaze.cosmetics.capture", "redesign") + "-en"));
             if (!"before".equals(System.getProperty("phaze.cosmetics.capture"))) {
                 exerciseInteractions(context);
                 screenshot(context, "cosmetics-redesign-cached-preview");
-                boolean live = context.computeOnClient(client -> (boolean) read(page(), "livePlayerPreview"));
-                context.runOnClient(client -> write(page(), "livePlayerPreview", true));
+                long revision = context.computeOnClient(client -> (long) call(playerFrame(), "revision"));
+                float originalYaw = context.computeOnClient(client -> (float) read(page(), "previewYaw"));
+                context.runOnClient(client -> write(page(), "previewYaw", originalYaw + 1));
                 context.waitTicks(3);
                 screenshot(context, "cosmetics-redesign-live-preview");
-                context.runOnClient(client -> write(page(), "livePlayerPreview", live));
+                context.runOnClient(client -> {
+                    check((long) call(playerFrame(), "revision") > revision, "player pose invalidates the session cache");
+                    write(page(), "previewYaw", originalYaw);
+                });
                 context.runOnClient(client -> Settings.getInstance().language.setSelected(Lang.RU));
                 context.waitTicks(5);
                 screenshot(context, "cosmetics-redesign-ru-854");
@@ -187,7 +220,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.waitFor(client -> reload.isDone() && client.getOverlay() == null);
                 reload.join();
                 context.waitTicks(10);
-                context.runOnClient(client -> check(!(boolean) read(page(), "livePlayerPreview"),
+                context.runOnClient(client -> check((boolean) call(playerFrame(), "isOpen"),
                         "player cache recovers after resource reload"));
                 screenshot(context, "cosmetics-redesign-after-reload");
                 context.runOnClient(client -> {
@@ -223,6 +256,49 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         System.out.println("Cosmetics page client checks passed: " + checks);
     }
 
+    private static void checkCatalogClose(ClientGameTestContext context) {
+        resize(context, 1280, 720);
+        context.runOnClient(client -> {
+            client.options.getEnableVsync().setValue(false);
+            client.options.getMaxFps().setValue(260);
+            client.getInactivityFpsLimiter().setMaxFps(10_000);
+        });
+        context.waitTicks(60);
+        int openFps = averageFps(context);
+        var animation = MenuScreen.INSTANCE.animation;
+        int duration = animation.getMs();
+        class Samples {
+            int frames, missing, cards;
+            long first, last;
+        }
+        var samples = new Samples();
+        try {
+            context.runOnClient(client -> {
+                var cards = thumbnails().values().stream().filter(card -> (boolean) read(card, "populated")).toList();
+                samples.cards = cards.size();
+                check(cards.size() > 2, "warm catalog exceeds the per-frame capture budget");
+                ScreenEvents.afterRender(MenuScreen.INSTANCE).register((screen, draw, x, y, delta) -> {
+                    if (!animation.isDirection(Direction.BACKWARDS) || animation.getOutputFloat() < 0.4F) return;
+                    samples.last = System.nanoTime();
+                    if (samples.frames++ == 0) samples.first = samples.last;
+                    for (var card : cards) if (!(boolean) read(card, "populated")) {
+                        samples.missing++;
+                        break;
+                    }
+                });
+                animation.setMs(2000).setDirectionAndFinish(Direction.FORWARDS).setDirection(Direction.BACKWARDS);
+            });
+            context.waitTicks(10);
+            System.out.println("Catalog closing: " + context.takeScreenshot("catalog-close"));
+            context.waitFor(client -> client.currentScreen != MenuScreen.INSTANCE);
+            System.out.printf(Locale.ROOT, "CATALOG_CLOSE open_fps=%d close_fps=%.1f cards=%d frames=%d missing_frames=%d%n",
+                    openFps, (samples.frames - 1) * 1e9 / (samples.last - samples.first), samples.cards, samples.frames, samples.missing);
+            check(samples.frames > 1 && samples.missing == 0, "cached catalog models stay visible throughout closing");
+        } finally {
+            context.runOnClient(client -> animation.setMs(duration));
+        }
+    }
+
     private static void captureSeasonalFit(ClientGameTestContext context) {
         resize(context, 1280, 720);
         List<String> previous = context.computeOnClient(client -> CosmeticsState.getInstance().getCatalog().stream()
@@ -233,7 +309,6 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 CosmeticsState state = CosmeticsState.getInstance();
                 for (var entry : state.getCatalog()) if (state.isEquipped(entry.name())) state.setEquipped(entry.name(), false);
-                write(page(), "livePlayerPreview", true);
                 write(page(), "hideEquippedCosmetics", true);
                 write(page(), "previewPitch", 8.0F);
             });
@@ -364,7 +439,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 context.waitTicks(8);
                 System.out.println("Unique cosmetic fit: " + context.takeScreenshot("unique-fit-" + id));
             }
-            context.runOnClient(client -> check(((java.util.Set<?>) rendererField("FAILED_MODELS")).isEmpty(),
+            context.runOnClient(client -> check(((java.util.Set<?>) read(rendererField("MODELS"), "failed", true)).isEmpty(),
                     "every exercised model decoded and uploaded in the real client"));
             System.out.println("Seasonal client checks passed: " + checks);
         } finally {
@@ -468,6 +543,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
 
     private static Object rendererField(String name) {
         try {
+            if (name.equals("companionTime")) return call(rendererField("COMPANION_CLOCK"), "seconds");
             if (name.equals("TRAIL_STAMPS") || name.equals("lastTrailPosition")) {
                 Object trail = rendererField("LOCAL_TRAIL");
                 Field member = trail.getClass().getDeclaredField(name.equals("TRAIL_STAMPS") ? "stamps" : "lastPosition");
@@ -736,13 +812,25 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     }
 
     private static void choosePreviewItem(ClientGameTestContext context) {
-        context.waitTicks(6);
-        checkItemHover(context, "itemTypeRect", 0, "tool");
+        int material = context.computeOnClient(client -> (int) read(page(), "selectedMaterial"));
+        try {
+            context.runOnClient(client -> {
+                write(page(), "selectedMaterial", 0);
+                call(MenuScreen.INSTANCE, "invalidateFrame");
+            });
+            context.waitTicks(6);
+            checkItemHover(context, "itemTypeRect", 0, "tool");
+        } finally {
+            context.runOnClient(client -> {
+                write(page(), "selectedMaterial", material);
+                call(MenuScreen.INSTANCE, "invalidateFrame");
+            });
+        }
         click(context, () -> center(call(layout(), "itemTypeRect", new Class<?>[]{int.class}, 0)));
         context.runOnClient(client -> check((boolean) read(page(), "materialPickerOpen"),
                 "choosing an item type expands its material choices"));
         context.waitTicks(6);
-        checkItemHover(context, "materialRect", 2, "material");
+        checkItemHover(context, "materialRect", 0, "material");
         click(context, () -> center(call(layout(), "materialRect", new Class<?>[]{int.class}, 2)));
         context.runOnClient(client -> check(((ItemStack) read(page(), "selectedPreviewItem")).isOf(Items.IRON_SWORD),
                 "item material choice puts the selected sword in the preview hand"));
@@ -909,10 +997,12 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 List.copyOf(CosmeticsState.getInstance().getCatalog()));
         List<String> equipped = context.computeOnClient(client -> catalog.stream().map(CosmeticsState.CosmeticEntry::name)
                 .filter(CosmeticsState.getInstance()::isEquipped).toList());
+        boolean trailsOnly = "trails".equals(System.getProperty("phaze.cosmetics.capture"));
         boolean hudHidden = context.computeOnClient(client -> client.options.hudHidden);
         int fov = context.computeOnClient(client -> client.options.getFov().getValue());
         try {
-            captureOnPlayer(context, profile, catalog, equipped);
+            captureOnPlayer(context, profile, trailsOnly ? catalog.stream()
+                    .filter(entry -> entry.type() == CosmeticsState.CosmeticType.TRAIL).toList() : catalog, equipped);
         } finally {
             context.runOnClient(client -> {
                 client.options.hudHidden = hudHidden;
@@ -944,6 +1034,10 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             client.getInactivityFpsLimiter().setMaxFps(10_000);
             CosmeticsState state = CosmeticsState.getInstance();
             for (String id : equipped) state.setEquipped(id, false);
+            if ("trails".equals(System.getProperty("phaze.cosmetics.capture"))) {
+                client.player.setPitch(27);
+                client.options.forwardKey.setPressed(true);
+            }
             CosmeticsRenderer.resetRenderCosts();
         });
         context.waitTicks(profile ? 80 : 5);
@@ -989,7 +1083,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             }
             if (!profile) {
                 worldScreenshot(context, "cosmetics-world-" + entry.name());
-                context.runOnClient(client -> check(((java.util.Map<?, ?>) rendererField("MODELS")).containsKey(entry.name()),
+                context.runOnClient(client -> check(call(rendererField("MODELS"), "get", new Class<?>[]{String.class}, entry.name()) != null,
                         "rendered model is available on the player: " + entry.name()));
                 if (entry.type() == CosmeticsState.CosmeticType.PET) {
                     context.runOnClient(client -> check(read(rendererField("LOCAL_PET"), "position") != null, "pet placed in world: " + entry.name()));
@@ -1043,7 +1137,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             if (trail) context.runOnClient(client -> client.options.forwardKey.setPressed(false));
             context.runOnClient(client -> CosmeticsState.getInstance().setEquipped(entry.name(), false));
         }
-        context.runOnClient(client -> check(((java.util.Set<?>) rendererField("FAILED_MODELS")).isEmpty(),
+        context.runOnClient(client -> check(((java.util.Set<?>) read(rendererField("MODELS"), "failed", true)).isEmpty(),
                 "all equipped models decoded and uploaded in the real client"));
     }
 
@@ -1234,7 +1328,40 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         }
     }
 
+    private static Object playerFrame() {
+        return read(read(read(page(), "loadout", true), "playerPreview"), "previewFrame");
+    }
+    private static Map<?, ?> thumbnails() {
+        try {
+            var type = Class.forName(CosmeticsRenderer.class.getPackageName() + ".CosmeticGuiElementRenderer");
+            Field field = type.getDeclaredField("thumbnails"); field.setAccessible(true);
+            return (Map<?, ?>) field.get(null);
+        } catch (ReflectiveOperationException failure) { throw new AssertionError("Cannot inspect native thumbnail cache", failure); }
+    }
+
     private static Object read(Object owner, String name) {
+        if (owner instanceof CosmeticsViewComponent) {
+            Object ui = read(owner, "ui", true);
+            switch (name) {
+                case "sortAnimation": return read(read(owner, "toolbar", true), name);
+                case "draggingPreview": return read(read(owner, "input", true), "rotating");
+                case "draggingCatalogScrollbar": return read(read(ui, "scroll"), "dragging");
+                case "catalogScroll": return read(read(ui, "scroll"), "target");
+                case "smoothedCatalogScroll": return read(read(ui, "scroll"), "offset");
+                case "searchQuery": return read(read(ui, "search"), "query");
+                case "CATEGORIES": return ((List<?>) read(ui, name)).toArray(String[]::new);
+                case "catalogPreviewCaptureTimes": {
+                    var phases = new java.util.HashMap<Object, Long>();
+                    thumbnails().forEach((key, thumbnail) -> phases.put(key, (long) read(thumbnail, "animationFrame")));
+                    return phases;
+                }
+                default: return read(ui, name);
+            }
+        }
+        return read(owner, name, true);
+    }
+
+    private static Object read(Object owner, String name, boolean direct) {
         try {
             Field field = owner.getClass().getDeclaredField(name);
             field.setAccessible(true);
@@ -1249,6 +1376,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     }
 
     private static Object call(Object owner, String name, Class<?>[] parameters, Object... arguments) {
+        if (owner instanceof CosmeticsViewComponent && name.equals("allCatalogItems")) { owner = read(owner, "ui", true); name = "items"; }
         try {
             Method method = owner.getClass().getDeclaredMethod(name, parameters);
             method.setAccessible(true);
@@ -1259,6 +1387,11 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
     }
 
     private static void write(Object owner, String name, Object value) {
+        if (owner instanceof CosmeticsViewComponent) {
+            Object ui = read(owner, "ui", true);
+            if (name.equals("searchQuery")) { call(read(ui, "search"), "edit", new Class<?>[]{String.class}, value); return; }
+            owner = ui;
+        }
         try {
             Field field = owner.getClass().getDeclaredField(name);
             field.setAccessible(true);

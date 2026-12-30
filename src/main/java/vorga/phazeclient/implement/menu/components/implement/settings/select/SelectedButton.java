@@ -1,5 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.settings.select;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
@@ -42,13 +45,12 @@ public class SelectedButton extends AbstractComponent {
         alphaAnimation.setDirection(Direction.BACKWARDS);
     }
 
-
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         MatrixStack matrices = context.getMatrices();
         isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
 
-        alphaAnimation.setDirection(setting.getSelected().contains(text) ? Direction.FORWARDS : Direction.BACKWARDS);
+        alphaAnimation.setDirection(setting.getSelected().equals(text) ? Direction.FORWARDS : Direction.BACKWARDS);
 
         float opacity = alphaAnimation.getOutputFloat();
         int selectedOpacity = MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, opacity * alpha);
@@ -62,16 +64,15 @@ public class SelectedButton extends AbstractComponent {
         }
         MsdfRenderer.renderText(
                 MsdfFonts.bold(),
-                text,
+                setting.getOptionLabel(text),
                 ITEM_TEXT_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha),
-                matrices.peek().getPositionMatrix(),
+                GuiMatrix.mat4(matrices),
                 x + 4,
                 MenuStyle.centerMsdfTextY(ITEM_TEXT_SIZE, y, height),
                 0.0F
         );
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -83,7 +84,6 @@ public class SelectedButton extends AbstractComponent {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-
     public void renderTargetHudTooltip(DrawContext context) {
     }
 
@@ -93,8 +93,8 @@ public class SelectedButton extends AbstractComponent {
 
     public static Vector4f getRound(List<String> list, String text) {
         if (list.size() == 1) return new Vector4f(4);
-        if (list.getLast().contains(text)) return new Vector4f(0, 4, 0, 4);
-        if (list.getFirst().contains(text)) return new Vector4f(4, 0, 4, 0);
+        if (list.getLast().equals(text)) return new Vector4f(0, 4, 0, 4);
+        if (list.getFirst().equals(text)) return new Vector4f(4, 0, 4, 0);
         return new Vector4f(0);
     }
 }

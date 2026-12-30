@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 @Mixin(ClickableWidget.class)
 public abstract class ClickableWidgetDragSelectMixin {
@@ -19,7 +19,6 @@ public abstract class ClickableWidgetDragSelectMixin {
                                   double deltaX, double deltaY,
                                   CallbackInfoReturnable<Boolean> cir) {
         if (button != 0) return;
-        if (!Animations.getInstance().isComfortableTextSelectionEnabled()) return;
 
         Object self = this;
         if (!(self instanceof TextFieldWidget tf)) return;

@@ -2,28 +2,41 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.client.gui.screen.world.WorldCreator;
+import vorga.phazeclient.implement.menu.MenuKey;
+import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.resource.ResourceReload;
+import net.minecraft.resource.ResourceType;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.Difficulty;
+import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.cache.ClientAssetCache;
+import vorga.phazeclient.api.system.cache.StartupCache;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import vorga.phazeclient.implement.features.modules.hud.CpsHud;
+import vorga.phazeclient.implement.features.modules.hud.FpsHud;
+import vorga.phazeclient.implement.menu.components.implement.other.SearchComponent;
 import vorga.phazeclient.implement.menu.loading.StartupPreloader;
+import vorga.phazeclient.testsupport.ClientGpu;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.lwjgl.opengl.GL11C.*;
 
@@ -33,45 +46,24 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        verifyTextureLifetime(context);
         var saved = context.computeOnClient(client -> client.currentScreen);
         var cache = ClientAssetCache.get();
+        boolean customLoading = MenuUiSettings.isCustomLoadingScreenEnabled();
         context.runOnClient(client -> {
-            check(StartupPreloader.isComplete(), "preloading finishes before the main menu is released");
-            check(StartupPreloader.failures() == 0, "all startup preparation stages succeeded");
-            check(StartupPreloader.generation() == 1, "preparation has run once for this process");
-            check(StartupPreloader.timings().keySet().containsAll(Set.of("Font Loading", "Icon Loading",
-                    "Module Loading", "Panorama Loading", "GUI Loading", "Cache Finalizing")), "real preparation phases ran");
-            check(StartupPreloader.warmedCategories().containsAll(Set.of(ModuleCategory.ALL, ModuleCategory.HUD,
-                    ModuleCategory.UTILITIES, ModuleCategory.OTHER)), "all four categories were rendered before the first open");
-            check(cache.directory().endsWith(java.nio.file.Path.of("Phaze", "cache")), "cache is inside the game folder");
-            if (Boolean.getBoolean("phaze.startupCache.expectWarm")) {
+            verifyPreparation();
+            check(cache.directory().endsWith(Path.of("Phaze", "cache")), "cache is inside the game folder");
+            check(!cache.build().startsWith("unstamped-"), "deterministic build fingerprint is packaged");
+            String expectWarm = System.getProperty("phaze.startupCache.expectWarm");
+            if ("true".equalsIgnoreCase(expectWarm)) {
                 check(cache.hits() >= 8, "repeat launch restores fonts, atlas pixels and module order");
                 check(cache.writes() == 0, "unchanged launch does not rewrite cached assets");
-            } else check(cache.writes() >= 8, "cold launch builds the compact asset cache");
-            var panorama = MenuPanoramaRegistry.findById("custom:startup-check.zip");
-            check(panorama.isCustom() && panorama.hasPreviewTexture(), "local panorama preview is ready");
-            try {
-                var field = panorama.getClass().getDeclaredField("facesLoaded");
-                field.setAccessible(true);
-                check(field.getBoolean(panorama), "all six panorama faces were uploaded before opening GUI");
-            } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
-            long pixelBytes = 0;
-            int previousTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
-            try {
-                for (PanoramaState texture : panoramaTextures()) {
-                    check(texture.image() == null, "decoded panorama pixels are released: " + texture.id());
-                    check(glIsTexture(texture.glId()), "prewarmed panorama stays on the GPU: " + texture.id());
-                    texture.texture().bindTexture();
-                    int width = glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH);
-                    int height = glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT);
-                    check(width > 0 && height > 0, "panorama keeps its GPU dimensions: " + texture.id());
-                    pixelBytes += (long) width * height * 4;
-                }
-            } finally {
-                com.mojang.blaze3d.systems.RenderSystem.bindTexture(previousTexture);
+            } else if ("false".equalsIgnoreCase(expectWarm)) {
+                check(cache.writes() >= 8, "cold launch builds the compact asset cache");
+            } else {
+                check(cache.hits() + cache.writes() >= 8,
+                        "launch restores or builds fonts, atlas pixels and module order");
+                check(cache.misses() == cache.writes(), "every missing startup entry is rebuilt");
             }
-            System.out.println("[Phaze startup check] panorama pixel bytes resident on GPU, not retained on CPU=" + pixelBytes);
             MenuScreen.INSTANCE.openGui();
             check(MenuScreen.INSTANCE.getAnimation().getOutputFloat() < 0.25F,
                     "first opening starts its animation after startup warmup");
@@ -83,9 +75,10 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             long reads = cache.hits() + cache.misses();
             long begin = System.nanoTime();
-            var draw = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+            var draw = ClientGpu.gameContext(client);
+            GuiBatch.use(draw);
             MenuScreen.INSTANCE.render(draw, -10000, -10000, 0);
-            draw.draw();
+            GuiBatch.flush();
             glFinish();
             check(cache.hits() + cache.misses() == reads, "first GUI open needs no new asset preparation");
             check(glGetError() == GL_NO_ERROR, "prewarmed GUI renders without GL errors");
@@ -93,39 +86,46 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
                     + "; hits=" + cache.hits() + "; misses=" + cache.misses() + "; writes=" + cache.writes());
             for (ModuleCategory category : new ModuleCategory[]{ModuleCategory.HUD, ModuleCategory.UTILITIES,
                     ModuleCategory.OTHER, ModuleCategory.ALL}) {
-                long switchBegin = System.nanoTime();
                 MenuScreen.INSTANCE.setCategory(category);
                 MenuScreen.INSTANCE.render(draw, -10000, -10000, 0);
-                draw.draw();
+                GuiBatch.flush();
                 glFinish();
-                check(cache.hits() + cache.misses() == reads, "first category switch needs no asset parsing: " + category);
+                check(cache.hits() + cache.misses() == reads, "first category switch needs no parsing: " + category);
                 check(glGetError() == GL_NO_ERROR, "first category switch renders cleanly: " + category);
-                System.out.println("[Phaze startup check] first category " + category + " draw+GPU drain ms="
-                        + (System.nanoTime() - switchBegin) / 1_000_000.0);
             }
+            verifyClipboardRouting(MenuScreen.INSTANCE);
         });
         context.takeScreenshot("startup-prewarmed-first-gui");
         context.runOnClient(client -> {
             client.setScreen(saved);
             MenuScreen.INSTANCE.openGui();
-            check(MenuScreen.INSTANCE.getAnimation().getOutputFloat() < 0.25F,
-                    "reopening starts a fresh animation too");
+            check(MenuScreen.INSTANCE.getAnimation().getOutputFloat() < 0.25F, "reopening starts a fresh animation too");
             client.setScreen(saved);
         });
 
-        if (Boolean.getBoolean("phaze.startupCache.dashCompat")) {
+        boolean dashCompat = Boolean.getBoolean("phaze.startupCache.dashCompat");
+        if (dashCompat) {
             context.waitFor(client -> dashCacheSaved());
             check(dashCacheSaved(), "DashLoader's vanilla completion hook finishes saving its metadata");
-            verifyWorldReloads(context);
-            System.out.println("Startup/DashLoader compatibility checks passed: " + checks);
-            return;
         }
 
-        boolean customLoading = MenuUiSettings.isCustomLoadingScreenEnabled();
+        Path fixture = context.computeOnClient(client -> createPanoramaFixture());
+        String panoramaId = "custom:" + fixture.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
         try {
-            for (boolean custom : new boolean[]{true, false}) {
+            var scan = context.computeOnClient(client -> MenuPanoramaRegistry.reload());
+            context.waitFor(client -> scan.isDone());
+            check(scan.getNow(false), "panorama directory scanned");
+            var upload = context.computeOnClient(client -> {
+                for (Runnable task : MenuPanoramaRegistry.startupTextureTasks()) task.run();
+                return MenuPanoramaRegistry.prepareSelection(MenuPanoramaRegistry.findById(panoramaId));
+            });
+            context.waitFor(client -> upload.isDone() && MenuPanoramaRegistry.findById(panoramaId).hasPreviewTexture());
+            check(upload.getNow(false), "custom panorama uploaded");
+            for (boolean custom : dashCompat ? new boolean[0] : new boolean[]{true, false}) {
                 AtomicInteger callbacks = new AtomicInteger();
                 int generation = StartupPreloader.generation();
+                var timings = StartupPreloader.timings();
+                var categories = StartupPreloader.warmedCategories();
                 context.runOnClient(client -> {
                     MenuUiSettings.syncCustomLoadingScreenEnabled(custom);
                     check(StartupPreloader.isComplete() && StartupPreloader.generation() == generation,
@@ -137,93 +137,124 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
                         public void throwException() { }
                     };
                     var overlay = new SplashOverlay(client, complete, failure -> {
-                        check(failure.isEmpty(), "preparation reload succeeds");
+                        check(failure.isEmpty(), "ordinary reload succeeds");
                         callbacks.incrementAndGet();
                     }, false);
-                    check(!startupOverlay(overlay), "a later overlay cannot show startup phases");
+                    check(!(Boolean) field(overlay, "phaze$startupOverlay"), "a later overlay cannot show startup phases");
                     client.setOverlay(overlay);
+                    // Native 1.21.4 completes reloads from render; Overlay has no tick() hook.
+                    overlay.render(ClientGpu.gameContext(client), 0, 0, 0);
+                    check(callbacks.get() == 1, "vanilla tick completes a later reload without startup work");
                 });
                 context.waitFor(client -> client.getOverlay() == null);
                 context.runOnClient(client -> {
-                    check(StartupPreloader.isComplete() && StartupPreloader.generation() == generation,
-                            "later overlays do not rerun preparation with custom loading " + custom);
-                    check(callbacks.get() == 1, "preparation keeps exactly one reload completion callback");
+                    verifyPreparation();
+                    check(StartupPreloader.generation() == generation && StartupPreloader.timings().equals(timings)
+                                    && StartupPreloader.warmedCategories().equals(categories),
+                            "later overlays do not rerun or re-time preparation with custom loading " + custom);
+                    check(callbacks.get() == 1, "exactly one vanilla completion callback with custom loading " + custom);
+                    var panorama = MenuPanoramaRegistry.findById(panoramaId);
+                    check(panorama.isCustom() && panorama.hasPreviewTexture(), "local panorama preview is ready");
+                    check(((CustomPanoramaDescriptor) panorama).textures.hasCube(), "fixture faces remain uploaded after ordinary reload");
                     client.setScreen(saved);
                 });
             }
+            verifyWorldReloads(context, panoramaId);
         } finally {
-            context.runOnClient(client -> MenuUiSettings.syncCustomLoadingScreenEnabled(customLoading));
+            context.runOnClient(client -> {
+                MenuUiSettings.syncCustomLoadingScreenEnabled(customLoading);
+                client.setOverlay(null);
+                client.setScreen(saved);
+            });
+            var deleted = context.computeOnClient(client -> MenuPanoramaRegistry.deleteCustomPanorama(panoramaId));
+            context.waitFor(client -> deleted.isDone());
+            check(deleted.getNow(false), "fixture removed after upload");
         }
-        verifyWorldReloads(context);
         try (var paths = Files.walk(cache.directory())) {
             long size = paths.filter(Files::isRegularFile).mapToLong(path -> {
-                try { return Files.size(path); } catch (java.io.IOException error) { throw new RuntimeException(error); }
+                try { return Files.size(path); } catch (IOException error) { throw new RuntimeException(error); }
             }).sum();
-            check(size <= vorga.phazeclient.api.system.cache.StartupCache.DEFAULT_BUDGET, "complete disk cache stays bounded");
+            check(size <= StartupCache.DEFAULT_BUDGET, "complete disk cache stays bounded");
             System.out.println("[Phaze startup check] cache bytes=" + size);
-        } catch (java.io.IOException error) { throw new AssertionError(error); }
+        } catch (IOException error) { throw new AssertionError(error); }
         System.out.println("Startup cache client checks passed: " + checks);
     }
 
-    private static void check(boolean result, String message) {
-        if (!result) throw new AssertionError(message);
-        checks++;
+    /** All four categories already own a card for the same module. Never touch the user clipboard. */
+    private static void verifyClipboardRouting(MenuScreen menu) {
+        var fps = FpsHud.getInstance();
+        boolean original = fps.reverseOrder.isValue();
+        var search = menu.getSearchComponent();
+        String previousText = search.getText();
+        boolean wasTyping = SearchComponent.typing;
+        var previousCategory = menu.getCategory();
+        var previousSearchCategory = search.getPreviousCategory();
+        var text = new AtomicReference<String>();
+        var reads = new AtomicInteger();
+        var clipboard = new ModuleClipboard(() -> {
+            reads.incrementAndGet();
+            return text.get();
+        }, text::set);
+        int modifiers = GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER;
+        var paste = new MenuKey(GLFW.GLFW_KEY_V, 0, modifiers);
+        try {
+            clipboard.copy(fps);
+            check(text.get() != null, "FPS module settings copied to isolated clipboard");
+            fps.reverseOrder.setValue(!original);
+            SearchComponent.typing = false;
+            menu.setCategory(ModuleCategory.UTILITIES);
+            menu.routeClipboard(paste, clipboard);
+            check(reads.get() == 1 && fps.reverseOrder.isValue() != original,
+                    "hidden HUD cards cannot consume a paste from Utilities");
+            menu.setCategory(ModuleCategory.ALL);
+            check(menu.keyPressed(new MenuKey(GLFW.GLFW_KEY_F, 0, modifiers)) && SearchComponent.typing,
+                    "keyboard search takes input focus");
+            menu.routeClipboard(paste, clipboard);
+            check(reads.get() == 2 && !search.getText().isEmpty() && text.get().startsWith(search.getText())
+                            && fps.reverseOrder.isValue() != original,
+                    "pasting a module while typing only inserts search text");
+            SearchComponent.typing = false;
+            search.setText("");
+            menu.setCategory(ModuleCategory.HUD);
+            menu.openModuleDetail(CpsHud.getInstance());
+            menu.routeClipboard(paste, clipboard);
+            check(reads.get() == 3 && fps.reverseOrder.isValue() != original,
+                    "open CPS details block a paste for another visible HUD card");
+            menu.closeModuleDetail();
+            menu.routeClipboard(paste, clipboard);
+            check(reads.get() == 4 && fps.reverseOrder.isValue() == original,
+                    "active HUD card applies one paste after category and focus changes");
+        } finally {
+            menu.closeModuleDetail();
+            fps.reverseOrder.setValue(original);
+            search.setText(previousText);
+            search.setPreviousCategory(previousSearchCategory);
+            SearchComponent.typing = wasTyping;
+            menu.setCategory(previousCategory);
+        }
     }
 
-    private record PanoramaState(Identifier id, NativeImageBackedTexture texture, NativeImage image, int glId) { }
-
-    private static void verifyTextureLifetime(ClientGameTestContext context) {
-        context.runOnClient(client -> {
-            NativeImage image = new NativeImage(8, 8, false);
-            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) image.setColorArgb(x, y, 0xFF112233);
-            var texture = new PanoramaTexture(image);
-            int id = texture.getGlId();
-            try {
-                check(texture.getImage() == null && image.pointer == 0, "upload frees the native pixel allocation");
-                check(glIsTexture(id), "freeing CPU pixels keeps the GPU texture alive");
-                texture.bindTexture();
-                int alignment = glGetInteger(GL_PACK_ALIGNMENT);
-                int packBuffer = glGetInteger(org.lwjgl.opengl.GL21C.GL_PIXEL_PACK_BUFFER_BINDING);
-                try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                    org.lwjgl.opengl.GL15C.glBindBuffer(org.lwjgl.opengl.GL21C.GL_PIXEL_PACK_BUFFER, 0);
-                    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                    var pixels = stack.malloc(8 * 8 * 4);
-                    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-                    boolean exact = true;
-                    for (int index = 0; index < pixels.capacity(); index += 4) {
-                        exact &= (pixels.get(index) & 255) == 0x11 && (pixels.get(index + 1) & 255) == 0x22
-                                && (pixels.get(index + 2) & 255) == 0x33 && (pixels.get(index + 3) & 255) == 255;
-                    }
-                    check(exact, "GPU pixels remain exact after freeing their CPU copy");
-                } finally {
-                    glPixelStorei(GL_PACK_ALIGNMENT, alignment);
-                    org.lwjgl.opengl.GL15C.glBindBuffer(org.lwjgl.opengl.GL21C.GL_PIXEL_PACK_BUFFER, packBuffer);
-                }
-            } finally {
-                texture.close();
-            }
-            check(!glIsTexture(id), "closing a GPU-only texture releases its GL allocation");
-            texture.close();
-            check(!glIsTexture(id), "repeated closing is safe");
-        });
-        NativeImage deferredImage = new NativeImage(4, 4, true);
-        var deferred = CompletableFuture.supplyAsync(() -> new PanoramaTexture(deferredImage));
-        context.waitFor(client -> deferred.isDone() && deferred.join().getImage() == null);
-        context.runOnClient(client -> {
-            var texture = deferred.join();
-            int id = texture.getGlId();
-            check(deferredImage.pointer == 0 && glIsTexture(id), "queued uploads release pixels only after reaching the GPU");
-            Identifier key = Identifier.of("phaze", "panorama-memory-regression");
-            client.getTextureManager().registerTexture(key, texture);
-            client.getTextureManager().destroyTexture(key);
-            check(!glIsTexture(id), "TextureManager destruction releases a GPU-only panorama");
-            check(glGetError() == GL_NO_ERROR, "CPU pixel release and texture disposal leave no GL errors");
-        });
+    private static void verifyPreparation() {
+        check(StartupPreloader.isComplete(), "preloading finishes before the main menu is released");
+        check(StartupPreloader.generation() == 1, "preparation has run once for this process");
+        check(StartupPreloader.failures() == 0, "all preparation stages succeeded");
+        check(StartupPreloader.timings().keySet().containsAll(Set.of("Font Loading", "Icon Loading",
+                "Module Loading", "Panorama Loading", "GUI Loading", "Cache Finalizing")), "real preparation phases ran");
+        check(StartupPreloader.warmedCategories().containsAll(Set.of(ModuleCategory.ALL, ModuleCategory.HUD,
+                ModuleCategory.UTILITIES, ModuleCategory.OTHER)), "all four categories rendered before first open");
     }
 
-    private static void verifyWorldReloads(ClientGameTestContext context) {
+    private record PanoramaState(Identifier id, AbstractTexture texture, int gpu) { }
+
+    private static void verifyWorldReloads(ClientGameTestContext context, String panoramaId) {
         var cache = ClientAssetCache.get();
         boolean customLoading = MenuUiSettings.isCustomLoadingScreenEnabled();
+        Path pack;
+        try {
+            pack = context.computeOnClient(client -> Files.createTempDirectory(
+                    client.getResourcePackDir(), "phaze-reload-regression-"));
+        } catch (IOException error) { throw new AssertionError("Cannot create resource-pack fixture", error); }
+        String packId = "file/" + pack.getFileName();
         try (var world = context.worldBuilder().adjustSettings(creator -> {
             creator.setWorldName("Phaze In-World Resource Reload");
             creator.setGameMode(WorldCreator.Mode.CREATIVE);
@@ -237,13 +268,11 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
             int generation = StartupPreloader.generation();
             long reads = cache.hits() + cache.misses(), writes = cache.writes();
             Map<String, String> files = cachedFiles();
-            List<PanoramaState> textures = context.computeOnClient(client -> panoramaTextures());
-            check(textures.size() >= 7, "startup panorama faces and previews are tracked across in-world reloads");
+            List<PanoramaState> textures = context.computeOnClient(client -> panoramaTextures(panoramaId));
             context.runOnClient(client -> {
-                Path pack = client.getResourcePackDir().resolve("phaze-reload-regression");
-                Files.createDirectories(pack);
-                Files.writeString(pack.resolve("pack.mcmeta"),
-                        "{\"pack\":{\"pack_format\":46,\"description\":\"Phaze in-world reload regression\"}}");
+                var version = SharedConstants.getGameVersion().getResourceVersion(ResourceType.CLIENT_RESOURCES);
+                Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":" + version
+                        + ",\"description\":\"Phaze in-world reload regression\"}}");
                 Path marker = pack.resolve("assets/phaze/reload-regression.txt");
                 Files.createDirectories(marker.getParent());
                 Files.writeString(marker, "resource-pack-active");
@@ -260,21 +289,19 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
                 AtomicBoolean sawOverlay = new AtomicBoolean();
                 CompletableFuture<Void> reloaded = context.computeOnClient(client -> {
                     MenuUiSettings.syncCustomLoadingScreenEnabled(reloadPass != 1);
-                    if (reloadPass == 0) client.getResourcePackManager().enable("file/phaze-reload-regression");
-                    if (reloadPass == 1) client.getResourcePackManager().disable("file/phaze-reload-regression");
+                    if (reloadPass == 0) client.getResourcePackManager().enable(packId);
+                    if (reloadPass == 1) client.getResourcePackManager().disable(packId);
                     return client.reloadResources();
                 });
                 context.waitFor(client -> {
                     if (client.getOverlay() instanceof SplashOverlay overlay) {
                         sawOverlay.set(true);
-                        if (startupOverlay(overlay)) throw new AssertionError("In-world reload must use the normal loading screen");
+                        check(!(Boolean) field(overlay, "phaze$startupOverlay"), "in-world reload uses ordinary loading artwork");
                     }
                     return reloaded.isDone() && client.getOverlay() == null;
                 });
                 reloaded.join();
-                if (Boolean.getBoolean("phaze.startupCache.dashCompat")) {
-                    context.waitFor(client -> dashCacheSaved());
-                }
+                if (Boolean.getBoolean("phaze.startupCache.dashCompat")) context.waitFor(client -> dashCacheSaved());
                 context.waitTicks(10);
                 context.runOnClient(client -> {
                     check(sawOverlay.get(), "in-world reload displayed its ordinary overlay");
@@ -287,53 +314,57 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
                             "in-world reload does not read or rewrite the startup asset cache");
                     check(cachedFiles().equals(files), "in-world reload leaves cached files and timestamps unchanged");
                     check(client.getResourceManager().getResource(Identifier.of("phaze", "reload-regression.txt")).isPresent()
-                                    == (reloadPass == 0), "resource-pack changes really reach the active resource manager");
+                                    == (reloadPass == 0), "resource-pack changes reach the active resource manager");
                     for (PanoramaState state : textures) {
                         check(client.getTextureManager().getTexture(state.id()) == state.texture()
-                                        && state.texture().getImage() == state.image() && state.texture().getGlId() == state.glId(),
-                                "external panorama texture is retained: " + state.id());
+                                        && state.texture().getGlId() == state.gpu() && glIsTexture(state.gpu()),
+                                "external panorama GPU texture is retained: " + state.id());
                     }
                     check(glGetError() == GL_NO_ERROR, "in-world resource reload leaves no GL errors");
                     MenuScreen.INSTANCE.openGui();
                 });
                 context.waitFor(client -> MenuScreen.INSTANCE.getAnimation().isDone());
                 context.runOnClient(client -> {
-                    var draw = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+                    var draw = ClientGpu.gameContext(client);
+                    GuiBatch.use(draw);
                     for (ModuleCategory category : new ModuleCategory[]{ModuleCategory.ALL, ModuleCategory.HUD,
                             ModuleCategory.UTILITIES, ModuleCategory.OTHER}) {
                         MenuScreen.INSTANCE.setCategory(category);
                         MenuScreen.INSTANCE.render(draw, -10000, -10000, 0);
-                        draw.draw();
+                        GuiBatch.flush();
                     }
                     glFinish();
                     check(glGetError() == GL_NO_ERROR, "all GUI categories remain renderable after pack reload");
                     client.setScreen(null);
                 });
-                System.out.println("[Phaze startup check] in-world RP reload " + reloadPass
-                        + " passed; retained dynamic panorama textures=" + textures.size());
             }
             context.takeScreenshot("startup-once-after-world-resource-reloads");
         } catch (Exception error) {
             throw new AssertionError("In-world resource reload regression failed", error);
         } finally {
-            context.runOnClient(client -> MenuUiSettings.syncCustomLoadingScreenEnabled(customLoading));
+            context.runOnClient(client -> {
+                MenuUiSettings.syncCustomLoadingScreenEnabled(customLoading);
+                client.getResourcePackManager().disable(packId);
+            });
+            try (var paths = Files.walk(pack)) {
+                for (Path file : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
+            } catch (IOException error) { throw new AssertionError("Cannot remove resource-pack fixture", error); }
         }
     }
 
-    private static List<PanoramaState> panoramaTextures() {
-        List<PanoramaState> result = new ArrayList<>();
-        for (var panorama : MenuPanoramaRegistry.getAllPresets()) {
-            if (!panorama.isCustom()) continue;
-            var preview = (NativeImageBackedTexture) field(panorama, "previewTexture");
-            result.add(new PanoramaState(panorama.previewTexture(), preview, preview.getImage(), preview.getGlId()));
-            var ids = (Identifier[]) field(panorama, "faceTextureIds");
-            var faces = (NativeImageBackedTexture[]) field(panorama, "faceTextures");
-            for (int index = 0; index < 6; index++) {
-                var face = faces[index];
-                result.add(new PanoramaState(ids[index], face, face.getImage(), face.getGlId()));
-            }
+    private static List<PanoramaState> panoramaTextures(String panoramaId) {
+        var panorama = (CustomPanoramaDescriptor) MenuPanoramaRegistry.findById(panoramaId);
+        var preview = (AbstractTexture) field(panorama.textures, "preview");
+        var cube = (AbstractTexture) field(panorama.textures, "cube");
+        check(preview != null && cube != null, "fixture preview and native cubemap are prepared before resource reloads");
+        var states = new java.util.ArrayList<PanoramaState>();
+        states.add(new PanoramaState(panorama.previewTexture(), preview, preview.getGlId()));
+        for (int face = 0; face < 6; face++) {
+            var id = panorama.textures.cubeBase.withPath(panorama.textures.cubeBase.getPath() + "_" + face + ".png");
+            var texture = MinecraftClient.getInstance().getTextureManager().getTexture(id);
+            states.add(new PanoramaState(id, texture, texture.getGlId()));
         }
-        return result;
+        return List.copyOf(states);
     }
 
     private static Map<String, String> cachedFiles() {
@@ -342,12 +373,9 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
         try (var paths = Files.walk(directory)) {
             for (Path file : paths.filter(Files::isRegularFile).sorted().toList()) {
                 result.put(directory.relativize(file).toString(),
-                        vorga.phazeclient.api.system.cache.StartupCache.hash(Files.readAllBytes(file))
-                                + ":" + Files.getLastModifiedTime(file).toMillis());
+                        StartupCache.hash(Files.readAllBytes(file)) + ":" + Files.getLastModifiedTime(file).toMillis());
             }
-        } catch (java.io.IOException error) {
-            throw new AssertionError(error);
-        }
+        } catch (IOException error) { throw new AssertionError(error); }
         return result;
     }
 
@@ -356,23 +384,41 @@ public final class StartupCacheClientTest implements FabricClientGameTest {
             var field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             return field.get(target);
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 
-    private static boolean startupOverlay(SplashOverlay overlay) {
-        return (Boolean) field(overlay, "phaze$startupOverlay");
+    private static Path createPanoramaFixture() {
+        MenuPanoramaRegistry.ensureDirectoryExists();
+        try {
+            Path png = Files.createTempFile(MenuPanoramaRegistry.getPanoramasDirectory(), "startup-face-", ".png");
+            try (NativeImage image = new NativeImage(16, 16, true)) {
+                for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) image.setColorArgb(x, y, 0xFF4F9D76);
+                image.writeTo(png);
+                byte[] pixels = Files.readAllBytes(png);
+                Path archive = Files.createTempFile(MenuPanoramaRegistry.getPanoramasDirectory(), "startup-check-", ".zip");
+                try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(archive))) {
+                    for (int face = 0; face < 6; face++) {
+                        output.putNextEntry(new ZipEntry("panorama_" + face + ".png"));
+                        output.write(pixels);
+                        output.closeEntry();
+                    }
+                }
+                return archive;
+            } finally { Files.deleteIfExists(png); }
+        } catch (IOException error) { throw new AssertionError(error); }
+    }
+
+    private static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+        checks++;
     }
 
     private static boolean dashCacheSaved() {
         try {
             Object cache = Class.forName("dev.notalpha.dashloader.client.DashLoaderClient").getField("CACHE").get(null);
-            var directory = (java.nio.file.Path) cache.getClass().getMethod("getDir").invoke(cache);
+            var directory = (Path) cache.getClass().getMethod("getDir").invoke(cache);
             Object status = cache.getClass().getMethod("getStatus").invoke(cache);
             return status.toString().equals("IDLE") && Files.isRegularFile(directory.resolve("metadata.bin"));
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 }

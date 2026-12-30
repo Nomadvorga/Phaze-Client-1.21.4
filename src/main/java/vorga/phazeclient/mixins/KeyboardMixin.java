@@ -1,22 +1,24 @@
 package vorga.phazeclient.mixins;
 
+import vorga.phazeclient.implement.features.modules.hud.MarkersHud;
+import vorga.phazeclient.implement.features.modules.hud.TotemCounterHud;
 import net.minecraft.client.Keyboard;
-import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.client.MinecraftClient;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.AucHelper;
-import vorga.phazeclient.implement.features.modules.other.AutoSwap;
-import vorga.phazeclient.implement.features.modules.other.Binds;
-import vorga.phazeclient.implement.features.modules.other.ChangeHand;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
-import vorga.phazeclient.implement.features.modules.other.ElytraUtility;
-import vorga.phazeclient.implement.features.modules.other.FastSwap;
-import vorga.phazeclient.implement.features.modules.other.FreeLook;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
+import vorga.phazeclient.implement.features.modules.integration.AucHelper;
+import vorga.phazeclient.implement.features.modules.inventory.AutoSwap;
+import vorga.phazeclient.implement.features.modules.input.Binds;
+import vorga.phazeclient.implement.features.modules.graphics.ChangeHand;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.inventory.ElytraUtility;
+import vorga.phazeclient.implement.features.modules.inventory.FastSwap;
+import vorga.phazeclient.implement.features.modules.camera.FreeLook;
+import vorga.phazeclient.implement.features.modules.camera.Zoom;
 
 @Mixin(Keyboard.class)
 public abstract class KeyboardMixin {
@@ -40,7 +42,17 @@ public abstract class KeyboardMixin {
 
     @Inject(method = "onKey", at = @At("HEAD"))
     private void phaze$onKeyBinds(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+        MarkersHud.getInstance().onInput(key, action);
+        TotemCounterHud.getInstance().onInput(key, action);
         Binds.getInstance().onKey(key, action);
+        vorga.phazeclient.implement.features.modules.hud.CoordinatesHud.getInstance().onCopyKey(key, action);
+        if (action == GLFW.GLFW_PRESS && key >= 0) {
+            var client = net.minecraft.client.MinecraftClient.getInstance();
+            if (client.currentScreen == null && client.player != null) {
+                vorga.phazeclient.implement.features.modules.chat.ChatHelper.getInstance().onVisibilityKey(key);
+                vorga.phazeclient.implement.features.modules.hud.NametagHud.getInstance().onKey(key);
+            }
+        }
     }
 
     @Inject(method = "onKey", at = @At("HEAD"))
@@ -59,6 +71,7 @@ public abstract class KeyboardMixin {
 
     @Inject(method = "onKey", at = @At("HEAD"), cancellable = true)
     private void phaze$onKeyZoom(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+
         FreeLook freeLook = FreeLook.getInstance();
         if (freeLook != null && freeLook.isEnabled()) {
             freeLook.onBindStateChanged(key, action);
@@ -69,33 +82,15 @@ public abstract class KeyboardMixin {
             changeHand.onBindStateChanged(key, action);
         }
 
-        int bindKey = Zoom.getInstance().keybind.getKey();
-        if (bindKey == key && bindKey != GLFW.GLFW_KEY_UNKNOWN) {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            boolean inGui = mc != null && mc.currentScreen != null;
-            if (action == GLFW.GLFW_PRESS) {
-                if (Zoom.getInstance().isEnabled() && !inGui) {
-                    if (Zoom.getInstance().isHold()) {
-                        Zoom.setZoomActive(true);
-                    } else {
-                        Zoom.setZoomActive(!Zoom.isZoomActive());
-                    }
-                }
-                ci.cancel();
-            } else if (action == GLFW.GLFW_RELEASE) {
-                if (Zoom.getInstance().isEnabled() && Zoom.getInstance().isHold() && !inGui) {
-                    Zoom.setZoomActive(false);
-                }
-                ci.cancel();
-            }
-        }
+        if (Zoom.getInstance().onInput(MinecraftClient.getInstance(), window, key, action)) ci.cancel();
     }
 
     @Inject(
             method = "processF3(I)Z",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/WorldRenderer;reload()V"
+                    target = "Lnet/minecraft/client/render/WorldRenderer;reload()V",
+                    shift = At.Shift.AFTER
             )
     )
     private void phaze$chunkAnimatorOnF3A(int key, CallbackInfoReturnable<Boolean> cir) {

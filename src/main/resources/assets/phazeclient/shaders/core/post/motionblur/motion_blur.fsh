@@ -23,10 +23,16 @@ layout(location = 0) out vec4 fragColor;
 vec3 reproject(vec3 screen_pos) {
     vec3 ndc = screen_pos * 2.0 - 1.0;
     vec4 view_pos4 = projInverse * vec4(ndc, 1.0);
+    if (abs(view_pos4.w) < 0.00001) {
+        return vec3(screen_pos.xy, -1.0);
+    }
     vec3 view_pos = view_pos4.xyz / view_pos4.w;
 
     vec3 world_pos = (mvInverse * vec4(view_pos, 1.0)).xyz + (cameraPos - prevCameraPos);
     vec4 prev_proj = prevProjection * (prevModelView * vec4(world_pos, 1.0));
+    if (abs(prev_proj.w) < 0.00001) {
+        return vec3(screen_pos.xy, -1.0);
+    }
 
     return (prev_proj.xyz / prev_proj.w) * 0.5 + 0.5;
 }
@@ -41,31 +47,45 @@ float noise(vec2 pos) {
 }
 
 void main() {
-    float depth = texture(MainDepthSampler, texCoord).r;
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    vec4 source = texture(MainSampler, texCoord);
+
+    float depth = texelFetch(MainDepthSampler, texel, 0).x;
     
     if (depth < handDepthThreshold) {
-        fragColor = texture(MainSampler, texCoord);
+        fragColor = source;
         return;
     }
     
-    vec2 velocity = texCoord - reproject(vec3(texCoord, depth)).xy;
+    vec3 previousPosition = reproject(vec3(texCoord, depth));
+    if (previousPosition.z < 0.0) {
+        fragColor = source;
+        return;
+    }
+
+    vec2 velocity = texCoord - previousPosition.xy;
     velocity = clampLength(velocity);
 
     vec2 totalOffset = BlendFactor * velocity;
 
-    vec2 spanPixels = totalOffset * view_res;
+    vec2 safeResolution = max(view_res, vec2(1.0));
+    vec2 spanPixels = totalOffset * safeResolution;
     if (dot(spanPixels, spanPixels) < 0.0625) {
-        fragColor = vec4(texture(MainSampler, texCoord).rgb, 1.0);
+        fragColor = source;
         return;
     }
 
-    vec2 baseStep = totalOffset * inverseSamples;
+    int samples = clamp(motionBlurSamples, 1, 32);
+    float safeInverseSamples = (inverseSamples > 0.0)
+            ? inverseSamples
+            : 1.0 / float(samples);
+    vec2 baseStep = totalOffset * safeInverseSamples;
 
     vec3 color_sum = vec3(0.0);
-    vec2 seed = texCoord * view_res;
+    vec2 seed = texCoord * safeResolution;
 
     bool centerBlur = blurAlgorithm != 0;
-    for (int i = 0; i < motionBlurSamples; ++i) {
+    for (int i = 0; i < samples; ++i) {
         float fi = float(i);
 
         float jitter = noise(seed + vec2(fi, fi * 1.4));
@@ -78,6 +98,5 @@ void main() {
 
         color_sum += sampleColor * sampleColor;
     }
-    fragColor = vec4(sqrt(color_sum * inverseSamples), 1.0);
+    fragColor = vec4(sqrt(color_sum * safeInverseSamples), 1.0);
 }
-

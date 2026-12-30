@@ -139,7 +139,7 @@ public final class BossBarTestMixins {
 
     @Mixin(TextureManager.class)
     public abstract static class Textures {
-        @Inject(method = "registerTexture", at = @At("HEAD"))
+        @Inject(method = "registerTexture(Lnet/minecraft/util/Identifier;Lnet/minecraft/client/texture/AbstractTexture;)V", at = @At("HEAD"))
         private void register(CallbackInfo ci) { if (BossBarProbe.insideRender()) BossBarProbe.registrations++; }
     }
 }

@@ -11,10 +11,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.HitColor;
+import vorga.phazeclient.implement.features.modules.overlay.HitColor;
 import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
 
-import java.lang.reflect.Method;
 
 @Mixin(OverlayTexture.class)
 public class OverlayTextureMixin implements OverlayReloadListener {
@@ -25,14 +24,6 @@ public class OverlayTextureMixin implements OverlayReloadListener {
     @Unique
     private static final int phaze$VANILLA_HURT_ARGB = -1291911168;
 
-    @Unique
-    private static Method phaze$setColorMethod;
-    @Unique
-    private static Method phaze$uploadMethod;
-    @Unique
-    private static boolean phaze$reflectionResolved;
-    @Unique
-    private static boolean phaze$reflectionFailed;
 
     @Unique
     private int phaze$appliedArgb = Integer.MIN_VALUE;
@@ -52,33 +43,7 @@ public class OverlayTextureMixin implements OverlayReloadListener {
         return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
-    @Unique
-    private static void phaze$resolveReflection() {
-        if (phaze$reflectionResolved) {
-            return;
-        }
-        phaze$reflectionResolved = true;
-        try {
-            phaze$setColorMethod = NativeImage.class.getDeclaredMethod(
-                    "method_61941", int.class, int.class, int.class);
-            phaze$setColorMethod.setAccessible(true);
-            phaze$uploadMethod = NativeImage.class.getDeclaredMethod(
-                    "method_22619", int.class, int.class, int.class, int.class,
-                    int.class, int.class, int.class, boolean.class);
-            phaze$uploadMethod.setAccessible(true);
-        } catch (Throwable t) {
-            phaze$reflectionFailed = true;
-            phaze$setColorMethod = null;
-            phaze$uploadMethod = null;
-            System.err.println("[Phaze] HitColor overlay unavailable, using vanilla hurt color: " + t);
-        }
-    }
-
     public void setColor() {
-        phaze$resolveReflection();
-        if (phaze$reflectionFailed) {
-            return;
-        }
 
         NativeImage nativeImage = this.texture.getImage();
         if (nativeImage == null) {
@@ -102,24 +67,23 @@ public class OverlayTextureMixin implements OverlayReloadListener {
             return;
         }
 
+        phaze$writeHurtPixels(nativeImage, argb);
+        // Match the native overlay upload unit and restore the default unit even on failure.
+        RenderSystem.activeTexture(33985);
         try {
-            for (int i = 0; i < 8; ++i) {
-                for (int j = 0; j < 16; ++j) {
-                    phaze$setColorMethod.invoke(nativeImage, j, i, argb);
-                }
-            }
-
-            RenderSystem.activeTexture(33985);
-            this.texture.bindTexture();
-            phaze$uploadMethod.invoke(nativeImage, 0, 0, 0, 0, 0,
-                    nativeImage.getWidth(), nativeImage.getHeight(), false);
+            this.texture.upload();
+        } finally {
             RenderSystem.activeTexture(33984);
-        } catch (Throwable t) {
-            phaze$reflectionFailed = true;
-            System.err.println("[Phaze] HitColor overlay disabled after upload failure: " + t);
-            return;
         }
 
         this.phaze$appliedArgb = argb;
+    }
+    @Unique
+    private static void phaze$writeHurtPixels(NativeImage image, int argb) {
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 16; x++) {
+                image.setColorArgb(x, y, argb);
+            }
+        }
     }
 }

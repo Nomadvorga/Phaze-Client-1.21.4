@@ -45,6 +45,10 @@ public final class PaperDollRenderer {
     private PaperDollRenderer() {
     }
 
+    static final int FULL_FRAME = Integer.MAX_VALUE;
+    static float capturePadding(float pixelScale) { return Float.POSITIVE_INFINITY; }
+    static void setDrawing(boolean value) { drawing = value; }
+
     public static boolean isDrawing() {
         return drawing;
     }
@@ -77,6 +81,7 @@ public final class PaperDollRenderer {
 
     public static void draw(DrawContext context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
+        if (subject == null || !Float.isFinite(feetX) || !Float.isFinite(feetY) || !Float.isFinite(size) || size <= 0) return;
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
         float tilt = (float) Math.atan(doll.lookingUpDown.getValue() / 40.0F);
         float yaw = 180.0F + turn * 40.0F;
@@ -105,10 +110,11 @@ public final class PaperDollRenderer {
         int captured = 0;
         drawing = true;
         try {
-            for (; captured < count; captured++) {
+            while (captured < count) {
                 Snapshot snapshot = SNAPSHOTS[captured];
                 Entity entity = snapshot.entity;
                 snapshot.capture();
+                captured++;
                 double dx = MathHelper.lerp(tickDelta, entity.prevX, entity.getX()) - rootX;
                 double dz = MathHelper.lerp(tickDelta, entity.prevZ, entity.getZ()) - rootZ;
                 snapshot.offsetX = dx * cos - dz * sin;
@@ -119,7 +125,7 @@ public final class PaperDollRenderer {
 
             matrices.push();
             try {
-                matrices.translate(feetX, feetY, HudStyle.PAPER_DOLL_RENDER_Z);
+                matrices.translate(feetX, feetY, HudStyle.HUD_RENDER_Z);
                 matrices.scale(size, size, -size);
                 TILT.rotationX(-tilt * 20.0F * RADIANS);
                 ORIENTATION.rotationZ((float) Math.PI).mul(TILT);

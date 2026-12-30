@@ -1,17 +1,16 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.base.util.animation.Interpolation;
 import vorga.phazeclient.base.util.animation.Interpolations;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
+import vorga.phazeclient.implement.features.modules.camera.Zoom;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererZoomMixin {
@@ -30,7 +29,8 @@ public abstract class GameRendererZoomMixin {
     @Unique
     private static double zoom$lastTarget = 1.0;
 
-    @ModifyVariable(method = "getFov", at = @At(value = "RETURN", shift = At.Shift.BEFORE), ordinal = 1)
+    // The earlier panorama return is a fixed 90 degrees. Only scale the final computed FOV.
+    @ModifyReturnValue(method = "getFov(Lnet/minecraft/client/render/Camera;FZ)F", at = @At("TAIL"))
     private float injectZoom(float fov) {
 
         float targetZoom;
@@ -117,11 +117,7 @@ public abstract class GameRendererZoomMixin {
         return (float) (fov / zoom$lastZoomDivisor);
     }
 
-    @Inject(method = "render", at = @At("RETURN"))
-    private void onRender(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
-    }
-
-    @Unique
+@Unique
     private static float zoom$frameStep(float animationSpeed) {
         return MinecraftClient.getInstance().getRenderTickCounter().getLastFrameDuration() * animationSpeed;
     }

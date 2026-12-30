@@ -21,6 +21,7 @@
 !/security/
 /security/*
 !/security/manifest-ed25519-public.pem
+!/security/README.md
 
 build/
 .gradle/
@@ -30,3 +31,36 @@ build/
 !/gradle/wrapper/gradle-wrapper.jar
 *.zip
 *.rar
+
+# Runtime and build support for v1.31.
+!/.gitattributes
+!/.github/
+/.github/**
+!/.github/workflows/
+!/.github/workflows/*.yml
+!/docs/
+/docs/*
+!/docs/architecture.md
+!/scripts/
+!/scripts/**
+!/security/
+!/security/manifest-ed25519-public.pem
+/.codex_tmp/
+/port-build-*.log
+/Phaze/
+/run/
+/logs/
+/libs/
+/libs-compileonly/
+.env
+.env.*
+!.env.example
+*.pem
+!security/manifest-ed25519-public.pem
+*.p12
+*.pfx
+secrets.*
+credentials.json
+service-account*.json
+/src/main/resources/assets/phazeclient/shaders/core/post/post.rar
+!/src/main/resources/assets/phaze/cosmetics/models/*.zip

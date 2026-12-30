@@ -6,6 +6,8 @@
     "HudEditorTestMixins$Batch",
     "HudEditorTestMixins$Child",
     "HudEditorTestMixins$Items",
+    "HudEditorTestMixins$TextSubmissions",
+    "HudEditorTestMixins$TextRoutes",
     "HudEditorTestMixins$Models",
     "HudEditorTestMixins$Masks",
     "HudEditorTestMixins$Chat"

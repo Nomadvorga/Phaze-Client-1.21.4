@@ -34,7 +34,12 @@ public final class HeadlessMinecraftChecks extends ClassLoader {
         synchronized (getClassLoadingLock(name)) {
             Class<?> type = findLoadedClass(name);
             if (type == null) {
-                boolean local = name.startsWith("net.minecraft.") || name.startsWith("vorga.phazeclient.")
+                // Fabric callbacks mention Minecraft types and must share their loader.
+                // Keep Fabric Loader itself in the parent: it owns the initialized singleton.
+                boolean local = name.startsWith("net.minecraft.")
+                        || name.startsWith("net.fabricmc.fabric.api.")
+                        || name.startsWith("net.fabricmc.fabric.impl.")
+                        || name.startsWith("vorga.phazeclient.")
                         && !name.equals(HeadlessMinecraftChecks.class.getName());
                 type = local ? findClass(name) : super.loadClass(name, false);
             }

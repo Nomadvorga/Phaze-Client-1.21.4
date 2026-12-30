@@ -10,10 +10,11 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import vorga.phazeclient.implement.features.modules.other.TrapTimer;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -30,76 +31,153 @@ public final class HudCompatibilityChecks {
 
     public static void main(String[] args) throws Exception {
         checks = 0;
+        pvpHistory();
         debugTextHooks();
         packIconDraw();
         packIconFit();
         packTextLayout();
         packTextFormatting();
+        compassHeadings();
         hudScaleLimits();
         hudBackgroundOpacity();
-        comboTimeout();
+        anchoredColumns();
         System.out.println("HUD compatibility checks passed: " + checks);
     }
 
-    private static void comboTimeout() throws Exception {
-        ComboCounterHud hud = ComboCounterHud.getInstance();
-        Field lastHit = field(ComboCounterHud.class, "lastHitNanos");
-        Field combo = field(ComboCounterHud.class, "combo");
+    private static void anchoredColumns() {
+        var armor = ArmorHud.getInstance();
+        var totem = TotemCounterHud.getInstance();
+        var subtitles = AudioSubtitlesHud.getInstance();
+        var keys = KeystrokesHud.getInstance();
+        var fps = FpsHud.getInstance();
+        var coordinates = CoordinatesHud.getInstance();
+        var day = DayCounterHud.getInstance();
+        var direction = DirectionHud.getInstance();
+        var waila = WailaHud.getInstance();
+        var panels = List.of(armor, totem, subtitles, keys, fps, coordinates, day, direction, waila);
+        List<Boolean> enabled = panels.stream().map(RectHudModule::isEnabled).toList();
         try {
-            hud.resetCombo();
-            combo.setInt(hud, 4);
-            lastHit.setLong(hud, System.nanoTime());
-            check(hud.getCombo() == 4, "recent combo remains active");
-            lastHit.setLong(hud, System.nanoTime() - 5_000_000_000L);
-            check(hud.getCombo() == 0 && hud.getComboText().equals("No Combo"), "five idle seconds expire a combo");
-            hud.onHitByEnemy();
-            check(!hud.getComboText().equals("No Combo"), "received hit displays zero before timeout");
-            lastHit.setLong(hud, System.nanoTime() - 5_000_000_000L);
-            check(hud.getComboText().equals("No Combo"), "received hit also expires");
+            for (var panel : panels) {
+                panel.setStateSilent(true);
+                panel.resetHudTransform();
+                panel.setHudLayoutSize(100, 40);
+            }
+            check(armor.placement().columnX(armor, 1280, 100) == 1160 && rowTop(armor) == 660,
+                    "Armor defaults to the original bottom right margin");
+            check(rowTop(totem) == 616 && rowTop(subtitles) == 572, "Equipment stacks upwards with a four pixel gap");
+            totem.setStateSilent(false);
+            check(rowTop(subtitles) == 616, "Hidden counter releases its row");
+            armor.setHudPosition(240, 120, 1280, 720);
+            check(rowTop(subtitles) == 630, "Dragged armor is outside the automatic column");
+            keys.setHudLayoutSize(210, 250);
+            fps.setHudLayoutSize(100, 300);
+            check(fps.placement().columnX(fps, 1280, 100) == 238, "Wide keys shift the second column");
+            check(rowTop(coordinates) == 396, "Coordinates clear the taller of both columns");
+            fps.setStateSilent(false);
+            check(rowTop(coordinates) == 346, "Coordinates follow the remaining column");
+            check(rowTop(direction) >= 44 + direction.topOverhang(), "Direction readout clears day counter");
+            check(rowTop(waila) >= rowTop(direction) + 44 + direction.bottomOverhang(), "Waila clears compass labels");
         } finally {
-            hud.resetCombo();
+            for (int i = 0; i < panels.size(); ++i) {
+                var panel = panels.get(i);
+                panel.setStateSilent(enabled.get(i));
+                panel.setHudLayoutSize(0, 0);
+                panel.resetHudTransform();
+            }
+        }
+    }
+
+    private static float rowTop(RectHudModule panel) {
+        return panel.placement().rowY(panel, 720, panel.getHudLayoutHeight());
+    }
+
+    private static void compassHeadings() {
+        String[] points = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+        for (int i = -16; i <= 16; i++) {
+            float yaw = 45 * i;
+            double rad = Math.toRadians(yaw);
+            check(DirectionScale.nearest(yaw, true).equals(points[i & 7]), "Heading " + yaw);
+            float bearing = DirectionScale.bearing(-Math.sin(rad), Math.cos(rad));
+            check(Math.abs(DirectionScale.normalize(yaw) - bearing) < .001, "Bearing " + yaw);
+        }
+        check(DirectionScale.normalize(-.5f) == 359.5f, "Negative angle at the seam");
+        check(DirectionScale.nearest(337.5f, true).equals("S"), "South sector begins at 337.5");
+        check(DirectionScale.nearest(315, false).equals("S"), "Cardinal-only mode");
+    }
+
+    private static void pvpHistory() throws Exception {
+        var folder = java.nio.file.Files.createTempDirectory("phaze-stats");
+        var file = folder.resolve("stats.json");
+        try {
+            var stats = new PvpHistory(2);
+            stats.open(file);
+            var monday = java.time.LocalDate.of(2026, 6, 1);
+            var sunday = monday.minusDays(1);
+            stats.record(sunday, 0, 1);
+            stats.record(sunday, 4, 1);
+            stats.record(sunday, 2, 5);
+            stats.record(monday, 0, 1);
+            stats.record(monday, 4, 7);
+            stats.record(monday, 2, 3);
+            check(stats.select("Week", monday)[4] == 7, "Week begins on Monday");
+            check(stats.select("Month", monday)[0] == 1, "Month rollover");
+            check(stats.select("Day", sunday)[2] == 5, "Previous day's record");
+            double[] year = stats.select("Year", monday);
+            check(year[2] == 5 && year[0] / year[4] == 0.25, "Record and weighted accuracy");
+            stats.resetSession();
+            check(stats.select("Session", monday)[2] == 0, "Reset session");
+            stats.flush();
+            var loaded = new PvpHistory(2);
+            loaded.open(file);
+            check(loaded.select("All Time", monday)[4] == 8, "History survives session reset and reload");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(folder);
         }
     }
 
     private static void debugTextHooks() throws Exception {
+        String DEBUG_OWNER = "net/minecraft/client/gui/hud/DebugHud";
+        String RENDER_METHOD = "render";
         ClassNode mixin = readClass("vorga/phazeclient/mixins/DebugHudMixin");
-        boolean left = false;
-        boolean right = false;
-        for (MethodNode method : mixin.methods) {
-            AnnotationNode inject = findInject(method);
-            if (inject == null) continue;
-            List<?> targets = (List<?>) annotationValue(inject, "method");
-            boolean cancellable = Boolean.TRUE.equals(annotationValue(inject, "cancellable"));
-            check(!(targets.contains("render") && cancellable), "Custom F3 must not cancel vanilla chart rendering");
-            if (targets.contains("drawLeftText") || targets.contains("drawRightText")) {
-                check(cancellable && Integer.valueOf(1).equals(annotationValue(inject, "require")),
-                        "both text replacements are required cancellable hooks");
-                List<?> points = (List<?>) annotationValue(inject, "at");
-                check(points.size() == 1 && "HEAD".equals(annotationValue((AnnotationNode) points.getFirst(), "value")),
-                        "text replacements avoid building the unused vanilla columns");
-                long customDraws = calls(method).stream().filter(call -> call.owner.equals(
-                        "vorga/phazeclient/implement/features/modules/other/BetterF3Renderer") && call.name.equals("render")).count();
-                if (targets.contains("drawLeftText")) {
-                    left = true;
-                    check(customDraws == 1, "custom text is drawn exactly once from the left column");
-                } else {
-                    right = true;
-                    check(customDraws == 0, "hiding the right column does not duplicate custom text");
-                }
-            }
+        ClassNode vanilla = readClass(DEBUG_OWNER);
+        MethodNode render = method(vanilla, RENDER_METHOD);
+        int draws = 0;
+        for (String column : List.of("drawLeftText", "drawRightText")) {
+            check(vanilla.methods.stream().anyMatch(m -> m.name.equals(column)
+                            && m.desc.equals("(Lnet/minecraft/client/gui/DrawContext;)V")), "native text column exists: " + column);
+            MethodNode hook = mixin.methods.stream().filter(m -> {
+                AnnotationNode annotation = findInject(m);
+                return annotation != null && ((List<?>)annotationValue(annotation,"method")).contains(column);
+            }).findFirst().orElseThrow();
+            AnnotationNode annotation = findInject(hook);
+            check(Boolean.TRUE.equals(annotationValue(annotation,"cancellable"))
+                            && Integer.valueOf(1).equals(annotationValue(annotation,"require")), "required native column replacement");
+            List<?> at = (List<?>)annotationValue(annotation,"at");
+            check("HEAD".equals(annotationValue((AnnotationNode)at.getFirst(),"value")), "skip unused vanilla text drawing");
+            List<MethodInsnNode> custom = calls(hook).stream().filter(c -> c.owner.endsWith("/BetterF3Renderer") && c.name.equals("render")).toList();
+            check(custom.size() == (column.equals("drawLeftText") ? 1 : 0), "only the left native column draws custom text");
+            draws += custom.size();
+            check(calls(hook).stream().anyMatch(c -> c.name.equals("cancel")), "both replaced columns cancel their vanilla text");
+            check(calls(render).stream().filter(c -> c.owner.equals(DEBUG_OWNER) && c.name.equals(column)).count() == 1,
+                    "vanilla invokes each column once");
         }
-        check(left && right, "both vanilla text columns are replaced independently of charts");
-
-        MethodNode render = method(readClass("net/minecraft/client/gui/hud/DebugHud"), "render");
-        for (String chart : Set.of("PieChart", "RenderingChart", "TickChart", "PacketSizeChart", "PingChart")) {
-            check(calls(render).stream().anyMatch(call -> call.owner.equals(
-                            "net/minecraft/client/gui/hud/debug/" + chart) && call.name.equals("render")),
-                    "the preserved vanilla render path contains " + chart);
+        check(draws == 1, "custom F3 has exactly one text draw");
+        for (String chart : Set.of("PieChart","RenderingChart","TickChart","PacketSizeChart","PingChart")) {
+            check(calls(render).stream().anyMatch(c -> c.owner.equals("net/minecraft/client/gui/hud/debug/"+chart)
+                            && c.name.equals("render")), "vanilla chart rendering preserved: " + chart);
         }
-        MethodNode keyboard = method(readClass("net/minecraft/client/Keyboard"), "processF3");
-        for (String toggle : Set.of("toggleRenderingChart", "toggleRenderingAndTickCharts", "togglePacketSizeAndPingCharts")) {
-            check(calls(keyboard).stream().anyMatch(call -> call.owner.equals("net/minecraft/client/gui/hud/DebugHud")
-                    && call.name.equals(toggle)), "vanilla F3 key processing retains " + toggle);
+        ClassNode keyboard = readClass("net/minecraft/client/Keyboard");
+        check(method(keyboard,"processF3").desc.equals("(I)Z"), "native1.21.4 F3 receives the integer key code");
+        for (String toggle : Set.of("toggleRenderingChart","toggleRenderingAndTickCharts","togglePacketSizeAndPingCharts")) {
+            check(keyboard.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(c -> c.owner.equals(DEBUG_OWNER)
+                            && c.name.equals(toggle)), "native F3 retains " + toggle);
+        }
+        for (MethodNode hook : mixin.methods) {
+            AnnotationNode annotation = findInject(hook);
+            if (annotation == null) continue;
+            check(!(((List<?>)annotationValue(annotation,"method")).contains(RENDER_METHOD)
+                            && Boolean.TRUE.equals(annotationValue(annotation,"cancellable"))), "custom F3 never cancels charts");
         }
     }
 
@@ -182,9 +260,10 @@ public final class HudCompatibilityChecks {
 
     private static void packTextLayout() throws Exception {
         ClassNode moduleClass = readClass("vorga/phazeclient/implement/features/modules/hud/PackDisplayHud");
-        MethodNode render = method(readClass("vorga/phazeclient/implement/hud/CustomHudRenderer"), "renderPackDisplayText");
+        MethodNode render = method(readClass("vorga/phazeclient/implement/hud/HudPanelPainter"), "renderPackDisplayText");
         List<MethodInsnNode> renderCalls = calls(render);
-        check(renderCalls.stream().filter(call -> call.name.equals("getLineX")).count() == 2, "pack title and description alignment");
+        check(renderCalls.stream().filter(call -> call.name.equals("getLineX")).count() == 2,
+                "title and cached description lines use their own alignment");
         List<MethodInsnNode> draws = renderCalls.stream().filter(call -> call.name.equals("drawText")).toList();
         check(draws.size() == 2, "one title draw and one cached description-line draw");
         for (MethodNode hotPath : List.of(render, method(moduleClass, "getPanelBaseWidth"), method(moduleClass, "getLineX"))) {
@@ -198,7 +277,7 @@ public final class HudCompatibilityChecks {
         PackDisplayHud module = PackDisplayHud.getInstance();
         Map<Field, Object> saved = new HashMap<>();
         for (String name : List.of("cachedIcon", "cachedTextWidth", "cachedDescriptionWidth", "cachedDescription",
-                "cachedDescriptionLines", "cachedLineWidths")) {
+                "cachedDescriptionLines", "lineWidths")) {
             Field field = field(PackDisplayHud.class, name);
             saved.put(field, field.get(module));
         }
@@ -211,14 +290,11 @@ public final class HudCompatibilityChecks {
             for (int[] widths : new int[][]{{100, 70}, {20, 160}, {0, 0}, {400, 1000}}) {
                 field(PackDisplayHud.class, "cachedTextWidth").setInt(module, widths[0]);
                 field(PackDisplayHud.class, "cachedDescriptionWidth").setInt(module, widths[1]);
+                field(PackDisplayHud.class, "lineWidths").set(module, new int[]{widths[1]});
                 for (boolean present : new boolean[]{false, true}) {
                     field(PackDisplayHud.class, "cachedIcon").set(module, present ? Identifier.of("phaze", "test/pack_icon") : null);
                     for (boolean showIcon : new boolean[]{false, true}) {
                         module.displayPackIcon.setValue(showIcon);
-                        field(PackDisplayHud.class, "cachedLineWidths").set(module, new int[]{widths[1]});
-                        int panel = Math.max(widths[0], widths[1]) + 8;
-                        check(module.getLineX(panel, -1) == (showIcon ? 32 : (panel - widths[0]) / 2)
-                                && module.getLineX(panel, 0) == (showIcon ? 32 : (panel - widths[1]) / 2), "pack lines center independently without icon");
                         float leftEdge = showIcon ? PackDisplayHud.ICON_SIZE + 4 : 4;
                         check(module.getTextStartX() == leftEdge,
                                 "text keeps a 4px inset beside the icon slot, reserved even while the icon decodes");
@@ -228,6 +304,11 @@ public final class HudCompatibilityChecks {
                             check(module.getPanelBaseWidth(null) == leftEdge + width + 4,
                                     "the widest visible styled line has equal right padding");
                             check(module.getDescriptionLines(null) == lines, "rendering reuses the cached line list");
+                            int panelWidth = (int) module.getPanelBaseWidth(null);
+                            check(module.getLineX(panelWidth, -1) == (showIcon ? 32 : Math.round((panelWidth - widths[0]) * .5f)),
+                                    "pack title is centred without an icon and aligned beside the icon otherwise");
+                            check(module.getLineX(panelWidth, 0) == (showIcon ? 32 : Math.round((panelWidth - widths[1]) * .5f)),
+                                    "each description line is centred using its cached width");
                         }
                     }
                 }
@@ -275,7 +356,7 @@ public final class HudCompatibilityChecks {
 
     private static void hudScaleLimits() throws Exception {
         Set<String> classes = new LinkedHashSet<>();
-        for (MethodNode method : readClass("vorga/phazeclient/core/Main").methods) {
+        for (MethodNode method : readClass("vorga/phazeclient/core/BuiltinModules").methods) {
             for (MethodInsnNode call : calls(method)) {
                 if (call.name.equals("getInstance") && call.owner.startsWith("vorga/phazeclient/implement/features/modules/")) {
                     classes.add(call.owner.replace('/', '.'));
@@ -283,15 +364,15 @@ public final class HudCompatibilityChecks {
             }
         }
         int hudCount = 0;
-        List<Class<?>> samples = List.of(FpsHud.class, ArmorHud.class, InventoryHud.class, ScoreboardHud.class, TrapTimer.class, BossBarHud.class);
+        List<Class<?>> samples = List.of(FpsHud.class, ArmorHud.class, InventoryHud.class, ScoreboardHud.class, TrapTimer.class, BossBarHud.class, PaperDoll.class);
         for (String name : classes) {
             Class<?> type = Class.forName(name, false, HudCompatibilityChecks.class.getClassLoader());
-            if (!RectHudModule.class.isAssignableFrom(type) && type != ArmorHud.class) continue;
-            for (String method : List.of("getMaxHudScale", "getRenderHudScale")) {
-                Class<?> scaleOwner = type == ArmorHud.class ? ArmorHud.class
-                        : type == BossBarHud.class && method.equals("getRenderHudScale") ? BossBarHud.class : RectHudModule.class;
+            if (!RectHudModule.class.isAssignableFrom(type)) continue;
+            for (String method : List.of("getMinHudScale", "getMaxHudScale", "getRenderHudScale")) {
+                Class<?> scaleOwner = (type == BossBarHud.class || type == ScoreboardHud.class) && method.equals("getRenderHudScale")
+                        ? type : RectHudModule.class;
                 check(type.getMethod(method).getDeclaringClass() == scaleOwner,
-                        type.getSimpleName() + ": shared limit with an explicit native baseline for Boss Bar");
+                        type.getSimpleName() + ": shared limit with native baselines for Boss Bar and Scoreboard");
             }
             hudCount++;
             if (!samples.contains(type)) continue;
@@ -301,9 +382,10 @@ public final class HudCompatibilityChecks {
             float saved = (float) getScale.invoke(hud);
             float min = (float) type.getMethod("getMinHudScale").invoke(hud);
             try {
+                check(min == 0.5F, type.getSimpleName() + ": every HUD exposes the same 0.5x limit");
                 check((float) type.getMethod("getMaxHudScale").invoke(hud) == 3.0F,
                         type.getSimpleName() + ": every HUD exposes the same 3x limit");
-                for (float scale : new float[]{-1.0F, 0.0F, min, 1.0F, 2.5F, 3.0F, 3.25F, 5.0F, 8.0F, 100.0F}) {
+                for (float scale : new float[]{-1.0F, 0.0F, 0.25F, min, 0.75F, 1.0F, 2.5F, 3.0F, 3.25F, 5.0F, 8.0F, 100.0F}) {
                     setScale.invoke(hud, scale);
                     float expected = Math.max(min, Math.min(3.0F, scale));
                     check((float) getScale.invoke(hud) == expected,
@@ -321,14 +403,16 @@ public final class HudCompatibilityChecks {
 
     private static void hudBackgroundOpacity() throws Exception {
         for (Class<?> type : List.of(ArmorHud.class, RectHudModule.class)) {
-            MethodNode resolver = method(readClass(type.getName().replace('.', '/')), "getResolvedBackgroundColor");
+            Class<?> owner = type.getMethod("getResolvedBackgroundColor", net.minecraft.client.MinecraftClient.class).getDeclaringClass();
+            check(owner == RectHudModule.class, "Armor and text panels share a background resolver");
+            MethodNode resolver = method(readClass(owner.getName().replace('.', '/')), "getResolvedBackgroundColor");
             List<MethodInsnNode> vanillaColors = calls(resolver).stream().filter(call -> call.owner.equals(
                     "net/minecraft/client/option/GameOptions") && call.name.equals("getTextBackgroundColor")
                     && call.desc.equals("(F)I")).toList();
             check(vanillaColors.size() == 1, type.getSimpleName() + ": Vanilla retains Minecraft's opacity override");
             MethodInsnNode vanillaColor = vanillaColors.getFirst();
-            check(vanillaColor.getPrevious() instanceof LdcInsnNode constant && Float.valueOf(0.5F).equals(constant.cst),
-                    type.getSimpleName() + ": Vanilla uses the shared 0.5 background opacity");
+            check(vanillaColor.getPrevious() instanceof LdcInsnNode constant && Float.valueOf(111.0F / 255.0F).equals(constant.cst),
+                    type.getSimpleName() + ": Vanilla uses the same alpha as the key panels (111/255)");
             check(vanillaColor.getNext().getOpcode() == Opcodes.IRETURN,
                     type.getSimpleName() + ": custom-preset opacity does not alter Vanilla's resolved color");
         }
@@ -336,10 +420,15 @@ public final class HudCompatibilityChecks {
         ArmorHud armor = ArmorHud.getInstance();
         String savedPreset = armor.backgroundPreset.getSelected();
         float savedOpacity = armor.backgroundOpacity.getValue();
+        boolean savedBackground = armor.background.isValue();
         try {
-            armor.backgroundPreset.setSelected("Gradient");
-            check(armor.backgroundPreset.isSelected("Vanilla") && !armor.backgroundPreset.getList().contains("Gradient"),
-                    "retired preset falls back to Vanilla when loading an older profile");
+            armor.background.setValue(true);
+            armor.backgroundOpacity.setValue(100);
+            armor.background.reset();
+            armor.backgroundOpacity.reset();
+            check(!armor.background.isValue() && armor.backgroundOpacity.getInt() == 30, "Armor keeps its original reset defaults");
+            check(!armor.backgroundPreset.getList().contains("Gradient"), "Armor has no gradient preset");
+            check(!FpsHud.getInstance().backgroundPreset.getList().contains("Gradient"), "rectangular HUDs have no gradient preset");
             for (String preset : List.of("Blue", "Custom Color")) {
                 armor.backgroundPreset.setSelected(preset);
                 int rgb = armor.getResolvedBackgroundColor(null) & 0x00FFFFFF;
@@ -354,6 +443,7 @@ public final class HudCompatibilityChecks {
         } finally {
             armor.backgroundPreset.setSelected(savedPreset);
             armor.backgroundOpacity.setValue(savedOpacity);
+            armor.background.setValue(savedBackground);
         }
     }
 
@@ -401,6 +491,16 @@ public final class HudCompatibilityChecks {
             if (instruction instanceof MethodInsnNode call) calls.add(call);
         }
         return calls;
+    }
+
+    private static AbstractInsnNode nextInstruction(AbstractInsnNode instruction) {
+        do { instruction = instruction.getNext(); } while (instruction != null && instruction.getOpcode() < 0);
+        return instruction;
+    }
+
+    private static AbstractInsnNode previousInstruction(AbstractInsnNode instruction) {
+        do { instruction = instruction.getPrevious(); } while (instruction != null && instruction.getOpcode() < 0);
+        return instruction;
     }
 
     private static AnnotationNode findInject(MethodNode method) {

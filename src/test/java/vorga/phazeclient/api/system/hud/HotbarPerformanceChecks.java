@@ -4,7 +4,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 import java.util.Map;
 import java.util.Random;
@@ -91,7 +91,7 @@ public final class HotbarPerformanceChecks {
     }
 
     private static void renderContracts() throws Exception {
-        MethodNode hook = method(read("vorga/phazeclient/mixins/InGameHudMixin"), "phaze$slideSelection");
+        MethodNode hook = method(read("vorga/phazeclient/mixins/HotbarHudMixin"), "phaze$slideSelection");
         check(calls(hook, "renderSelection"), "selector hook delegates to the hotbar tweaks");
         for (MethodNode selection : java.util.List.of(hook, method(read("vorga/phazeclient/implement/hud/vanilla/HotbarTweaks"), "renderSelection"))) {
             check(!calls(selection, "draw") && !calls(selection, "capture"), "selector hook neither flushes GUI batches nor snapshots GL state");

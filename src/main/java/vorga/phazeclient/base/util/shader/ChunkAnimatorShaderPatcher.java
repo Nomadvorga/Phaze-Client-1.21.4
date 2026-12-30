@@ -1,180 +1,132 @@
 package vorga.phazeclient.base.util.shader;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ChunkAnimatorShaderPatcher {
+    private static final String PATCH_MARKER = "u_PhazeChunkAnimMode";
 
-    private ChunkAnimatorShaderPatcher() {
-    }
+    private static final Pattern POSITION_ASSIGN = Pattern.compile(
+            "(vec3\\s+(\\w+)\\s*=\\s*)(\\w+)\\s*\\+\\s*(\\w+)(\\s*;)"
+    );
+    private static final Pattern VERTEX_INIT_CALL = Pattern.compile("_vert_init\\s*\\(\\s*\\)\\s*;");
 
-    private static final String PATCH_MARKER = "PhazeChunkAnimBlock";
+    private static final String UNIFORMS =
+            "\nuniform int u_PhazeChunkAnimMode;"
+          + "\nuniform float u_PhazeSectionValue[256];"
+          + "\nuniform vec3 u_PhazeChunkAnimDirection;\n";
 
-    public static final int CHUNK_ANIM_UBO_BINDING = 0;
+    private static final String REGION_UNIFORMS =
+            "\nuniform int u_PhazeChunkAnimMode;"
+          + "\nuniform float u_PhazeRegionValue;"
+          + "\nuniform vec3 u_PhazeChunkAnimDirection;\n";
 
-    private static final String FRAGMENT_PATCH_MARKER = "phaze_dither_threshold";
-
-    private static final Pattern MESH_ID_ASSIGN =
-            Pattern.compile("((?:_draw_id|_vert_mesh_id)\\s*=\\s*[^;]+;)");
-
-    private static final String OFFSET_PATCH_TEMPLATE =
-            "$1\n    vec4 phazeAnimData = phazeChunkData[int({mesh_id}) & 0xFF];\n"
-          + "    if (u_PhazeChunkAnimMode == 1) { _vert_position += phazeAnimData.xyz; }\n"
-          + "    v_PhazeChunkAnimFade = ((u_PhazeChunkAnimMode == 2 || u_PhazeChunkAnimMode == 3) ? phazeAnimData.w : 1.0);\n"
-          + "    if (u_PhazeChunkAnimMode == 3 && phazeAnimData.w < 1.0) {"
-          + " _vert_position = mix(vec3(8.0), _vert_position, phazeAnimData.w); }";
-
-    private static final String FRAGMENT_DECL =
-              "\nin float v_PhazeChunkAnimFade;"
-            + "\nuniform int u_PhazeFadeStyle;"
-            + "\nuniform vec3 u_PhazeFogMixColor;"
-            + "\nconst float phaze_kBayer4x4[16] = float[16]("
-            + "\n     0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,"
-            + "\n    12.0/16.0,  4.0/16.0, 14.0/16.0,  6.0/16.0,"
-            + "\n     3.0/16.0, 11.0/16.0,  1.0/16.0,  9.0/16.0,"
-            + "\n    15.0/16.0,  7.0/16.0, 13.0/16.0,  5.0/16.0"
-            + "\n);"
-            + "\nfloat phaze_dither_threshold(vec2 fragCoord) {"
-            + "\n    int x = int(mod(fragCoord.x, 4.0));"
-            + "\n    int y = int(mod(fragCoord.y, 4.0));"
-            + "\n    return phaze_kBayer4x4[y * 4 + x];"
-            + "\n}\n";
-
-    private static final Pattern FRAG_MAIN_OPEN =
-            Pattern.compile("(void\\s+main\\s*\\(\\s*\\)\\s*\\{)");
-    private static final String FRAG_DISCARD_PATCH =
-              "$1\n    if (u_PhazeFadeStyle == 0"
-            + " && v_PhazeChunkAnimFade < 1.0"
-            + " && v_PhazeChunkAnimFade <= phaze_dither_threshold(gl_FragCoord.xy)) {"
-            + "\n        discard;"
-            + "\n    }";
-
-    private static final Pattern FRAG_COLOR_ASSIGN =
-            Pattern.compile("((?:fragColor|out_FragColor)\\s*=\\s*[^;]+;)");
-    private static final String FRAG_FOGMIX_PATCH_TEMPLATE =
-              "$1\n    if (u_PhazeFadeStyle == 1 && v_PhazeChunkAnimFade < 1.0) {"
-            + "\n        {frag_color} = mix({frag_color}, vec4(u_PhazeFogMixColor, {frag_color}.a),"
-            + " 1.0 - v_PhazeChunkAnimFade);"
-            + "\n    }";
+    private ChunkAnimatorShaderPatcher() { }
 
     public static String patch(String original) {
-        if (original == null) {
-            return null;
+        if (original == null || original.contains(PATCH_MARKER)) return original;
+
+        int insertAt = findDeclarationInsertionPoint(original);
+        if (insertAt < 0) return original;
+
+        boolean hasDrawId = original.contains("_draw_id");
+        String uniforms = hasDrawId ? UNIFORMS : REGION_UNIFORMS;
+        String withUniforms = original.substring(0, insertAt) + uniforms + original.substring(insertAt);
+
+        if (withUniforms.contains("_vert_position") && VERTEX_INIT_CALL.matcher(withUniforms).find()) {
+            String patched = patchAfterVertexInit(withUniforms, hasDrawId);
+            return patched.equals(withUniforms) ? original : patched;
         }
-        String meshIdToken = detectMeshIdToken(original);
-        boolean isVertex = original.contains("_vert_position")
-                && meshIdToken != null;
-        if (isVertex) {
-            if (original.contains(PATCH_MARKER)) {
-                return original;
+
+        Matcher position = POSITION_ASSIGN.matcher(original);
+        if (!position.find() || (!original.contains("_draw_id")
+                && !original.contains("u_RegionOffset") && !original.contains("translation"))) return original;
+        String patched = replacePosition(withUniforms, hasDrawId);
+        return patched.equals(withUniforms) ? original : patched;
+    }
+
+    private static String patchAfterVertexInit(String source, boolean hasDrawId) {
+        Matcher matcher = VERTEX_INIT_CALL.matcher(source);
+        if (!matcher.find()) return source;
+
+        String progress = hasDrawId
+                ? "u_PhazeSectionValue[int(_draw_id) & 255]"
+                : "u_PhazeRegionValue";
+        String animation = "\n    if (u_PhazeChunkAnimMode != 0) {\n"
+                + "        float phazeValue = " + progress + ";\n"
+                + "        if (u_PhazeChunkAnimMode == 1) {\n"
+                + "            _vert_position += u_PhazeChunkAnimDirection * phazeValue;\n"
+                + "        } else if (u_PhazeChunkAnimMode == 2) {\n"
+                + "            _vert_position = mix(vec3(8.0), _vert_position, phazeValue);\n"
+                + "        }\n"
+                + "    }";
+        return source.substring(0, matcher.end()) + animation + source.substring(matcher.end());
+    }
+
+    private static String replacePosition(String source, boolean hasDrawId) {
+        Matcher matcher = POSITION_ASSIGN.matcher(source);
+        Matcher selected = null;
+        int bestScore = Integer.MIN_VALUE;
+        while (matcher.find()) {
+            String variable = matcher.group(2);
+            String local = matcher.group(3);
+            String translation = matcher.group(4);
+            int score = switch (variable.toLowerCase(java.util.Locale.ROOT)) {
+                case "position", "pos", "worldpos" -> 4;
+                default -> 0;
+            };
+            if (local.toLowerCase(java.util.Locale.ROOT).contains("position")) score += 2;
+            if (translation.toLowerCase(java.util.Locale.ROOT).matches(".*(translat|offset|region|chunk).*")) score += 3;
+            if (score > bestScore) {
+                selected = new MatcherSnapshot(matcher).matcher(source);
+                bestScore = score;
             }
-            return patchVertex(original, meshIdToken);
         }
-        boolean isChunkFragment = original.contains("u_BlockTex")
-                && (original.contains("out vec4 fragColor")
-                    || original.contains("out vec4 out_FragColor"));
-        if (isChunkFragment) {
-            if (original.contains(FRAGMENT_PATCH_MARKER)) {
-                return original;
-            }
-            return patchFragment(original);
-        }
-        return original;
+        if (selected == null || bestScore < 4) return source;
+        matcher = selected;
+        matcher.find();
+        String declaration = matcher.group(1) + matcher.group(3) + " + " + matcher.group(4) + matcher.group(5);
+        String position = matcher.group(2);
+        String offset = matcher.group(4);
+        String animation = hasDrawId
+                ? "    if (u_PhazeChunkAnimMode != 0) {\n"
+                + "        float phazeValue = u_PhazeSectionValue[int(_draw_id) & 255];\n"
+                + "        if (u_PhazeChunkAnimMode == 1) {\n"
+                + "            " + position + " += u_PhazeChunkAnimDirection * phazeValue;\n"
+                + "        } else if (u_PhazeChunkAnimMode == 2) {\n"
+                + "            vec3 phazeChunkCenter = " + offset + " + vec3(8.0);\n"
+                + "            " + position + " = mix(phazeChunkCenter, " + position + ", phazeValue);\n"
+                + "        }\n"
+                + "    }"
+                : "    if (u_PhazeChunkAnimMode == 1) {\n"
+                + "        " + position + " += u_PhazeChunkAnimDirection * u_PhazeRegionValue;\n"
+                + "    } else if (u_PhazeChunkAnimMode == 2) {\n"
+                + "        vec3 phazeChunkCenter = " + offset + " + vec3(8.0);\n"
+                + "        " + position + " = mix(phazeChunkCenter, " + position + ", u_PhazeRegionValue);\n"
+                + "    }";
+        return source.substring(0, matcher.start()) + declaration + "\n" + animation + source.substring(matcher.end());
     }
 
-    private static String detectMeshIdToken(String original) {
-        if (original.contains("_draw_id")) {
-            return "_draw_id";
+    private record MatcherSnapshot(int start, int end) {
+        MatcherSnapshot(Matcher matcher) { this(matcher.start(), matcher.end()); }
+        Matcher matcher(String source) {
+            Matcher matcher = POSITION_ASSIGN.matcher(source);
+            matcher.region(start, end);
+            return matcher;
         }
-        if (original.contains("_vert_mesh_id")) {
-            return "_vert_mesh_id";
-        }
-        return null;
     }
 
-    private static String detectFragColorToken(String original) {
-        if (original.contains("out vec4 fragColor")) {
-            return "fragColor";
-        }
-        if (original.contains("out vec4 out_FragColor")) {
-            return "out_FragColor";
-        }
-        return null;
-    }
-
-
-    private static String patchVertex(String original, String meshIdToken) {
-        int insertAt = findUniformInsertionPoint(original);
-        if (insertAt < 0) {
-            return original;
-        }
-        String withUniforms = original.substring(0, insertAt)
-                + "\nlayout(std140) uniform PhazeChunkAnimBlock {"
-                + "\n    vec4 phazeChunkData[256];"
-                + "\n};"
-                + "\nuniform int u_PhazeChunkAnimMode;"
-                + "\nout float v_PhazeChunkAnimFade;\n"
-                + original.substring(insertAt);
-
-        String offsetPatch = OFFSET_PATCH_TEMPLATE
-                .replace("{mesh_id}", meshIdToken);
-        String result = MESH_ID_ASSIGN.matcher(withUniforms)
-                .replaceFirst(offsetPatch);
-        if (result.equals(withUniforms)) {
-            return original;
-        }
-        return result;
-    }
-
-    private static String patchFragment(String original) {
-        String fragColorToken = detectFragColorToken(original);
-        if (fragColorToken == null) {
-            return original;
-        }
-        int insertAt = findUniformInsertionPoint(original);
-        if (insertAt < 0) {
-            return original;
-        }
-        String withDecl = original.substring(0, insertAt)
-                + FRAGMENT_DECL
-                + original.substring(insertAt);
-
-        String afterDiscard = FRAG_MAIN_OPEN.matcher(withDecl)
-                .replaceFirst(FRAG_DISCARD_PATCH);
-        if (afterDiscard.equals(withDecl)) {
-            return original;
-        }
-
-        String fogMixPatch = FRAG_FOGMIX_PATCH_TEMPLATE
-                .replace("{frag_color}", fragColorToken);
-        String result = FRAG_COLOR_ASSIGN.matcher(afterDiscard)
-                .replaceFirst(fogMixPatch);
-        if (result.equals(afterDiscard)) {
-            return afterDiscard;
-        }
-        return result;
-    }
-
-    private static int findUniformInsertionPoint(String source) {
-        if (source.isEmpty()) {
-            return -1;
-        }
-        int charPos = 0;
-        int lastDirectiveEnd = -1;
-        while (charPos < source.length()) {
-            int lineEnd = source.indexOf('\n', charPos);
+    private static int findDeclarationInsertionPoint(String source) {
+        int cursor = 0;
+        while (cursor < source.length()) {
+            int lineEnd = source.indexOf('\n', cursor);
             if (lineEnd < 0) lineEnd = source.length();
-            String line = source.substring(charPos, lineEnd).trim();
-            if (line.isEmpty() || line.startsWith("//")) {
-                charPos = lineEnd + 1;
-                continue;
+            String line = source.substring(cursor, lineEnd).trim();
+            if (!line.isEmpty() && !line.startsWith("#") && !line.startsWith("//")) {
+                return cursor;
             }
-            if (line.startsWith("#")) {
-                lastDirectiveEnd = lineEnd;
-                charPos = lineEnd + 1;
-                continue;
-            }
-            return lastDirectiveEnd >= 0 ? lastDirectiveEnd : charPos;
+            cursor = Math.min(source.length(), lineEnd + 1);
         }
-        return lastDirectiveEnd;
+        return -1;
     }
 }

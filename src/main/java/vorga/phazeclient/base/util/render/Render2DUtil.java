@@ -16,6 +16,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
+import org.joml.Matrix3x2fc;
 import org.lwjgl.opengl.GL40C;
 
 import java.util.ArrayList;
@@ -63,18 +64,10 @@ public class Render2DUtil implements QuickImports {
         rectangle.render(ShapeProperties.create(matrix, x, y, size, size).round(round).color(backgroundColor).build());
 
         if (id != null) {
-            BatchedRectangle.flushIfBatching();
-            matrix.push();
-            matrix.translate(x, y, 0);
-            matrix.scale(size, size, 1);
-
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GL40C.GL_DST_ALPHA, GL40C.GL_ONE_MINUS_DST_ALPHA);
-            drawTexture(matrix, id, 0, 0, 1, 1, uvSize, uvSize, regionSize, regionSize, textureSize, textureSize, color);
-            RenderSystem.disableBlend();
-
-            matrix.translate(-x, -y, 0);
-            matrix.pop();
+            float uvMin = (float) uvSize / textureSize;
+            float uvMax = (uvSize + (float) regionSize) / textureSize;
+            drawRoundedTexturedQuad(matrix, id, x, y, size, size, y, y + size, round,
+                    uvMin, uvMax, uvMin, uvMax, color);
         }
     }
 
@@ -136,5 +129,113 @@ public class Render2DUtil implements QuickImports {
     }
 
     public record Quad(float x, float y, float width, float height, int color) {
+    }
+
+    public void drawRoundedTexturedQuad(
+            @NonNull Matrix3x2fc matrix,
+            @NonNull Identifier texture,
+            float x,
+            float y,
+            float width,
+            float height,
+            float clipTop,
+            float clipBottom,
+            float radius,
+            float u1,
+            float u2,
+            float v1,
+            float v2,
+            int color
+    ) {
+        float visibleTop = Math.max(y, clipTop);
+        float visibleBottom = Math.min(y + height, clipBottom);
+        if (width <= 0.0F || height <= 0.0F || visibleBottom <= visibleTop) {
+            return;
+        }
+
+        BatchedRectangle.flushIfBatching();
+        float safeRadius = Math.min(Math.max(0.0F, radius), Math.min(width, height) * 0.5F);
+        int cornerSteps = 10;
+        List<Float> bands = new ArrayList<>();
+        bands.add(visibleTop);
+        bands.add(visibleBottom);
+        if (safeRadius > 0.0F) {
+            for (int i = 0; i <= cornerSteps; i++) {
+                float offset = safeRadius * i / cornerSteps;
+                float topBand = y + offset;
+                float bottomBand = y + height - safeRadius + offset;
+                if (topBand > visibleTop && topBand < visibleBottom) bands.add(topBand);
+                if (bottomBand > visibleTop && bottomBand < visibleBottom) bands.add(bottomBand);
+            }
+        }
+        bands.sort(Float::compare);
+
+        try (var saved = vorga.phazeclient.api.system.hud.Render2DState.join()) {
+        RenderSystem.enableBlend();
+        vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
+        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShaderTexture(0, texture);
+        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        Matrix4f matrix4f = GuiMatrix.mat4(matrix);
+        for (int i = 0; i + 1 < bands.size(); i++) {
+            float bandTop = bands.get(i);
+            float bandBottom = bands.get(i + 1);
+            if (bandBottom - bandTop <= 0.0001F) continue;
+
+            float topInset = roundedInset(bandTop - y, height, safeRadius);
+            float bottomInset = roundedInset(bandBottom - y, height, safeRadius);
+            float topV = v1 + (v2 - v1) * ((bandTop - y) / height);
+            float bottomV = v1 + (v2 - v1) * ((bandBottom - y) / height);
+            float topLeftU = u1 + (u2 - u1) * (topInset / width);
+            float topRightU = u2 - (u2 - u1) * (topInset / width);
+            float bottomLeftU = u1 + (u2 - u1) * (bottomInset / width);
+            float bottomRightU = u2 - (u2 - u1) * (bottomInset / width);
+
+            buffer.vertex(matrix4f,x+topInset,bandTop,0).texture(topLeftU,topV).color(color);
+            buffer.vertex(matrix4f,x+bottomInset,bandBottom,0).texture(bottomLeftU,bottomV).color(color);
+            buffer.vertex(matrix4f,x+width-bottomInset,bandBottom,0).texture(bottomRightU,bottomV).color(color);
+            buffer.vertex(matrix4f,x+width-topInset,bandTop,0).texture(topRightU,topV).color(color);
+
+        }
+        BuiltBuffer mesh = buffer.endNullable();
+        if (mesh != null) BufferRenderer.drawWithGlobalProgram(mesh);
+        }
+    }
+    private float roundedInset(float localY, float height, float radius) {
+        if (radius <= 0.0F) return 0.0F;
+        float centerDelta;
+        if (localY < radius) {
+            centerDelta = localY - radius;
+        } else if (localY > height - radius) {
+            centerDelta = localY - (height - radius);
+        } else {
+            return 0.0F;
+        }
+        return radius - (float) Math.sqrt(Math.max(0.0F, radius * radius - centerDelta * centerDelta));
+    }
+    private void drawBand(Matrix4f m,Identifier texture,float x0,float y0,float x1,float y1,float x2,float y2,float x3,float y3,
+            float u0,float v0,float u1,float v1,float u2,float v2,float u3,float v3,int color) {
+        try (vorga.phazeclient.api.system.hud.Render2DState ignored = vorga.phazeclient.api.system.hud.Render2DState.join()) {
+            RenderSystem.enableBlend();vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
+            RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);RenderSystem.setShaderTexture(0,texture);
+            BufferBuilder b=Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS,VertexFormats.POSITION_TEXTURE_COLOR);
+            b.vertex(m,x0,y0,0).texture(u0,v0).color(color);b.vertex(m,x1,y1,0).texture(u1,v1).color(color);
+            b.vertex(m,x2,y2,0).texture(u2,v2).color(color);b.vertex(m,x3,y3,0).texture(u3,v3).color(color);
+            BufferRenderer.drawWithGlobalProgram(b.end());
+        }
+    }
+    public void drawRoundedTexturedQuad(net.minecraft.client.util.math.MatrixStack pose,Identifier id,float x,float y,float w,float h,float top,float bottom,float radius,float u1,float u2,float v1,float v2,int color) {
+        Matrix4f m=pose.peek().getPositionMatrix();
+        org.joml.Matrix3x2f affine=new org.joml.Matrix3x2f(m.m00(),m.m01(),m.m10(),m.m11(),m.m30(),m.m31());
+        drawRoundedTexturedQuad(affine,id,x,y,w,h,top,bottom,radius,u1,u2,v1,v2,color);
+    }
+    public void drawTexturedQuad(Matrix4f pose, Identifier texture, float x1, float x2, float y1, float y2,
+                                 float u1, float u2, float v1, float v2, int color) {
+        BatchedRectangle.flushIfBatching();
+        drawBand(pose, texture, x1,y1,x1,y2,x2,y2,x2,y1,u1,v1,u1,v2,u2,v2,u2,v1,
+                vorga.phazeclient.api.system.draw.PhazeAlpha.tint(color));
+    }
+    public void drawTexturedQuad(org.joml.Matrix3x2fc pose,Identifier id,float x1,float x2,float y1,float y2,float u1,float u2,float v1,float v2,int color) {
+        drawTexturedQuad(GuiMatrix.mat4(pose),id,x1,x2,y1,y2,u1,u2,v1,v2,color);
     }
 }

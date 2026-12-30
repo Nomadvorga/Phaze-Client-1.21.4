@@ -12,10 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
-import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
-import vorga.phazeclient.implement.features.modules.other.MotionBlur;
-import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
+import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.graphics.MotionBlur;
+import vorga.phazeclient.implement.features.modules.feedback.LowHealthWarning;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 import org.objectweb.asm.Opcodes;
 
@@ -74,7 +74,7 @@ public abstract class GameRendererMixin {
                     target = "Lnet/minecraft/client/render/GameRenderer;renderHand(Lnet/minecraft/client/render/Camera;FLorg/joml/Matrix4f;)V",
                     shift = At.Shift.BEFORE
             )
-    )
+    , require = 1)
     private void phaze$applyMotionBlur(RenderTickCounter tickCounter, CallbackInfo ci) {
         MotionBlur module = MotionBlur.getInstance();
         if (module == null || !module.isEnabled()) return;
@@ -89,7 +89,7 @@ public abstract class GameRendererMixin {
                     target = "Lnet/minecraft/client/render/GameRenderer;renderHand(Lnet/minecraft/client/render/Camera;FLorg/joml/Matrix4f;)V",
                     shift = At.Shift.AFTER
             )
-    )
+    , require = 1)
     private void phaze$applyColorCorrection(RenderTickCounter tickCounter, CallbackInfo ci) {
         ColorCorrection module = ColorCorrection.getInstance();
         if (module == null || !module.isEnabled()) return;

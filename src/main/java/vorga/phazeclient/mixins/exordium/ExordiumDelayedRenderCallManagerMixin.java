@@ -17,7 +17,7 @@ public abstract class ExordiumDelayedRenderCallManagerMixin {
                     target = "Ldev/tr7zw/exordium/util/rendersystem/MultiStateHolder;apply()V",
                     shift = At.Shift.BEFORE
             ),
-            remap = false
+            require = 1, remap = false
     )
     private void phaze$renderAnimatedCachedTextures(CallbackInfo ci) {
         ExordiumAnimationBridge.renderDeferredComponents();

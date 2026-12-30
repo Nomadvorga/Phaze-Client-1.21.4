@@ -92,9 +92,9 @@ public final class BossBarProbe {
 
     public static void quad(DrawContext context, int x1, int x2, int y1, int y2, int color) {
         if (!recording || sprite == null) return;
-        var matrix = context.getMatrices().peek().getPositionMatrix();
-        Vector3f first = matrix.transformPosition(new Vector3f(x1, y1, 0));
-        Vector3f second = matrix.transformPosition(new Vector3f(x2, y2, 0));
+        var matrix = vorga.phazeclient.api.system.hud.HudGui.pose(context);
+        org.joml.Vector2f first = matrix.transformPosition(x1, y1, new org.joml.Vector2f());
+        org.joml.Vector2f second = matrix.transformPosition(x2, y2, new org.joml.Vector2f());
         quads.add(new Quad(sprite, Math.min(first.x, second.x), Math.min(first.y, second.y),
                 Math.max(first.x, second.x), Math.max(first.y, second.y), color, renderDepth > 0));
     }
@@ -116,6 +116,16 @@ public final class BossBarProbe {
                 || !ExordiumAnimationBridge.BOSS_BAR.equals(map.get(buffer))) return;
         if (suppressed) suppressedDraws++;
         else cachedDraws++;
+    }
+
+    public static void hudBuffer(Object buffer, Object session) {
+        if (!recording || !"BOSSBAR".equals(String.valueOf(field(buffer.getClass(), "category", buffer)))) return;
+        bufferCalls++;
+        try {
+            if ((boolean) session.getClass().getMethod("shouldCapture").invoke(session)) captures++;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not inspect the real Exordium capture session", e);
+        }
     }
 
     private static boolean isBossBuffer(Object instance) {

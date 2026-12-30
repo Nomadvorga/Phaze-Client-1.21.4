@@ -46,11 +46,11 @@ public final class BadgeChecks {
         expect(rank > slot && styles.get(rank).getColor() != null
                 && styles.get(rank).getColor().getRgb() == 0xFF5555, "server styling is kept");
         expect(PhazeBadgeUtil.withChatBadge(badged, "nick", true) == badged, "a badged message is not badged twice");
-
         Text dev = PhazeBadgeUtil.withChatBadge(Text.literal("Nick: hi"), "nick", true);
         expect(dev.getString().equals("\uE001Nick: hi"), "developer slot at the start");
         Text tab = PhazeBadgeUtil.withBadge(Text.literal("[A] Nick"), false, 1);
         expect(tab.getString().equals("\uE000 [A] Nick"), "TAB slot ahead of the prefix, extra space after it");
+        expect(message.getString().equals("\n[VIP] Nick: hi"), "original message is untouched");
     }
 
     private static void detection() {
@@ -64,6 +64,9 @@ public final class BadgeChecks {
         expect(PhazeBadgeUtil.badgeAt(OrderedText.styledForwardsVisitedString("\uE000x", Style.EMPTY))
                 == PhazeBadgeUtil.NO_BADGE, "the mark counts only in the badge font");
         expect(!PhazeBadgeUtil.hasBadge(Text.literal("  Nick")), "spaces are not a badge");
+        expect(PhazeBadgeUtil.badgeAt(OrderedText.styledForwardsVisitedString("continued message", Style.EMPTY))
+                == PhazeBadgeUtil.NO_BADGE, "wrapped continuation carries no badge");
+        expect(PhazeBadgeUtil.badgeAt(null) == PhazeBadgeUtil.NO_BADGE, "null line resets detection");
     }
 
     private static void expect(boolean condition, String message) {

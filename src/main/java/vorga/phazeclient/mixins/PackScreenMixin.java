@@ -17,9 +17,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.PackOrganizer;
-import vorga.phazeclient.implement.features.modules.other.PackPreviewRenderer;
-import vorga.phazeclient.implement.features.modules.other.PackSearch;
+import vorga.phazeclient.implement.features.modules.packs.PackOrganizer;
+import vorga.phazeclient.implement.features.modules.packs.PackPreviewRenderer;
+import vorga.phazeclient.implement.features.modules.packs.PackSearch;
 import vorga.phazeclient.base.util.Lang;
 
 import java.util.stream.Stream;
@@ -50,7 +50,7 @@ public abstract class PackScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "init", at = @At("TAIL"))
+    @Inject(method = "init", at = @At("TAIL"), require = 1)
     private void phaze$addPackSearchBar(CallbackInfo ci) {
         PackPreviewRenderer.clear(this.client);
         this.phaze$packSearchField = null;
@@ -59,8 +59,8 @@ public abstract class PackScreenMixin extends Screen {
             int h = 18;
             int x = this.width / 2 - w / 2;
             int y = 14;
-            TextFieldWidget searchField = new TextFieldWidget(this.textRenderer, x, y, w, h, Text.literal(Lang.translate("Search")));
-            searchField.setPlaceholder(Text.literal(Lang.translate("Search packs...")));
+            TextFieldWidget searchField = new TextFieldWidget(this.textRenderer, x, y, w, h, Text.literal(Lang.t("setting.search_packs")));
+            searchField.setPlaceholder(Text.literal(Lang.t("setting.search_packs")));
             searchField.setMaxLength(256);
             searchField.setText(this.phaze$packSearchQuery);
             searchField.setChangedListener(query -> {
@@ -83,7 +83,7 @@ public abstract class PackScreenMixin extends Screen {
         }
     }
 
-    @Inject(method = "refresh", at = @At("HEAD"))
+    @Inject(method = "refresh", at = @At("HEAD"), require = 1)
     private void phaze$invalidatePackPreviews(CallbackInfo ci) {
         if (this.client != null) {
             PackPreviewRenderer.clear(this.client);
@@ -107,7 +107,7 @@ public abstract class PackScreenMixin extends Screen {
         PackPreviewRenderer.clear(this.client);
     }
 
-    @ModifyVariable(method = "updatePackList", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    @ModifyVariable(method = "updatePackList", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 1)
     private Stream<ResourcePackOrganizer.Pack> phaze$filterPacks(Stream<ResourcePackOrganizer.Pack> packs) {
         if (!this.phaze$isPackSearchEnabled() || this.phaze$packSearchQuery.isEmpty()) {
             return packs;
@@ -116,7 +116,7 @@ public abstract class PackScreenMixin extends Screen {
                 pack.getDisplayName().getString(), pack.getDescription().getString()));
     }
 
-    @Inject(method = "updatePackLists", at = @At("TAIL"))
+    @Inject(method = "updatePackLists", at = @At("TAIL"), require = 1)
     private void phaze$keepDoneButtonUsable(CallbackInfo ci) {
         if (this.phaze$isPackSearchEnabled() && !this.phaze$packSearchQuery.isEmpty()) {
             this.doneButton.active = this.organizer.getEnabledPacks().findAny().isPresent();

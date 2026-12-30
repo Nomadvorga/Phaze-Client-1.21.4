@@ -1,207 +1,255 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.systems.ProjectionType;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.text.Text;
+import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11C;
+import vorga.phazeclient.api.system.shape.batched.GuiClipState;
+import vorga.phazeclient.api.system.animation.Animation;
+import vorga.phazeclient.implement.messenger.model.Attachment;
+import vorga.phazeclient.implement.messenger.model.ChatUser;
+import vorga.phazeclient.implement.messenger.model.Message;
+import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.font.msdf.MsdfBatch;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
+import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.base.util.MessengerService;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+import vorga.phazeclient.base.util.render.ScissorBounds;
+import vorga.phazeclient.base.util.render.ScissorManager;
+import vorga.phazeclient.testsupport.ClientGpu;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.nio.file.Files;
 
 public final class MessengerViewportClientTest implements FabricClientGameTest {
-    private static final int LEFT = 16, TOP = 32, WIDTH = 144, BOTTOM = 80;
-    private static final Method DRAW_TEXT = method("drawText", DrawContext.class, String.class,
-            float.class, float.class, float.class, int.class, boolean.class);
-    private static final Method HEAD = method("drawHead", DrawContext.class,
-            int.class, float.class, float.class, float.class);
-    private static final Method DRAW_CARD = method("drawChatCard", DrawContext.class,
-            float.class, float.class, float.class, float.class, float.class);
-    private static final Method MESSAGE_VIEW = method("view", MessengerService.Message.class);
-    private static final Method ATTACHMENT = method("renderAttachment", DrawContext.class,
-            MESSAGE_VIEW.getReturnType(), float.class, float.class, float.class, int.class, int.class);
-    private static final Method INPUT = method("renderInput", DrawContext.class,
-            float.class, float.class, float.class, int.class, int.class);
-    private static final MessengerService.Message WAYPOINT = new MessengerService.Message(7654321L, 1L,
+    private static final float LEFT = 12.25F, TOP = 32.25F, WIDTH = 150.0F, BOTTOM = 80.75F;
+    private static final Message WAYPOINT = new Message(7654321L, 1L,
             "offline-fixture", "OfflineFixture", "Fixture waypoint",
-            new MessengerService.Attachment("waypoint", "fixture-world", "minecraft:overworld", 12, 64, -34,
+            new Attachment("waypoint", "fixture-world", "minecraft:overworld", 12, 64, -34,
                     null, null, 0x55AAFF, 15, null), 1_700_000_000_000L);
     private int checks;
 
-    @Override
-    public void runTest(ClientGameTestContext context) {
+    @Override public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        var saved = context.computeOnClient(client -> client.currentScreen);
-        var offline = offlineService();
-        try {
-            var view = context.computeOnClient(client -> {
-                var fixture = new MessengerViewComponent();
-                set(fixture, "service", offline);
-                return fixture;
-            });
-            for (float scale : new float[]{1.25F, 0.875F}) {
-                double pixels = context.computeOnClient(client -> (double) client.getWindow().getScaleFactor()) * scale;
-                for (Primitive primitive : Primitive.values()) {
-                    String label = "messenger-" + scale + "-" + primitive;
-                    try (var reference = capture(context, new Fixture(view, scale, primitive, false, false), label + "-reference");
-                         var clipped = capture(context, new Fixture(view, scale, primitive, true, false), label + "-clip")) {
-                        verifyPixels(reference, clipped, pixels, label);
-                    }
-                }
-                try (var before = capture(context, new Fixture(view, scale, null, true, false), "messenger-before-" + scale);
-                     var after = capture(context, new Fixture(view, scale, null, true, true), "messenger-after-" + scale)) {
-                    check(count(before, pixels, LEFT, BOTTOM, WIDTH, 40) == 0, "compose area is clear before input");
-                    check(count(after, pixels, LEFT, 0, WIDTH, TOP) > 4, "pending header survives clip push");
-                    float send = constant("SEND_WIDTH"), height = constant("INPUT_HEIGHT");
-                    check(count(after, pixels, LEFT, BOTTOM + 10, WIDTH - send - constant("GAP"), height) > 4,
-                            "compose field visible after clip pop");
-                    check(count(after, pixels, LEFT + WIDTH - send, BOTTOM + 10, send, height) > 4,
-                            "Send button visible after clip pop");
-                }
-            }
-        } catch (IOException error) {
-            throw new AssertionError("Cannot read messenger screenshot", error);
-        } finally {
-            context.runOnClient(client -> client.setScreen(saved));
-            offline.stop();
-        }
+        context.runOnClient(this::verify);
         System.out.println("Messenger viewport pixel checks passed: " + checks);
     }
 
-    private static NativeImage capture(ClientGameTestContext context, Fixture fixture, String label) throws IOException {
-        context.runOnClient(client -> client.setScreen(fixture));
-        context.waitTicks(2);
-        try (var input = Files.newInputStream(context.takeScreenshot(label))) {
-            return NativeImage.read(input);
+    private void verify(MinecraftClient client) {
+        GuiBatch.flush();
+        DrawContext previousContext = GuiBatch.currentContext();
+        SimpleFramebuffer target = ClientGpu.framebuffer("messenger-viewport-check",
+                client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight(), false);
+        MessengerService offline = offlineService();
+        try (Render2DState ignored = Render2DState.capture()) {
+            target.beginWrite(false);
+            BatchedRectangle.setRenderTargetFbHeight(target.textureHeight);
+            double windowScale = client.getWindow().getScaleFactor();
+            float logicalWidth = (float) (target.textureWidth / windowScale);
+            float logicalHeight = (float) (target.textureHeight / windowScale);
+            RenderSystem.setProjectionMatrix(ClientGpu.orthoYDown(logicalWidth, logicalHeight), ProjectionType.ORTHOGRAPHIC);
+            RenderSystem.getModelViewStack().identity();
+            RenderSystem.disableScissor();
+            MessengerViewComponent view = new MessengerViewComponent(offline);
+            float fit = Math.min(1.25F, Math.min((logicalWidth - 14.0F) / 200.0F, (logicalHeight - 14.0F) / 128.0F));
+            check(fit > 0.0F, "the client framebuffer has room for the fixture");
+            for (float menuScale : new float[]{fit, fit * 0.73F}) {
+                DrawContext draw = ClientGpu.gameContext(client);
+                draw.getMatrices().translate(5.25F, 3.75F, 0);
+                draw.getMatrices().scale(menuScale, menuScale, 1);
+                GuiBatch.use(draw);
+                ScissorBounds clip = bounds(draw, windowScale, target.textureHeight);
+                for (Primitive primitive : Primitive.values()) {
+                    byte[] reference = capture(target, view, draw, primitive, false);
+                    byte[] clipped = capture(target, view, draw, primitive, true);
+                    verifyPixels(target, reference, clipped, clip, primitive + " scale=" + menuScale);
+                }
+                verifyHeaderAndInput(target, view, draw, clip, windowScale);
+                verifyInputHover(view, draw);
+            }
+        } finally {
+            GuiBatch.flush();
+            GuiBatch.use(previousContext);
+            target.delete();
+            offline.stop();
         }
     }
 
-    private static final class Fixture extends Screen {
-        private final MessengerViewComponent view;
-        private final float scale;
-        private final Primitive primitive;
-        private final boolean clipped, input;
-
-        Fixture(MessengerViewComponent view, float scale, Primitive primitive, boolean clipped, boolean input) {
-            super(Text.literal("Messenger viewport"));
-            this.view = view;
-            this.scale = scale;
-            this.primitive = primitive;
-            this.clipped = clipped;
-            this.input = input;
+    private void verifyInputHover(MessengerViewComponent view, DrawContext draw) {
+        view.paint.setOpen(true);
+        BatchedRectangle.beginScope();
+        try {
+            MessageComposer composer = view.nav.fields.composer;
+            composer.replaceSelection("draft");
+            Field animations = MessengerPainter.class.getDeclaredField("hoverAnimations");
+            animations.setAccessible(true);
+            var hover = (java.util.Map<?, ?>) animations.get(view.paint);
+            int sendX = (int) (LEFT + WIDTH - MessengerLayout.SEND_WIDTH / 2);
+            int sendY = (int) (120 - MessengerLayout.INPUT_HEIGHT / 2);
+            view.renderCenter(draw, LEFT, 0.0F, WIDTH, 120.0F, sendX, sendY);
+            check(hover.get("input:send") instanceof Animation animation && animation.isDirection(Direction.FORWARDS),
+                    "the clipped message list leaves the send button hover active under the pointer");
+            view.renderCenter(draw, LEFT, 0.0F, WIDTH, 120.0F, sendX, 60);
+            check(hover.get("input:send") instanceof Animation animation && animation.isDirection(Direction.BACKWARDS),
+                    "moving the pointer into the list clears the send button hover");
+            composer.reset();
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("Could not inspect the offline composer hover state", failure);
+        } finally {
+            BatchedRectangle.endScope();
+            GuiBatch.flush();
+            view.paint.setOpen(false);
         }
+    }
 
-        @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-            context.fill(0, 0, width, height, 0xFF000000);
-            context.draw();
-            context.getMatrices().push();
-            BatchedRectangle.beginScope();
+    private byte[] capture(SimpleFramebuffer target, MessengerViewComponent view, DrawContext context,
+                           Primitive primitive, boolean clipped) {
+        ClientGpu.clear(target, 0x00000000);
+        BatchedRectangle.beginScope();
+        try {
+            check(MsdfBatch.canDefer() && !MsdfRenderer.isUsingFallback(),
+                    "the fixture exercises the native MSDF stream, rather than fallback text");
+            ScissorManager scissor = clipped ? view.paint.pushViewportClip(context, LEFT, TOP, WIDTH, BOTTOM) : null;
             try {
-                if (!MsdfBatch.canDefer() || MsdfRenderer.isUsingFallback()) {
-                    throw new AssertionError("Messenger requires the native batched MSDF stream");
-                }
-                context.getMatrices().scale(scale, scale, 1);
-                if (primitive == null) invoke(DRAW_CARD, view, context, (float) LEFT, 4F, (float) WIDTH, 14F, 0F);
-                if (clipped) context.enableScissor(LEFT, TOP, LEFT + WIDTH, BOTTOM);
-                try {
-                    if (primitive != null) {
-                        primitive.draw(view, context, TOP + 0.25F);
-                        primitive.draw(view, context, BOTTOM + 0.75F);
-                    } else {
-                        for (Primitive item : Primitive.values()) item.draw(view, context, BOTTOM);
-                    }
-                } finally {
-                    if (clipped) context.disableScissor();
-                }
-                if (input) invoke(INPUT, view, context, (float) LEFT, BOTTOM + 10F, (float) WIDTH,
-                        Integer.MIN_VALUE, Integer.MIN_VALUE);
+                if (scissor != null) verifyPreciseClip(context, target);
+                primitive.draw(view, context, TOP);
+                primitive.draw(view, context, BOTTOM);
             } finally {
-                BatchedRectangle.endScope();
-                context.getMatrices().pop();
+                if (scissor != null) view.paint.popViewportClip(scissor);
             }
+        } finally {
+            BatchedRectangle.endScope();
+            GuiBatch.flush();
         }
+        return ClientGpu.readRgba(target);
     }
 
-    private static boolean visible(int pixel) {
-        return (pixel & 255) > 2 || (pixel >> 8 & 255) > 2 || (pixel >> 16 & 255) > 2;
+    private void verifyPreciseClip(DrawContext context, SimpleFramebuffer target) {
+        ScissorBounds precise = bounds(context, MinecraftClient.getInstance().getWindow().getScaleFactor(), target.textureHeight);
+        check(GuiClipState.isEnabled() && GuiClipState.boxX() == precise.x() && GuiClipState.boxY() == precise.y()
+                        && GuiClipState.boxWidth() == precise.width() && GuiClipState.boxHeight() == precise.height(),
+                "native stack synchronization preserves the precise batched viewport clip");
+        check(GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST), "the precise viewport clip is active for native and fallback draws");
+        int[] actual = new int[4];
+        GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, actual);
+        check(actual[0] == precise.x() && actual[1] == precise.y()
+                        && actual[2] == precise.width() && actual[3] == precise.height(),
+                "actual native and fallback GL scissor matches the precise physical viewport");
     }
 
-    private static int count(NativeImage image, double scale, float x, float y, float width, float height) {
-        int total = 0;
-        for (int row = (int) Math.ceil(y * scale); row < (int) ((y + height) * scale); row++) {
-            for (int col = (int) Math.ceil(x * scale); col < (int) ((x + width) * scale); col++) {
-                if (visible(image.getColorArgb(col, row))) total++;
-            }
-        }
-        return total;
-    }
-
-    private void verifyPixels(NativeImage reference, NativeImage clipped, double scale, String label) {
-        int above = 0, below = 0, upper = 0, lower = 0, outside = 0, changed = 0;
-        int left = (int) (LEFT * scale), right = (int) ((LEFT + WIDTH) * scale);
-        int top = (int) (TOP * scale), bottom = (int) (BOTTOM * scale);
-        check(reference.getWidth() >= 176 * scale && reference.getHeight() >= 120 * scale, "fixture fits framebuffer");
-        for (int y = 0; y < 120 * scale; y++) {
-            for (int x = 0; x < 176 * scale; x++) {
-                int expected = reference.getColorArgb(x, y), actual = clipped.getColorArgb(x, y);
-                if (visible(expected) && y < top) above++;
-                if (visible(expected) && y >= bottom) below++;
-                if (x < left || x >= right || y < top || y >= bottom) {
-                    if (visible(actual)) outside++;
-                    continue;
+    private void verifyPixels(SimpleFramebuffer target, byte[] reference, byte[] clipped,
+                              ScissorBounds clip, String label) {
+        int referenceAbove = 0, referenceBelow = 0, outside = 0, visibleUpper = 0, visibleLower = 0, changedInside = 0;
+        int middle = clip.y() + clip.height() / 2;
+        for (int y = 0; y < target.textureHeight; y++) {
+            for (int x = 0; x < target.textureWidth; x++) {
+                int index = (y * target.textureWidth + x) * 4;
+                int expectedAlpha = reference[index + 3] & 255, actualAlpha = clipped[index + 3] & 255;
+                if (expectedAlpha > 2 && y >= clip.y() + clip.height()) referenceAbove++;
+                if (expectedAlpha > 2 && y < clip.y()) referenceBelow++;
+                boolean inside = x >= clip.x() && x < clip.x() + clip.width()
+                        && y >= clip.y() && y < clip.y() + clip.height();
+                if (!inside && actualAlpha > 2) outside++;
+                if (!inside) continue;
+                if (actualAlpha > 2) {
+                    if (y >= middle) visibleUpper++;
+                    else visibleLower++;
                 }
-                if (visible(actual)) {
-                    if (y < (top + bottom) / 2) upper++;
-                    else lower++;
-                }
-                for (int shift = 0; shift < 24; shift += 8) {
-                    if (Math.abs((expected >> shift & 255) - (actual >> shift & 255)) > 2) {
-                        changed++;
+                for (int channel = 0; channel < 4; channel++) {
+                    if (Math.abs((reference[index + channel] & 255) - (clipped[index + channel] & 255)) > 2) {
+                        changedInside++;
                         break;
                     }
                 }
             }
         }
-        check(above > 4 && below > 4, label + " crosses both boundaries without clipping");
-        check(outside == 0, label + " leaked pixels outside viewport: " + outside);
-        check(upper > 4 && lower > 4, label + " retains both partially visible primitives");
-        check(changed == 0, label + " changed pixels inside viewport: " + changed);
+        check(referenceAbove > 4 && referenceBelow > 4, label + " actually crosses both viewport edges without clipping");
+        check(outside == 0, label + " leaves no pixels above the header boundary or below into the compose area");
+        check(visibleUpper > 4 && visibleLower > 4, label + " retains both partially visible primitives");
+        check(changedInside == 0, label + " preserves the visible primitive, rounded shape, text and opacity");
     }
 
-    private static float constant(String name) {
+    private void verifyHeaderAndInput(SimpleFramebuffer target, MessengerViewComponent view, DrawContext context,
+                                      ScissorBounds clip, double windowScale) {
+        ClientGpu.clear(target, 0x00000000);
+        BatchedRectangle.beginScope();
         try {
-            Field field = MessengerViewComponent.class.getDeclaredField(name);
-            field.setAccessible(true);
-            return field.getFloat(null);
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError("Messenger fixture constant is missing: " + name, failure);
+            view.paint.drawChatCard(context, LEFT, 4.0F, WIDTH, 14.0F, 0.0F);
+            ScissorManager scissor = view.paint.pushViewportClip(context, LEFT, TOP, WIDTH, BOTTOM);
+            try {
+                verifyPreciseClip(context, target);
+                for (Primitive primitive : Primitive.values()) primitive.draw(view, context, BOTTOM);
+            } finally {
+                view.paint.popViewportClip(scissor);
+            }
+            byte[] beforeInput = ClientGpu.readRgba(target);
+            check(count(beforeInput, target, clip.x(), 0, clip.width(), clip.y()) == 0,
+                    "native text, avatar and waypoint leave the compose area clear before input is drawn");
+            view.composerPanel.renderInput(context, LEFT, BOTTOM + 10.0F, WIDTH, Integer.MIN_VALUE, Integer.MIN_VALUE);
+            GuiBatch.flush();
+        } finally {
+            BatchedRectangle.endScope();
+            GuiBatch.flush();
         }
+        byte[] pixels = ClientGpu.readRgba(target);
+        check(count(pixels, target, clip.x(), clip.y() + clip.height(), clip.width(),
+                        target.textureHeight - clip.y() - clip.height()) > 4,
+                "a header queued before push remains visible above the viewport");
+        float sendWidth = MessengerLayout.SEND_WIDTH, inputHeight = MessengerLayout.INPUT_HEIGHT;
+        ScissorBounds input = region(context, windowScale, target.textureHeight, LEFT, BOTTOM + 10.0F,
+                WIDTH - sendWidth - MessengerLayout.GAP, inputHeight);
+        ScissorBounds send = region(context, windowScale, target.textureHeight,
+                LEFT + WIDTH - sendWidth, BOTTOM + 10.0F, sendWidth, inputHeight);
+        check(count(pixels, target, input.x(), input.y(), input.width(), input.height()) > 4,
+                "the real compose field remains visible below the restored viewport clip");
+        check(count(pixels, target, send.x(), send.y(), send.width(), send.height()) > 4,
+                "the real Send button remains visible below the restored viewport clip");
+    }
+
+    private static int count(byte[] pixels, SimpleFramebuffer target, int x, int y, int width, int height) {
+        int count = 0;
+        for (int row = Math.max(0, y); row < Math.min(target.textureHeight, y + height); row++) {
+            for (int column = Math.max(0, x); column < Math.min(target.textureWidth, x + width); column++) {
+                if ((pixels[(row * target.textureWidth + column) * 4 + 3] & 255) > 2) count++;
+            }
+        }
+        return count;
+    }
+
+    private static ScissorBounds bounds(DrawContext context, double scale, int framebufferHeight) {
+        return region(context, scale, framebufferHeight, LEFT, TOP, WIDTH, BOTTOM - TOP);
+    }
+
+    private static ScissorBounds region(DrawContext context, double scale, int framebufferHeight,
+                                       float left, float top, float width, float height) {
+        Vector3f topLeft = GuiMatrix.mat4(context.getMatrices()).transformPosition(left, top, 0, new Vector3f());
+        Vector3f bottomRight = GuiMatrix.mat4(context.getMatrices()).transformPosition(left + width, top + height, 0, new Vector3f());
+        return ScissorBounds.physical(topLeft.x, topLeft.y, bottomRight.x - topLeft.x,
+                bottomRight.y - topLeft.y, scale, framebufferHeight);
     }
 
     private enum Primitive {
         TEXT {
             @Override void draw(MessengerViewComponent view, DrawContext context, float edge) {
-                invoke(DRAW_TEXT, view, context, "MMMMMM", LEFT + 8.0F, edge - 5.0F, 14.0F, 0xFFFFFFFF, true);
+                view.paint.drawText(context, "MMMMMM", LEFT + 8.0F, edge - 5.0F, 14.0F, 0xFFFFFFFF, true);
             }
         },
         AVATAR {
             @Override void draw(MessengerViewComponent view, DrawContext context, float edge) {
-                invoke(HEAD, view, context, 0, LEFT + 8.0F, edge - 12.0F, 24.0F);
+                view.paint.drawHead(context, 0, LEFT + 8.0F, edge - 12.0F, 24.0F);
             }
         },
         WAYPOINT_CARD {
             @Override void draw(MessengerViewComponent view, DrawContext context, float edge) {
-                Object messageView = invoke(MESSAGE_VIEW, view, WAYPOINT);
-                invoke(ATTACHMENT, view, context, messageView, LEFT + 8.0F, edge - 13.0F,
+                MessageTimeline.Row messageView = new MessageTimeline.Row(WAYPOINT, false, java.util.List.of());
+                view.messages.renderAttachment(context, messageView, LEFT + 8.0F, edge - 13.0F,
                         WIDTH - 16.0F, Integer.MIN_VALUE, Integer.MIN_VALUE);
             }
         };
@@ -214,7 +262,7 @@ public final class MessengerViewportClientTest implements FabricClientGameTest {
             var constructor = MessengerService.class.getDeclaredConstructor();
             constructor.setAccessible(true);
             MessengerService service = constructor.newInstance();
-            set(service, "currentUser", new MessengerService.ChatUser("offline-fixture", "OfflineFixture"));
+            set(service, "currentUser", new ChatUser("offline-fixture", "OfflineFixture"));
             return service;
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError("Could not create the offline messenger fixture", failure);
@@ -228,26 +276,6 @@ public final class MessengerViewportClientTest implements FabricClientGameTest {
             field.set(target, value);
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError("Could not set messenger fixture field: " + name, failure);
-        }
-    }
-
-    private static Method method(String name, Class<?>... types) {
-        try {
-            Method method = MessengerViewComponent.class.getDeclaredMethod(name, types);
-            method.setAccessible(true);
-            return method;
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError("Messenger fixture method is missing: " + name, failure);
-        }
-    }
-
-    private static Object invoke(Method method, Object target, Object... args) {
-        try {
-            return method.invoke(target, args);
-        } catch (InvocationTargetException failure) {
-            throw new AssertionError("Messenger fixture draw failed", failure.getCause());
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError("Messenger fixture invocation failed", failure);
         }
     }
 

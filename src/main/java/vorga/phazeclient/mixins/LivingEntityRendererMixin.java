@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.MinecraftClient;
@@ -21,12 +22,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
-import vorga.phazeclient.implement.features.modules.other.HitColor;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.features.modules.hud.ReachHud;
+import vorga.phazeclient.implement.features.modules.overlay.HitColor;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.implement.hitcolor.OverlayRendered;
 import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
+import vorga.phazeclient.implement.cosmetics.PreviewMarker;
 
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin<
@@ -40,6 +44,16 @@ public abstract class LivingEntityRendererMixin<
 
     @Shadow
     protected abstract float getAnimationCounter(S state);
+
+    @ModifyExpressionValue(method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/LivingEntityRenderer;getMixColor(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;)I"),
+            require = 1)
+    private int phaze$reachTint(int color, S state) {
+        if (!(state instanceof PlayerEntityRenderState player) || player.invisibleToPlayer
+                || CosmeticsRenderer.isRenderingPreview()
+                || (player instanceof PreviewMarker marker && marker.phaze$previewSelection() != null)) return color;
+        return ReachHud.getInstance().playerTint(MinecraftClient.getInstance(), player.id, color);
+    }
 
     @WrapOperation(
             method = {"render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V"},
@@ -112,7 +126,7 @@ public abstract class LivingEntityRendererMixin<
     @Inject(
             method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
             at = @At("TAIL")
-    )
+    , require = 1)
     private void phaze$drawHitRange(
             S state,
             MatrixStack matrices,
@@ -153,9 +167,7 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        @SuppressWarnings("unchecked")
-        LivingEntityRenderer<T, S, M> renderer = (LivingEntityRenderer<T, S, M>) (Object) this;
-        HitRangeCircleRenderer.drawCircle(matrices, playerState, (float) renderer.getPositionOffset(state).y);
+        vorga.phazeclient.api.system.render.WorldOverlayRenderer.queuePlayerCircle(playerState);
     }
 
     @Inject(
@@ -212,7 +224,7 @@ public abstract class LivingEntityRendererMixin<
             CallbackInfo ci
     ) {
         if (state instanceof PlayerEntityRenderState playerState && this.model instanceof PlayerEntityModel playerModel) {
-            vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.preRender(playerModel, playerState);
+            vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper.preRender(playerModel, playerState);
         }
     }
 
@@ -227,7 +239,7 @@ public abstract class LivingEntityRendererMixin<
     ) {
         if (this.model instanceof PlayerEntityModel playerModel) {
             if (state instanceof PlayerEntityRenderState playerState) {
-                vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.postRender(
+                vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper.postRender(
                         playerModel, playerState, matrices, vertexConsumers, light,
                         LivingEntityRenderer.getOverlay(playerState, this.getAnimationCounter((S) playerState)));
             }

@@ -33,6 +33,7 @@ public class Image implements Shape, QuickImports {
     public void render(ShapeProperties shape) {
         MatrixStack matrix = shape.getMatrix();
 
+        try (var saved = vorga.phazeclient.api.system.hud.Render2DState.join()) {
         RenderSystem.enableBlend();
         vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
 
@@ -43,6 +44,7 @@ public class Image implements Shape, QuickImports {
         float y = shape.getY();
 
         matrix.push();
+        try {
         matrix.translate(x, y, 0.0F);
         matrix.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(shape.getRotation()));
         matrix.translate(-x, -y, 0.0F);
@@ -59,13 +61,13 @@ public class Image implements Shape, QuickImports {
         float drawX = x + (rawWidth - drawWidth) * 0.5F;
         float drawY = y + (rawHeight - drawHeight) * 0.5F;
 
-        if (!UiMsdfIconAtlas.renderIcon(matrix, textureId, drawX, drawY, drawWidth, drawHeight, shape.getColor().x)) {
-            renderRawTexture(matrix, textureId, drawX, drawY, drawWidth, drawHeight, shape.getColor().x);
+        int drawColor = vorga.phazeclient.api.system.draw.PhazeAlpha.tint(shape.getColor().x);
+        if (!UiMsdfIconAtlas.renderIcon(matrix, textureId, drawX, drawY, drawWidth, drawHeight, drawColor)) {
+            renderRawTexture(matrix, textureId, drawX, drawY, drawWidth, drawHeight, drawColor);
         }
 
-        matrix.pop();
-
-        RenderSystem.disableBlend();
+        } finally { matrix.pop(); }
+        }
     }
 
     private static void renderRawTexture(MatrixStack matrix, Identifier textureId, float x, float y, float width, float height, int color) {

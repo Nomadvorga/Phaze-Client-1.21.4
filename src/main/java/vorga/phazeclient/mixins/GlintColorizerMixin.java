@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.base.util.render.GlintTextureClock;
-import vorga.phazeclient.implement.features.modules.other.GlintColorizer;
+import vorga.phazeclient.implement.features.modules.graphics.GlintColorizer;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 @Mixin(RenderPhase.class)
 public abstract class GlintColorizerMixin {
@@ -31,7 +32,7 @@ public abstract class GlintColorizerMixin {
         return phaze$glintTextureClock.sample(original, enabled, enabled ? module.speed.getValue() : 1.0);
     }
 
-    @Inject(method = "startDrawing", at = @At("TAIL"))
+    @Inject(method = "startDrawing", at = @At("TAIL"), require = 1, allow = 1)
     private void phaze$applyCustomGlint(CallbackInfo ci) {
         if (!((Object) this instanceof RenderLayer layer)
                 || !layer.toString().toLowerCase(java.util.Locale.ROOT).contains("glint")) {
@@ -50,7 +51,7 @@ public abstract class GlintColorizerMixin {
         );
     }
 
-    @Inject(method = "endDrawing", at = @At("HEAD"))
+    @Inject(method = "endDrawing", at = @At("HEAD"), require = 1, allow = 1)
     private void phaze$resetCustomGlint(CallbackInfo ci) {
         if (!((Object) this instanceof RenderLayer layer)
                 || !layer.toString().toLowerCase(java.util.Locale.ROOT).contains("glint")) {

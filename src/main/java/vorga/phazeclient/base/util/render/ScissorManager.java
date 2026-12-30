@@ -3,8 +3,11 @@ package vorga.phazeclient.base.util.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.base.QuickImports;
 
 import java.util.ArrayDeque;
@@ -12,12 +15,20 @@ import java.util.Deque;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class ScissorManager implements QuickImports {
+    @lombok.experimental.NonFinal
+    private static boolean syncingVanilla;
+
     Deque<Scissor> scissorStack = new ArrayDeque<>();
     Deque<Scissor> freeScissors = new ArrayDeque<>();
     Vector3f scratchPosition = new Vector3f();
     Vector3f scratchSize = new Vector3f();
 
+    public static boolean isSyncingVanilla() {
+        return syncingVanilla;
+    }
+
     public void push(Matrix4f matrix4f, float x, float y, float width, float height) {
+
         Vector3f pos = matrix4f.transformPosition(x, y, 0, scratchPosition);
         Vector3f size = matrix4f.getScale(scratchSize).mul(width, height, 0);
 
@@ -40,13 +51,20 @@ public class ScissorManager implements QuickImports {
         }
 
         scissorStack.push(newScissor);
+        // Native setScissor drains the old queue before updating its integer clip.
+        // Apply the precise physical clip afterwards for both GL and batched draws.
+        pushVanilla(newScissor);
         setScissor(newScissor);
     }
 
     public void pop() {
+
         if (!scissorStack.isEmpty()) {
-            freeScissors.addFirst(scissorStack.pop());
+            Scissor popped = scissorStack.pop();
+            popVanilla(popped);
+            freeScissors.addFirst(popped);
             if (scissorStack.isEmpty()) {
+                vorga.phazeclient.api.system.shape.batched.GuiClipState.onDisable();
                 RenderSystem.disableScissor();
             } else {
                 setScissor(scissorStack.peek());
@@ -54,35 +72,70 @@ public class ScissorManager implements QuickImports {
         }
     }
 
-    private void setScissor(Scissor scissor) {
-        double scaleFactor = window().getScaleFactor();
-        int left = (int) Math.floor(scissor.x * scaleFactor);
-        int right = (int) Math.ceil((scissor.x + scissor.width) * scaleFactor);
-        int top = (int) Math.floor(scissor.y * scaleFactor);
-        int bottom = (int) Math.ceil((scissor.y + scissor.height) * scaleFactor);
-        int x = left;
-        int y = window().getHeight() - bottom;
-        int width = Math.max(0, right - left);
-        int height = Math.max(0, bottom - top);
+    public boolean fullyContains(Matrix4f matrix4f, float x, float y, float width, float height) {
+        Scissor active = scissorStack.peek();
+        if (active == null) {
+            return true;
+        }
+        Vector3f pos = matrix4f.transformPosition(x, y, 0, scratchPosition);
+        Vector3f size = matrix4f.getScale(scratchSize).mul(width, height, 0);
+        return pos.x >= active.x
+                && pos.y >= active.y
+                && pos.x + size.x <= active.x + active.width
+                && pos.y + size.y <= active.y + active.height;
+    }
 
-        RenderSystem.enableScissor(x, y, width, height);
+    private void setScissor(Scissor scissor) {
+        int fbHeight = (int) vorga.phazeclient.api.system.shape.batched.BatchedRectangle.getActiveFbHeight();
+        ScissorBounds bounds = ScissorBounds.physical(scissor.x, scissor.y, scissor.width, scissor.height,
+                window().getScaleFactor(), fbHeight);
+
+        vorga.phazeclient.api.system.shape.batched.GuiDrawStats.scissorChanges++;
+        vorga.phazeclient.api.system.shape.batched.GuiClipState.onBox(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+        vorga.phazeclient.api.system.shape.batched.GuiClipState.onEnable();
+        RenderSystem.enableScissor(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+    }
+
+    private static void pushVanilla(Scissor scissor) {
+        DrawContext context = GuiBatch.currentContext();
+        scissor.context = context;
+        if (context == null) return;
+        MatrixStack matrices = context.getMatrices();
+        syncingVanilla = true;
+        matrices.push();
+        try {
+            matrices.loadIdentity();
+            context.enableScissor((int) Math.floor(scissor.x), (int) Math.floor(scissor.y),
+                    scissor.width > 0 ? (int) Math.ceil(scissor.x + scissor.width) : (int) Math.floor(scissor.x),
+                    scissor.height > 0 ? (int) Math.ceil(scissor.y + scissor.height) : (int) Math.floor(scissor.y));
+        } finally {
+            matrices.pop();
+            syncingVanilla = false;
+        }
+    }
+
+    private static void popVanilla(Scissor scissor) {
+        DrawContext context = scissor.context;
+        scissor.context = null;
+        if (context == null) return;
+        syncingVanilla = true;
+        try {
+            context.disableScissor();
+        } finally {
+            syncingVanilla = false;
+        }
     }
 
     private static class Scissor {
         public double x, y;
         public double width, height;
+        DrawContext context;
 
         public void set(double x, double y, double width, double height) {
-            this.x = Math.max(0.0, x);
-            this.y = Math.max(0.0, y);
-            this.width = Math.max(0.0, width);
-            this.height = Math.max(0.0, height);
-        }
-
-        Scissor copy() {
-            Scissor newScissor = new Scissor();
-            newScissor.set(this.x, this.y, this.width, this.height);
-            return newScissor;
+            this.x = x;
+            this.y = y;
+            this.width = Math.max(0, width);
+            this.height = Math.max(0, height);
         }
     }
 }

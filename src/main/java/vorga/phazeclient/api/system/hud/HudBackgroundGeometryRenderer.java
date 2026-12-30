@@ -16,7 +16,7 @@ public final class HudBackgroundGeometryRenderer {
             return;
         }
         Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-        VertexConsumer vertices = context.vertexConsumers.getBuffer(RenderLayer.getGui());
+        VertexConsumer vertices = vorga.phazeclient.api.system.hud.HudCapture.routeContext(context, context.vertexConsumers).getBuffer(RenderLayer.getGui());
         float scale = windowScale();
         HudRoundedContour mesh = HudRoundedContour.get(width, height, radius,
                 Math.abs(matrix.m00()) * scale, Math.abs(matrix.m11()) * scale);
@@ -49,7 +49,7 @@ public final class HudBackgroundGeometryRenderer {
 
     public static void quad(DrawContext context, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
         if (right <= left || bottom <= top) return;
-        quad(context.vertexConsumers.getBuffer(RenderLayer.getGui()), context.getMatrices().peek().getPositionMatrix(),
+        quad(vorga.phazeclient.api.system.hud.HudCapture.routeContext(context, context.vertexConsumers).getBuffer(RenderLayer.getGui()), context.getMatrices().peek().getPositionMatrix(),
                 left, top, right, bottom, tl, bl, br, tr);
     }
 

@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -8,6 +7,7 @@ import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.implement.other.CheckComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.SettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.GroupWindow;
 import net.minecraft.client.gui.DrawContext;
 
@@ -31,39 +31,32 @@ public class GroupComponent extends AbstractSettingComponent {
 
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
-
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
-        float activeProgress = (isGroupWindowOpen() || (setting.isCheckbox() && setting.isValue())) ? 1.0f : 0.0f;
+        boolean isWindowOpen = WindowManager.INSTANCE.findGroup(setting) != null;
+        float activeProgress = (isWindowOpen || (setting.isCheckbox() && setting.isValue())) ? 1.0f : 0.0f;
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
         renderSettingCard(context, activeProgress, hoverProgress);
 
         float textX = x + 10 + textOffset;
+
         String text = label.singleLine(setting.getLocalizedName());
         float labelRight = x + width - (setting.isCheckbox() ? 46.0F : 25.0F);
         label.render(context.getMatrices(), labelFont, text, textX, centeredTextY(labelFont, text),
                 labelRight, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
 
-        boolean isWindowOpen = isGroupWindowOpen();
-
         if (setting.isCheckbox()) {
             ((CheckComponent) checkComponent.position(x + width - 38, y + (height - CheckComponent.getToggleHeight()) / 2.0F))
                     .setRunnable(() -> setting.setValue(!setting.isValue()))
                     .setState(setting.isValue())
                     .render(context, mouseX, mouseY, delta);
-
-            ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
-                    .setRunnable(() -> spawnWindow(mouseX, mouseY))
-                    .setWindowOpen(isWindowOpen)
-                    .render(context, mouseX, mouseY, delta);
-        } else {
-            ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
-                    .setRunnable(() -> spawnWindow(mouseX, mouseY))
-                    .setWindowOpen(isWindowOpen)
-                    .render(context, mouseX, mouseY, delta);
         }
+        ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
+                .setRunnable(() -> spawnWindow(mouseX, mouseY))
+                .setWindowOpen(isWindowOpen)
+                .render(context, mouseX, mouseY, delta);
     }
 
     @Override
@@ -91,11 +84,11 @@ public class GroupComponent extends AbstractSettingComponent {
     }
 
     private void spawnWindow(int mouseX, int mouseY) {
-        AbstractWindow existingWindow = findWindow(setting);
+        AbstractWindow existingWindow = WindowManager.INSTANCE.findGroup(setting);
 
         if (existingWindow != null) {
-            closeChildGroupWindows(setting);
-            windowManager.delete(existingWindow);
+            WindowManager.INSTANCE.closeChildGroups(setting);
+            WindowManager.INSTANCE.delete(existingWindow);
         } else {
             int windowWidth = 137;
             int windowHeight = 200;
@@ -111,39 +104,7 @@ public class GroupComponent extends AbstractSettingComponent {
                     .size(windowWidth, 23)
                     .draggable(false);
 
-            windowManager.add(groupWindow);
+            WindowManager.INSTANCE.add(groupWindow);
         }
-    }
-
-    private void closeChildGroupWindows(GroupSetting parentSetting) {
-        java.util.List<AbstractWindow> windowsCopy = new java.util.ArrayList<>(windowManager.getWindows());
-
-        for (Setting childSetting : parentSetting.getSubSettings()) {
-            if (childSetting instanceof GroupSetting groupSetting) {
-                closeChildGroupWindows(groupSetting);
-
-                AbstractWindow childWindow = findWindow(groupSetting, windowsCopy);
-                if (childWindow != null) {
-                    windowManager.delete(childWindow);
-                }
-            }
-        }
-    }
-
-    private boolean isGroupWindowOpen() {
-        return findWindow(setting) != null;
-    }
-
-    private AbstractWindow findWindow(GroupSetting targetSetting) {
-        return findWindow(targetSetting, windowManager.getWindows());
-    }
-
-    private AbstractWindow findWindow(GroupSetting targetSetting, java.util.List<AbstractWindow> windows) {
-        for (AbstractWindow window : windows) {
-            if (window instanceof GroupWindow groupWindow && groupWindow.getSetting() == targetSetting) {
-                return window;
-            }
-        }
-        return null;
     }
 }

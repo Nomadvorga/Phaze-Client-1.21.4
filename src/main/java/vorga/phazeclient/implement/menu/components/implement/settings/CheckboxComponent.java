@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import net.minecraft.client.util.math.MatrixStack;
+
 import net.minecraft.client.gui.DrawContext;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -31,24 +33,25 @@ public class CheckboxComponent extends AbstractSettingComponent {
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
 
-        height = ROW_HEIGHT;
-
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float hoverProgress = hoverAnimation.getOutputFloat();
         activeAnimation.setDirection(setting.isValue() ? Direction.FORWARDS : Direction.BACKWARDS);
         float activeProgress = activeAnimation.getOutputFloat();
 
+        String wrapped = label.singleLine(setting.getLocalizedName());
+        height = ROW_HEIGHT;
+
         renderSettingCard(context, activeProgress, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        MatrixStack matrix = context.getMatrices();
+
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
         float textX = x + 10 + textOffset;
-        String text = label.singleLine(setting.getLocalizedName());
-        float textY = centeredTextY(labelFont, text);
+        float textY = centeredTextY(labelFont, wrapped);
         int textColor = MenuStyle.mix(primaryText(), MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha), hoverProgress * 0.16f);
-        label.render(context.getMatrices(), labelFont, text, textX, textY,
-                x + width - 37.0F, y, height, textColor);
+        label.render(matrix, labelFont, wrapped, textX, textY, x + width - 37, y, height, textColor);
         updateLabelHover(mouseX, mouseY);
 
         ((CheckComponent) checkComponent.position(x + width - 29, y + (height - CheckComponent.getToggleHeight()) / 2.0F))

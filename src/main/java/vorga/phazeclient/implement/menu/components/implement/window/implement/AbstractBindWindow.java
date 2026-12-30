@@ -1,8 +1,10 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement;
 
+import net.minecraft.client.util.math.MatrixStack;
+
+
 import lombok.RequiredArgsConstructor;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.localization.LocalizationManager;
@@ -83,7 +85,6 @@ public abstract class AbstractBindWindow extends AbstractWindow {
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
-
 
     private void drawKeyButton(MatrixStack matrix) {
         float stringWidth = GuiFonts.getSize(14).getStringWidth(StringUtil.getBindName(getKey()));

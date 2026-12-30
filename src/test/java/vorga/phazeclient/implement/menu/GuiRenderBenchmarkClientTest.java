@@ -53,7 +53,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
             context.runOnClient(client -> bench(client, "main menu"));
         } finally {
             context.runOnClient(client -> {
-                BatchedRectangle.setEnabled(true);
+                setBatching(true);
                 MenuScreen.INSTANCE.closeModuleDetail();
                 client.setScreen(saved);
             });
@@ -87,7 +87,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
 
     private static NativeImage capture(MinecraftClient client, boolean batched) {
         for (int i = 0; i < 10; i++) frame(client, batched);
-        return ScreenshotRecorder.takeScreenshot(client.getFramebuffer());
+        return vorga.phazeclient.testsupport.ClientGpu.screenshot(client.getFramebuffer());
     }
 
     private static int[] diff(NativeImage a, NativeImage b, NativeImage stable) {
@@ -143,7 +143,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
                 total[variant][round] = totalNanos / (double) FRAMES_PER_ROUND / 1_000_000.0;
             }
         }
-        BatchedRectangle.setEnabled(true);
+        setBatching(true);
         double legacyTotal = median(total[0]), batchedTotal = median(total[1]);
         System.out.printf(Locale.ROOT,
                 "GUI bench [%s] %dx%d %s%n"
@@ -158,13 +158,17 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     }
 
     private static long[] frame(MinecraftClient client, boolean batched) {
-        BatchedRectangle.setEnabled(batched);
+        setBatching(batched);
         GL11C.glFinish();
         long start = System.nanoTime();
         client.gameRenderer.render(RenderTickCounter.ZERO, true);
         long submitted = System.nanoTime();
         GL11C.glFinish();
         return new long[]{submitted - start, System.nanoTime() - start};
+    }
+
+    private static void setBatching(boolean batched) {
+        BatchedRectangle.setEnabled(batched);
     }
 
     private static double median(double[] values) {

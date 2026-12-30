@@ -1,130 +1,158 @@
 package vorga.phazeclient.implement.hud;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.resource.language.TranslationStorage;
+import net.minecraft.text.OrderedText;
+import net.minecraft.text.Style;
+import net.minecraft.text.TextVisitFactory;
+import net.minecraft.util.Language;
 import net.minecraft.util.math.MathHelper;
-import vorga.phazeclient.implement.features.modules.client.Theme;
-import vorga.phazeclient.implement.features.modules.client.Settings;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static vorga.phazeclient.implement.hud.HudInfoText.*;
-import static vorga.phazeclient.implement.hud.HudPaint.*;
 import static vorga.phazeclient.implement.hud.HudStyle.*;
 
-final class HudTextDraw {
-    private HudTextDraw() {}
-
+public final class HudTextDraw {
+    private HudTextDraw() { }
     static final int HUD_TEXT_WIDTH_CACHE_MAX = 512;
+    static final int ORDERED_TEXT_CACHE_MAX = 256;
+    static final int MAX_CACHED_LENGTH = 128;
+    static final Map<String, Float> HUD_TEXT_WIDTH_CACHE = cache(HUD_TEXT_WIDTH_CACHE_MAX);
+    private static final Map<String, OrderedText> ORDERED_TEXT = cache(ORDERED_TEXT_CACHE_MAX);
+    private static Language cachedLanguage;
+    private static TextRenderer cachedRenderer;
+    private static boolean cachedUnicode, cachedJapanese;
+    private static long widthRevision;
 
-    static final Map<String, Float> HUD_TEXT_WIDTH_CACHE = new LinkedHashMap<>(HUD_TEXT_WIDTH_CACHE_MAX, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Float> eldest) {
-            return size() > HUD_TEXT_WIDTH_CACHE_MAX;
+    private static <T> Map<String, T> cache(int limit) {
+        return new LinkedHashMap<>(limit, 0.75F, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, T> entry) { return size() > limit; }
+        };
+    }
+
+    static long widthRevision() { return widthRevision; }
+
+    public static void invalidateWidths() {
+        HUD_TEXT_WIDTH_CACHE.clear();
+        ORDERED_TEXT.clear();
+        cachedLanguage = null;
+        cachedRenderer = null;
+        widthRevision++;
+    }
+
+    private static Language syncResources(TextRenderer renderer) {
+        Language language = Language.getInstance();
+        MinecraftClient client = MinecraftClient.getInstance();
+        var options = client == null ? null : client.options;
+        boolean unicode = options != null && options.getForceUnicodeFont().getValue();
+        boolean japanese = options != null && options.getJapaneseGlyphVariants().getValue();
+        if (language != cachedLanguage || renderer != cachedRenderer
+                || unicode != cachedUnicode || japanese != cachedJapanese) {
+            if (cachedLanguage != null) invalidateWidths();
+            cachedLanguage = language;
+            cachedRenderer = renderer;
+            cachedUnicode = unicode;
+            cachedJapanese = japanese;
         }
-    };
+        return language;
+    }
+
+    private static boolean plainLabel(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00A7') return false;
+            switch (Character.getType(c)) {
+                case Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,
+                     Character.SURROGATE, Character.PRIVATE_USE, Character.UNASSIGNED -> { return false; }
+            }
+        }
+        return true;
+    }
 
     static float getHudTextWidth(MinecraftClient client, String text, float textSize) {
-        String cacheKey = "V|" + textSize + "|" + text;
-        Float cached = HUD_TEXT_WIDTH_CACHE.get(cacheKey);
-        if (cached != null) {
-            return cached;
-        }
-
+        syncResources(client.textRenderer);
+        if (text == null || text.isEmpty() || text.length() > MAX_CACHED_LENGTH)
+            return client.textRenderer.getWidth(text) * (textSize / HUD_TEXT_SIZE);
+        Float cached = HUD_TEXT_WIDTH_CACHE.get(text);
+        if (cached != null) return cached * (textSize / HUD_TEXT_SIZE);
         float width = client.textRenderer.getWidth(text);
-        HUD_TEXT_WIDTH_CACHE.put(cacheKey, width);
-        return width;
+        if (plainLabel(text)) HUD_TEXT_WIDTH_CACHE.put(text, width);
+        return width * (textSize / HUD_TEXT_SIZE);
     }
 
-    static float getTextHudBaseWidth(MinecraftClient client, String text) {
-        float width = Math.max(44.0f, getHudTextWidth(client, text, HUD_TEXT_SIZE) + 14.0f);
-        if (text.contains("A") || text.contains("a")) {
-            width += 2.0f;
+    // Preserve vanilla ordering. Only plain labels are eligible for layout reuse in DrawContextBatchMixin.
+    static OrderedText orderedText(TextRenderer renderer, String text) {
+        Language language = syncResources(renderer);
+        if (language.getClass() != TranslationStorage.class || renderer.getClass() != TextRenderer.class
+                || text == null || text.isEmpty() || text.length() > MAX_CACHED_LENGTH) return null;
+        OrderedText cached = ORDERED_TEXT.get(text);
+        if (cached != null) return cached;
+        if (!plainLabel(text)) return null;
+        String nativeText = renderer.isRightToLeft() ? renderer.mirror(text) : text;
+        OrderedText ordered = new HudLabel(visitor -> TextVisitFactory.visitFormatted(nativeText, Style.EMPTY, visitor));
+        ORDERED_TEXT.put(text, ordered);
+        return ordered;
+    }
+
+    private static void draw(DrawContext context, TextRenderer renderer, String text, int x, int y, int color, boolean shadow) {
+        OrderedText ordered = context.getClass() == DrawContext.class ? orderedText(renderer, text) : null;
+        if (ordered != null) context.drawText(renderer, ordered, x, y, color, shadow);
+        else context.drawText(renderer, text, x, y, color, shadow);
+    }
+
+    static void renderHudTextWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                      float size, boolean shadow, int alpha) {
+        renderHudTextColoredWithAlpha(context, client, text, x, y, size, shadow, HUD_TEXT_COLOR, alpha);
+    }
+    static void renderHudTextColoredWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                             float size, boolean shadow, int rgb, int alpha) {
+        if (alpha <= 0) return;
+        int color = MathHelper.clamp(alpha, 0, 255) << 24 | rgb & 0xFFFFFF;
+        if (size == HUD_TEXT_SIZE) {
+            draw(context, client.textRenderer, text, Math.round(x), Math.round(y), color, shadow);
+            return;
         }
-        return width;
-    }
-
-    static void renderHudTextWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y, float textSize, boolean shadow, int alpha) {
-        renderHudTextColoredWithAlpha(context, client, text, x, y, textSize, shadow, resolveHudTextColor() & 0x00FFFFFF, alpha);
-    }
-
-    static int resolveHudTextColor() {
-        Settings theme = Theme.getInstance();
-        if (theme == null) {
-            return HUD_TEXT_COLOR;
-        }
-        return theme.getHudTextColor();
-    }
-
-    static void renderHudTextColoredWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y, float textSize, boolean shadow, int rgbColor, int alpha) {
-        int textColor = (MathHelper.clamp(alpha, 0, 255) << 24) | (rgbColor & 0x00FFFFFF);
-        context.drawText(client.textRenderer, text, Math.round(x), Math.round(y), textColor, shadow);
-    }
-
-    static void renderHudText(DrawContext context, MinecraftClient client, String text, float x, float y, float msdfSize, boolean shadow) {
-        renderHudTextWithAlpha(context, client, text, x, y, msdfSize, shadow, 255);
-    }
-
-    static void renderHudTextColored(DrawContext context, MinecraftClient client, String text, float x, float y, float msdfSize, boolean shadow, int rgbColor) {
-        renderHudTextColoredWithAlpha(context, client, text, x, y, msdfSize, shadow, rgbColor, 255);
-    }
-
-    static void renderScaledHudText(
-            DrawContext context,
-            MinecraftClient client,
-            String text,
-            float hudX,
-            float hudY,
-            float textX,
-            float textY,
-            float textSize,
-            float scale,
-            boolean shadow
-    ) {
         context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
-        renderHudText(context, client, text, textX, textY, textSize, shadow);
-        context.getMatrices().pop();
+        try {
+            context.getMatrices().translate(x, y, 0);
+            context.getMatrices().scale(size / HUD_TEXT_SIZE, size / HUD_TEXT_SIZE, 1);
+            draw(context, client.textRenderer, text, 0, 0, color, shadow);
+        } finally { context.getMatrices().pop(); }
     }
-
-    static void renderScaledHudTextWithAlpha(
-            DrawContext context,
-            MinecraftClient client,
-            String text,
-            float hudX,
-            float hudY,
-            float textX,
-            float textY,
-            float textSize,
-            float scale,
-            boolean shadow,
-            int alpha
-    ) {
-        context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
-        renderHudTextWithAlpha(context, client, text, textX, textY, textSize, shadow, alpha);
-        context.getMatrices().pop();
+    static void renderHudText(DrawContext context, MinecraftClient client, String text, float x, float y, float size, boolean shadow) {
+        renderHudTextWithAlpha(context, client, text, x, y, size, shadow, 255);
     }
-
-    static void renderScaledHudTextColored(
-            DrawContext context,
-            MinecraftClient client,
-            String text,
-            float hudX,
-            float hudY,
-            float textX,
-            float textY,
-            float textSize,
-            float scale,
-            boolean shadow,
-            int rgbColor
-    ) {
+    static void renderHudTextColored(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                    float size, boolean shadow, int rgb) {
+        renderHudTextColoredWithAlpha(context, client, text, x, y, size, shadow, rgb, 255);
+    }
+    static void renderScaledHudText(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                    float textX, float textY, float size, float scale, boolean shadow) {
+        renderScaledHudTextWithAlpha(context, client, text, x, y, textX, textY, size, scale, shadow, 255);
+    }
+    static void renderScaledHudTextWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                             float textX, float textY, float size, float scale, boolean shadow, int alpha) {
         context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
-        renderHudTextColored(context, client, text, textX, textY, textSize, shadow, rgbColor);
-        context.getMatrices().pop();
+        try {
+            context.getMatrices().translate(x, y, 0);
+            context.getMatrices().scale(scale, scale, 1);
+            renderHudTextWithAlpha(context, client, text, textX, textY, size, shadow, alpha);
+        } finally { context.getMatrices().pop(); }
+    }
+    static void renderScaledHudTextColored(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                           float textX, float textY, float size, float scale, boolean shadow, int rgb) {
+        renderScaledHudTextColoredWithAlpha(context, client, text, x, y, textX, textY, size, scale, shadow, rgb, 255);
+    }
+    static void renderScaledHudTextColoredWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y,
+                                                    float textX, float textY, float size, float scale, boolean shadow, int rgb, int alpha) {
+        context.getMatrices().push();
+        try {
+            context.getMatrices().translate(x, y, 0);
+            context.getMatrices().scale(scale, scale, 1);
+            renderHudTextColoredWithAlpha(context, client, text, textX, textY, size, shadow, rgb, alpha);
+        } finally { context.getMatrices().pop(); }
     }
 }

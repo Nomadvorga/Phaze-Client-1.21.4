@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component;
 
+
 import lombok.RequiredArgsConstructor;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
@@ -20,7 +21,6 @@ public class HueComponent extends AbstractComponent {
 
     private float X, Y, W, H;
 
-    
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         MatrixStack matrix = context.getMatrices();
@@ -71,13 +71,11 @@ public class HueComponent extends AbstractComponent {
         }
     }
 
-    
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         hueDragging = button == 0 && MathUtil.isHovered(mouseX, mouseY, X, Y, W, H);
         return super.mouseClicked(mouseX, mouseY, button);
     }
-
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {

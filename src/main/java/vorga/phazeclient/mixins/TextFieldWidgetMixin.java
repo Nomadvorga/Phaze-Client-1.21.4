@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.cursor.CursorManager;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.StreamerMode;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.chat.StreamerMode;
 
 @Mixin(TextFieldWidget.class)
 public abstract class TextFieldWidgetMixin {
@@ -21,17 +21,13 @@ public abstract class TextFieldWidgetMixin {
     @Unique
     private String phaze$savedText = null;
 
-    @Inject(method = "renderWidget", at = @At("HEAD"))
-    private void phaze$maskPasswordHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-    }
-
-    @Inject(method = "renderWidget", at = @At("TAIL"))
+@Inject(method = "renderWidget", at = @At("TAIL"))
     private void phaze$maskPasswordTail(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
     }
 
     @Inject(method = "renderWidget", at = @At("TAIL"))
     private void phaze$cursorRequestBeam(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!Animations.getInstance().isDynamicCursorEnabled()) {
+        if (!vorga.phazeclient.api.system.cursor.CursorManager.ownsCursor(net.minecraft.client.MinecraftClient.getInstance().currentScreen)) {
             return;
         }
         TextFieldWidget self = (TextFieldWidget) (Object) this;

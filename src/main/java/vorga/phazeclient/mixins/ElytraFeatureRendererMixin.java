@@ -18,7 +18,7 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
 
 @Mixin(ElytraFeatureRenderer.class)
 public abstract class ElytraFeatureRendererMixin {
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/state/BipedEntityRenderState;FF)V", at = @At("HEAD"), cancellable = true)
     private void phaze$hideElytraBehindCosmetic(
             MatrixStack matrices,
             VertexConsumerProvider vertexConsumers,

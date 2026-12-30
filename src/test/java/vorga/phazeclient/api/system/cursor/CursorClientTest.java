@@ -10,13 +10,14 @@ import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuUiSettings;
@@ -36,76 +37,37 @@ public final class CursorClientTest implements FabricClientGameTest {
                             .equals(Path.of("build")),
                     "cursor integration must use an isolated build/ runner");
             return new SavedState(client.currentScreen, Animations.getInstance().state,
-                    Animations.getInstance().dynamicCursor.isValue(), client.mouse.getX(), client.mouse.getY(),
+                    client.mouse.getX(), client.mouse.getY(),
                     listener(Setting.class, "globalChangeListener"), listener(Module.class, "globalStateChangeListener"));
         });
         try {
             context.runOnClient(client -> {
                 Setting.setGlobalChangeListener(null);
                 Module.setGlobalStateChangeListener(null);
-                Animations.getInstance().setStateSilent(true);
-                Animations.getInstance().dynamicCursor.setValue(true);
-                check(Animations.getInstance().isDynamicCursorEnabled(), "the actual module/toggle gate is enabled");
-                client.setScreen(new WidgetScreen());
+                Animations.getInstance().setStateSilent(false);
             });
-            hover(context, 72, 42, CursorManager.SHAPE_HAND, "vanilla button");
-            hover(context, 72, 70, CursorManager.SHAPE_NOT_ALLOWED, "disabled button");
-            hover(context, 72, 98, CursorManager.SHAPE_BEAM, "vanilla text input");
-            hover(context, 16, 16, CursorManager.SHAPE_ARROW, "empty screen");
-            hover(context, 72, 126, CursorManager.SHAPE_HAND, "vanilla slider hover");
-            context.getInput().holdMouse(0);
-            renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "vanilla slider press");
-            hover(context, 16, 16, CursorManager.SHAPE_HRESIZE, "drag held outside slider");
-            context.getInput().releaseMouse(0);
-            renderAndCheck(context, CursorManager.SHAPE_ARROW, "slider release");
-            hover(context, 72, 42, CursorManager.SHAPE_HAND, "button before scrolling");
-            context.getInput().scroll(0, 1);
-            context.runOnClient(client -> check((int) field(CursorManager.class, "lastAppliedShape", null)
-                    == CursorManager.SHAPE_VRESIZE, "a real wheel callback immediately applies the scroll cursor"));
-            context.waitFor(client -> System.nanoTime() >= (long) field(CursorManager.class, "scrollOverrideUntilNanos", null));
-            renderAndCheck(context, CursorManager.SHAPE_HAND, "scroll expiry restores hovered button");
-
-            for (boolean disableModule : new boolean[]{false, true}) {
-                hover(context, 72, 42, CursorManager.SHAPE_HAND, "enabled before disabling");
-                context.runOnClient(client -> {
-                    if (disableModule) Animations.getInstance().setStateSilent(false);
-                    else Animations.getInstance().dynamicCursor.setValue(false);
-                });
-                renderAndCheck(context, CursorManager.SHAPE_ARROW, "disabled module/toggle");
-                hover(context, 72, 126, CursorManager.SHAPE_ARROW, "disabled slider hover");
-                context.getInput().holdMouse(0);
-                renderAndCheck(context, CursorManager.SHAPE_ARROW, "disabled slider press");
-                context.getInput().releaseMouse(0);
-                context.runOnClient(client -> {
-                    Animations.getInstance().setStateSilent(true);
-                    Animations.getInstance().dynamicCursor.setValue(true);
-                });
-                hover(context, 72, 42, CursorManager.SHAPE_HAND, "re-enabled button");
-            }
-
-            context.runOnClient(client -> client.setScreen(new WidgetScreen()));
-            hover(context, 72, 98, CursorManager.SHAPE_BEAM, "screen change");
             mainMenuControls(context);
             menuControls(context);
+            nativeScreenScope(context);
         } finally {
             context.getInput().releaseMouse(0);
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.closeModuleDetail();
-                Animations.getInstance().dynamicCursor.setValue(saved.dynamicCursor());
                 Animations.getInstance().setStateSilent(saved.enabled());
                 client.setScreen(saved.screen());
-                CursorManager.forceArrow();
+                CursorManager.reset();
                 Setting.setGlobalChangeListener(saved.settingListener());
                 Module.setGlobalStateChangeListener(saved.moduleListener());
             });
             context.getInput().setCursorPos(saved.mouseX(), saved.mouseY());
         }
-        System.out.println("Dynamic cursor real-client integration PASSED");
+        System.out.println("Custom GUI cursor scope real-client integration PASSED");
     }
 
     private static void mainMenuControls(ClientGameTestContext context) {
         context.runOnClient(client -> {
             client.setScreen(new MainMenuScreen());
+            client.currentScreen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
             client.gameRenderer.render(RenderTickCounter.ZERO, true);
         });
         double[] point = context.computeOnClient(client -> {
@@ -138,27 +100,16 @@ public final class CursorClientTest implements FabricClientGameTest {
         double y = slider.y + slider.height / 2;
         menuHover(context, x, y, CursorManager.SHAPE_HAND, "Phaze slider hover");
         context.getInput().holdMouse(0);
-        context.runOnClient(client -> check((int) field(CursorManager.class, "lastAppliedShape", null)
-                == CursorManager.SHAPE_HRESIZE, "Phaze slider applies the drag cursor in the same mouse callback"));
         renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "Phaze slider press");
         for (int i = 0; i < 8; i++) renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "Phaze stationary drag");
         context.getInput().releaseMouse(0);
         renderAndCheck(context, CursorManager.SHAPE_HAND, "Phaze slider release");
-        for (boolean disableModule : new boolean[]{false, true}) {
+        for (boolean enabled : new boolean[]{true, false}) {
             context.getInput().holdMouse(0);
-            renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "Phaze drag before disabling");
-            context.runOnClient(client -> {
-                if (disableModule) Animations.getInstance().setStateSilent(false);
-                else Animations.getInstance().dynamicCursor.setValue(false);
-            });
-            renderAndCheck(context, CursorManager.SHAPE_ARROW, "Phaze disabled drag");
-            context.runOnClient(client -> {
-                Animations.getInstance().setStateSilent(true);
-                Animations.getInstance().dynamicCursor.setValue(true);
-            });
-            renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "Phaze drag resumes only when enabled");
+            context.runOnClient(client -> Animations.getInstance().setStateSilent(enabled));
+            renderAndCheck(context, CursorManager.SHAPE_HRESIZE, "Phaze drag ignores Animations state=" + enabled);
             context.getInput().releaseMouse(0);
-            renderAndCheck(context, CursorManager.SHAPE_HAND, "Phaze re-enabled release");
+            renderAndCheck(context, CursorManager.SHAPE_HAND, "Phaze release ignores Animations state=" + enabled);
         }
         var menu = context.computeOnClient(client -> MenuScreen.INSTANCE);
         String[] tabs = {"MODS", "SETTINGS", "COSMETICS", "CONFIGS", "CHAT"};
@@ -169,6 +120,24 @@ public final class CursorClientTest implements FabricClientGameTest {
         double tabX = menu.x + menu.width / 2.0 - total / 2
                 + (MsdfFonts.bold().getWidth("MODS", 6.9F) + 19) / 2;
         menuHover(context, tabX, menu.y + 17, CursorManager.SHAPE_HAND, "Phaze top tab");
+    }
+
+    private static void nativeScreenScope(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            client.setScreen(new WidgetScreen());
+            long submissions = (long) field(CursorManager.class, "cursorSubmissions", null);
+            check(!CursorManager.ownsCursor(client.currentScreen), "unlisted widget screen is native-owned");
+            for (int frame=0; frame<3; frame++) {
+                CursorManager.beginFrame(client.currentScreen);
+                CursorManager.requestBeam();
+                CursorManager.beginDrag(CursorManager.SHAPE_MOVE);
+                CursorManager.notifyScroll(0, 1);
+                client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            }
+            check(field(CursorManager.class, "owner", null) == null, "native screen has no custom cursor owner");
+            check((int) field(CursorManager.class, "dragOverrideShape", null) == 0, "drag never leaks to native screen");
+            check((long) field(CursorManager.class, "cursorSubmissions", null) == submissions, "unlisted widget screen leaves the GLFW cursor untouched");
+        });
     }
 
     private static AbstractSettingComponent row(Setting setting) {
@@ -198,19 +167,8 @@ public final class CursorClientTest implements FabricClientGameTest {
     private static void renderAndCheck(ClientGameTestContext context, int shape, String name) {
         context.runOnClient(client -> {
             for (int frame = 0; frame < 3; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
-            int applied = (int) field(CursorManager.class, "lastAppliedShape", null);
-            int requested = (int) field(CursorManager.class, "requestedShape", null);
-            check(applied == shape, name + ": expected=" + shape + ", applied=" + applied
-                    + ", requested=" + requested + ", gate=" + Animations.getInstance().isDynamicCursorEnabled()
-                    + ", mouse=" + client.mouse.getX() + "," + client.mouse.getY());
-            String handle = switch (shape) {
-                case CursorManager.SHAPE_HAND -> "handCursor";
-                case CursorManager.SHAPE_BEAM -> "beamCursor";
-                case CursorManager.SHAPE_HRESIZE -> "hResizeCursor";
-                case CursorManager.SHAPE_NOT_ALLOWED -> "notAllowedCursor";
-                default -> "arrowCursor";
-            };
-            check((long) field(CursorManager.class, handle, null) != 0, name + ": a real native cursor was created");
+            int actual = (int) field(CursorManager.class, "lastAppliedShape", null);
+            check(actual == shape, name + ": expected GLFW shape=" + shape + ", actual=" + actual);
         });
     }
 
@@ -233,7 +191,7 @@ public final class CursorClientTest implements FabricClientGameTest {
         if (!condition) throw new AssertionError(message);
     }
 
-    private record SavedState(Screen screen, boolean enabled, boolean dynamicCursor, double mouseX, double mouseY,
+    private record SavedState(Screen screen, boolean enabled, double mouseX, double mouseY,
                               Consumer<Setting> settingListener, Consumer<Module> moduleListener) {}
 
     private static final class Controls extends Module {

@@ -7,13 +7,11 @@ import com.google.gson.JsonParser;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +25,7 @@ public final class BlockbenchModelAnimationChecks {
         transparentUv();
         enclosedFaces();
         immutableBatchSharing();
+        sharedGpuModelPoses();
         var catalog = CosmeticsCatalog.entries();
         require(catalog.size() == 239 && catalog.stream().map(CosmeticsCatalog.Definition::id).distinct().count() == catalog.size(),
                 "all 239 cosmetics have distinct IDs");
@@ -112,23 +111,23 @@ public final class BlockbenchModelAnimationChecks {
     private static void transparentUv() {
         var pixels = new java.util.BitSet(256);
         float[] uv = {4, 4, 8, 8};
-        require(BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, uv), "empty UV rect is removed");
+        require(BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, uv), "empty UV rect is removed");
         pixels.set(6 * 16 + 6);
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, uv), "one nonzero-alpha pixel preserves the complete face");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, uv), "one nonzero-alpha pixel preserves the complete face");
         pixels.clear(); pixels.set(5 * 16 + 3);
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, uv), "linear-filter neighbor preserves the face");
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{8, 8, 4, 4}), "mirrored UVs retain their filter border");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, uv), "linear-filter neighbor preserves the face");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{8, 8, 4, 4}), "mirrored UVs retain their filter border");
         pixels.clear(); pixels.set(10 * 16 + 10);
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 8, 8, uv), "scaled texture pixels use physical PNG dimensions");
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{-1, 0, 2, 2}), "out-of-range UVs remain conservative");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 8, 8, uv), "scaled texture pixels use physical PNG dimensions");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{-1, 0, 2, 2}), "out-of-range UVs remain conservative");
         pixels.clear(); pixels.set(4 * 16 + 4);
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{4, 4, 4, 4}), "constant UV samples remain visible");
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{Float.NaN, 0, 1, 1}), "invalid UVs are never silently culled");
-        require(!BlockbenchWingModel.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{0, 4, 1, 5}), "texture edge wrapping cannot erase visible filtered pixels");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{4, 4, 4, 4}), "constant UV samples remain visible");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{Float.NaN, 0, 1, 1}), "invalid UVs are never silently culled");
+        require(!BlockbenchGeometry.isTransparentUv(pixels, 16, 16, 16, 16, new float[]{0, 4, 1, 5}), "texture edge wrapping cannot erase visible filtered pixels");
     }
 
     private static void immutableBatchSharing() throws Exception {
-        Method share = BlockbenchWingModel.class.getDeclaredMethod("shareIdenticalBatches", List.class, List.class);
+        Method share = BlockbenchGeometry.class.getDeclaredMethod("shareIdenticalBatches", List.class, List.class);
         share.setAccessible(true);
         var constructor = Class.forName(BlockbenchWingModel.class.getName() + "$GeometryBatch")
                 .getDeclaredConstructor(List.class, float.class, float[].class);
@@ -150,6 +149,67 @@ public final class BlockbenchModelAnimationChecks {
         var differentLod = constructor.newInstance(List.of(), .1F, firstVertices.clone());
         List<?> lod = (List<?>) share.invoke(null, original, List.of(List.of(differentLod)));
         require(((List<?>) lod.getFirst()).getFirst() == differentLod, "sharing cannot change a batch's detail threshold");
+    }
+
+
+    private static void sharedGpuModelPoses() throws Exception {
+        Path file = MODELS.resolve("angel_wings.bbmodel");
+        JsonObject source = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        JsonObject duplicate = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        BlockbenchWingModel first = geometry(source, BlockbenchAnimation.read(source));
+        BlockbenchWingModel second = geometry(duplicate, BlockbenchAnimation.read(duplicate));
+        Map<?, ?> firstPoses = (Map<?, ?>) field(first, "groupPoses");
+        Map<?, ?> secondPoses = (Map<?, ?>) field(second, "groupPoses");
+        Method normal = BlockbenchWingModel.class.getDeclaredMethod("groupNormal", List.class, Matrix4f.class);
+        normal.setAccessible(true);
+        var firstPhysics = new CosmeticsPhysics.Pose(9, -5, .3F, .2F, 0);
+        var secondPhysics = new CosmeticsPhysics.Pose(-7, 11, .1F, .4F, .6F);
+        first.animate("idle", .1875);
+        second.animate("flap", .63);
+        boolean different = false;
+        int chains = 0;
+        List<?> firstTextures = (List<?>) field(first, "animatedBatchesByTexture");
+        List<?> secondTextures = (List<?>) field(second, "animatedBatchesByTexture");
+        for (int texture = 0; texture < firstTextures.size(); texture++) {
+            @SuppressWarnings("unchecked")
+            var firstBatches = (List<BlockbenchWingModel.GeometryBatch>) firstTextures.get(texture);
+            @SuppressWarnings("unchecked")
+            var secondBatches = (List<BlockbenchWingModel.GeometryBatch>) secondTextures.get(texture);
+            require(BlockbenchGeometry.sameGeometry(firstBatches, secondBatches),
+                    "independently loaded models qualify for shared GPU geometry");
+            for (int batch = 0; batch < firstBatches.size(); batch++) {
+                var foreign = firstBatches.get(batch).parents();
+                var own = secondBatches.get(batch).parents();
+                if (foreign.isEmpty()) continue;
+                require(foreign.equals(own) && foreign.getLast() != own.getLast(),
+                        "shared GPU bones carry equal but independently loaded transforms");
+                // A shared Mesh keeps the first model's bones; the second must resolve them cold.
+                Matrix4f borrowed = new Matrix4f(playerPose(second, foreign, secondPhysics));
+                Matrix4f local = new Matrix4f(playerPose(second, own, secondPhysics));
+                require(borrowed.equals(local, .00001F), "shared GPU bones use the current model's complete pose");
+                var borrowedNormal = new org.joml.Matrix3f((org.joml.Matrix3f) normal.invoke(second, foreign, borrowed));
+                var localNormal = (org.joml.Matrix3f) normal.invoke(second, own, local);
+                require(borrowedNormal.equals(localNormal, .00001F), "shared GPU normal uses the current pose cache");
+                Object localPose = secondPoses.get(own.getLast());
+                require(localPose != null && localPose == secondPoses.get(foreign.getLast()),
+                        "equal shared keys resolve one current-model GroupPose");
+                require(localPose != firstPoses.get(foreign.getLast()), "models retain independent mutable GroupPose values");
+                Matrix4f other = new Matrix4f(playerPose(first, foreign, firstPhysics));
+                different |= !other.equals(local, .00001F);
+                require(local.equals(playerPose(second, foreign, secondPhysics), .00001F),
+                        "rendering the first model cannot change the second model's cached pose");
+                chains++;
+            }
+        }
+        require(chains > 1 && different, "shared geometry retains independent animation and physics transforms");
+        var firstBatches = (List<?>) firstTextures.getFirst();
+        int count = firstPoses.size();
+        first.animate("glide", 1.1);
+        for (Object batch : firstBatches) {
+            List<?> parents = (List<?>) field(batch, "parents");
+            if (!parents.isEmpty()) playerPose(first, parents, secondPhysics);
+        }
+        require(firstPoses.size() == count, "pose updates reuse the model's existing value-keyed cache");
     }
 
     private static void sharedPoses(BlockbenchWingModel model, BlockbenchAnimation animations) throws Exception {
@@ -203,11 +263,11 @@ public final class BlockbenchModelAnimationChecks {
     }
 
     private static void enclosedFaces() throws Exception {
-        Class<?> cubeType = Class.forName(BlockbenchWingModel.class.getName() + "$Cube");
-        Class<?> specType = Class.forName(BlockbenchWingModel.class.getName() + "$FaceSpec");
+        Class<?> cubeType = Class.forName(BlockbenchGeometry.class.getName() + "$Cube");
+        Class<?> specType = Class.forName(BlockbenchGeometry.class.getName() + "$FaceSpec");
         var read = cubeType.getDeclaredMethod("read", JsonObject.class, Map.class); read.setAccessible(true);
-        var enclosed = BlockbenchWingModel.class.getDeclaredMethod("enclosesFace", cubeType, cubeType, specType); enclosed.setAccessible(true);
-        Field specsField = BlockbenchWingModel.class.getDeclaredField("FACE_SPECS"); specsField.setAccessible(true);
+        var enclosed = BlockbenchGeometry.class.getDeclaredMethod("enclosesFace", cubeType, cubeType, specType); enclosed.setAccessible(true);
+        Field specsField = BlockbenchGeometry.class.getDeclaredField("FACE_SPECS"); specsField.setAccessible(true);
         Object[] specs = (Object[]) specsField.get(null);
         Object cube = testCube(read, new float[]{0, 0, 0}, new float[]{1, 1, 1});
         Object outer = testCube(read, new float[]{-1, -1, -1}, new float[]{2, 2, 2});
@@ -515,11 +575,7 @@ public final class BlockbenchModelAnimationChecks {
 
     private static BlockbenchWingModel geometry(JsonObject source, BlockbenchAnimation animations,
                                                 CosmeticsState.CosmeticType type) throws Exception {
-        Class<?> textureClass = Class.forName(BlockbenchWingModel.class.getName() + "$Texture");
-        Constructor<?> textureConstructor = textureClass.getDeclaredConstructors()[0];
-        textureConstructor.setAccessible(true);
-        List<Object> textures = new ArrayList<>();
-        Map<String, Integer> indices = new HashMap<>();
+        List<BlockbenchWingModel.Texture> textures = new ArrayList<>();
         for (JsonElement element : source.getAsJsonArray("textures")) {
             JsonObject texture = element.getAsJsonObject();
             int index = textures.size();
@@ -531,38 +587,10 @@ public final class BlockbenchModelAnimationChecks {
             int width = texture.has("width") ? texture.get("width").getAsInt() : header.getInt(16);
             int height = texture.has("height") ? texture.get("height").getAsInt() : header.getInt(20);
             String name = texture.has("name") ? texture.get("name").getAsString() : "";
-            textures.add(textureConstructor.newInstance(id, uuid, width, height, null,
+            textures.add(new BlockbenchWingModel.Texture(id, uuid, width, height, null,
                     name.endsWith("_emissive.png"), name.endsWith("_translucent.png") || name.endsWith("_translucent_emissive.png")));
-            indices.put(Integer.toString(index), index);
-            indices.put(Integer.toString(id), index);
-            indices.put(uuid, index);
         }
-        Class<?> cubeClass = Class.forName(BlockbenchWingModel.class.getName() + "$Cube");
-        Method read = cubeClass.getDeclaredMethod("read", JsonObject.class, Map.class);
-        read.setAccessible(true);
-        List<Object> cubes = new ArrayList<>();
-        Map<String, Object> cubesByUuid = new HashMap<>();
-        for (JsonElement element : source.getAsJsonArray("elements")) {
-            JsonObject cubeSource = element.getAsJsonObject();
-            Object cube = read.invoke(null, cubeSource, indices);
-            if (cube == null) continue;
-            cubes.add(cube);
-            cubesByUuid.put(cubeSource.get("uuid").getAsString(), cube);
-        }
-        Method definitions = BlockbenchWingModel.class.getDeclaredMethod("readGroupDefinitions", JsonArray.class);
-        definitions.setAccessible(true);
-        Object groups = definitions.invoke(null, source.getAsJsonArray("groups"));
-        Map<String, Object> paths = new HashMap<>();
-        Method assign = BlockbenchWingModel.class.getDeclaredMethod("assignParentTransforms", JsonElement.class,
-                List.class, Map.class, Map.class, Map.class);
-        assign.setAccessible(true);
-        for (JsonElement node : source.getAsJsonArray("outliner")) {
-            assign.invoke(null, node, List.of(), cubesByUuid, groups, paths);
-        }
-        Constructor<BlockbenchWingModel> constructor = BlockbenchWingModel.class.getDeclaredConstructor(List.class,
-                List.class, Map.class, String.class, CosmeticsState.CosmeticType.class, BlockbenchAnimation.class);
-        constructor.setAccessible(true);
-        return constructor.newInstance(cubes, textures, paths, "", type, animations);
+        return BlockbenchGeometry.buildModel(source, textures, "", type, animations);
     }
 
     private static void near(float expected, float actual, String message) {

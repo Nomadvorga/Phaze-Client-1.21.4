@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import net.minecraft.client.util.math.MatrixStack;
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.client.gui.DrawContext;
@@ -10,7 +12,6 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import net.minecraft.util.math.RotationAxis;
 
 @Setter
 @Accessors(chain = true)
@@ -39,27 +40,28 @@ public class SettingComponent extends AbstractComponent {
         float centerX = x + buttonSize / 2f;
         float centerY = y + buttonSize / 2f;
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, buttonSize, buttonSize)
+        MatrixStack matrices = context.getMatrices();
+
+        rectangle.render(ShapeProperties.create(matrices, x, y, buttonSize, buttonSize)
                 .round(2)
                 .thickness(1.0F)
                 .outlineColor(MenuStyle.BORDER)
                 .color(MenuStyle.PANEL_CHIP)
                 .build());
 
-        context.getMatrices().push();
-        context.getMatrices().translate(centerX, centerY, 0);
-        context.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rotationAngle));
-        context.getMatrices().translate(-centerX, -centerY, 0);
+        matrices.push();
+        matrices.translate(centerX, centerY, 0);
+        matrices.multiply(new org.joml.Quaternionf().rotationZ((float) Math.toRadians(rotationAngle)));
+        matrices.translate(-centerX, -centerY, 0);
 
         image.setTexture("textures/settings.png").render(
-            ShapeProperties.create(context.getMatrices(), x + 2, y + 2, 7, 7)
+            ShapeProperties.create(matrices, x + 2, y + 2, 7, 7)
                 .color(MenuStyle.TEXT_MUTED)
                 .build()
         );
 
-        context.getMatrices().pop();
+        matrices.pop();
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

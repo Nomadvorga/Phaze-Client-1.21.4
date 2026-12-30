@@ -5,6 +5,7 @@ import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 
 public final class MsdfBatch {
     private static boolean enabled = true;
+    private static boolean flushing;
 
     private MsdfBatch() {
     }
@@ -19,7 +20,7 @@ public final class MsdfBatch {
     }
 
     public static boolean canDefer() {
-        return enabled && BatchedRectangle.isBatching();
+        return enabled && !flushing && !GuiBatch.isFlushing() && BatchedRectangle.isBatching();
     }
 
     static GuiBatch.Run begin(int texture, float range, float thickness, float smoothness,
@@ -32,4 +33,15 @@ public final class MsdfBatch {
     public static GuiBatch.Run beginIcon(int texture, float range, float thickness, float smoothness) {
         return GuiBatch.msdf(texture, range, thickness, smoothness, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
     }
+    static GuiBatch.Run begin(int texture,float range,float thickness,float smoothness,MsdfRenderer.TextEffects effects,float textX) {
+        return GuiBatch.msdf(texture,range,thickness,smoothness,effects,textX);
+    }
+    public static void flush() {
+        if(flushing) return;
+        flushing=true;
+        try { GuiBatch.flushMsdf(); } finally {flushing=false;}
+    }
+    public static void discard() { GuiBatch.discardMsdf(); }
+    public static void cleanup() { discard(); }
+
 }

@@ -1,8 +1,10 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import net.minecraft.client.util.math.MatrixStack;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
+import vorga.phazeclient.base.util.render.GuiMatrix;
 import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.feature.module.setting.implement.WaypointListSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -84,10 +86,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
                 .color(MenuStyle.withAlpha(fill, currentAlpha)).build());
         int addText = canAdd ? MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, hover * 0.2F) : MenuStyle.TEXT_MUTED;
         float plusX = add[0] + 7.5F, plusY = add[1] + add[3] / 2.0F;
-        rectangle.render(ShapeProperties.create(matrices, plusX - 2.75F, plusY - 0.55F, 5.5F, 1.1F)
-                .round(0.5F).color(MenuStyle.withAlpha(addText, currentAlpha)).build());
-        rectangle.render(ShapeProperties.create(matrices, plusX - 0.55F, plusY - 2.75F, 1.1F, 5.5F)
-                .round(0.5F).color(MenuStyle.withAlpha(addText, currentAlpha)).build());
+        UiMsdfIconAtlas.renderPlus(context, plusX, plusY, 5.5F, MenuStyle.withAlpha(addText, currentAlpha));
         text(matrices, MsdfFonts.bold(), Lang.t("waypoints.add"), 5.6F, add[0] + 13.0F,
                 MenuStyle.centerMsdfTextY(5.6F, add[1], add[3]), MenuStyle.withAlpha(addText, currentAlpha));
 
@@ -195,7 +194,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
 
     private void text(MatrixStack matrices, vorga.phazeclient.api.system.font.msdf.MsdfFont font, String value,
                       float size, float textX, float textY, int color) {
-        MsdfRenderer.renderText(font, value, size, color, matrices.peek().getPositionMatrix(), textX, textY, 0.0F);
+        MsdfRenderer.renderText(font, value, size, color, GuiMatrix.mat4(matrices), textX, textY, 0.0F);
     }
 
     private static String fit(String value, float maxWidth, float size) {

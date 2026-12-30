@@ -11,9 +11,10 @@ import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -79,8 +80,12 @@ public final class HitRangeGeometryChecks {
     }
 
     static MethodHandle emitter(String mode) throws Exception {
+        return emitter(mode, HitRangeCircleRenderer.class);
+    }
+
+    static MethodHandle emitter(String mode, Class<?> renderer) throws Exception {
         String methodName = mode.equals("Line") ? "drawCircleLines" : mode.equals("Thick") ? "drawCircleQuad" : "drawCircleTriangles";
-        var method = HitRangeCircleRenderer.class.getDeclaredMethod(methodName, MatrixStack.class, BufferBuilder.class, float.class, int.class);
+        var method = renderer.getDeclaredMethod(methodName, MatrixStack.class, BufferBuilder.class, float.class, int.class);
         method.setAccessible(true); return MethodHandles.lookup().unreflect(method);
     }
 
@@ -100,21 +105,54 @@ public final class HitRangeGeometryChecks {
     }
 
     private static void bytecodeContracts() throws Exception {
-        ClassNode self = read("vorga/phazeclient/mixins/WorldRendererMixin");
-        var selfHook = self.methods.stream().filter(m -> m.name.equals("phaze$drawHitRangeSelf")).findFirst().orElseThrow();
+        String overlay = "vorga/phazeclient/api/system/render/WorldOverlayRenderer";
+        String circle = "vorga/phazeclient/implement/hitrange/HitRangeCircleRenderer";
+        ClassNode self = read(overlay);
+        var selfHook = self.methods.stream().filter(m -> m.name.equals("drawSelf")).findFirst().orElseThrow();
+        boolean emitsCircle = false, reusesState = false, dispatched = false;
+        for (var method : self.methods) if (method.name.equals("draw"))
+            for (var instruction : method.instructions) if (instruction instanceof MethodInsnNode call)
+                dispatched |= call.owner.equals(overlay) && call.name.equals("drawSelf");
+        check(dispatched, "the real late GPU pass dispatches the self circle");
+        for (var instruction : selfHook.instructions) {
+            if (instruction instanceof FieldInsnNode field)
+                reusesState |= field.owner.equals(overlay) && field.name.equals("SELF_STATE");
+            if (instruction instanceof TypeInsnNode allocation && allocation.getOpcode() == org.objectweb.asm.Opcodes.NEW)
+                check(!allocation.desc.endsWith("PlayerEntityRenderState"), "self render state is reused, not allocated every frame");
+            if (instruction instanceof MethodInsnNode call)
+                emitsCircle |= call.owner.equals(circle) && call.name.equals("drawCircle");
+        }
+        check(emitsCircle && reusesState, "self drawing reaches the circle emitter through its cached lightweight state");
         for (var instruction : selfHook.instructions) if (instruction instanceof MethodInsnNode call) {
             check(!call.name.equals("getAndUpdateRenderState") && !call.name.equals("getRenderer"), "self circle doesn't rebuild the complete player model");
         }
-        ClassNode renderer = read("vorga/phazeclient/implement/hitrange/HitRangeCircleRenderer");
+        ClassNode renderer = read(circle);
+        var buffer = renderer.methods.stream().filter(m -> m.name.equals("buffer")).findFirst().orElseThrow();
+        boolean sharedBuffer = false;
+        for (var instruction : buffer.instructions) if (instruction instanceof MethodInsnNode call)
+            sharedBuffer |= call.owner.equals(overlay) && call.name.equals("buffer");
+        check(sharedBuffer, "circle geometry is submitted to the shared GPU pipeline batch");
+        boolean lazyNames = false;
+        for (var method : renderer.methods) if (method.name.equals("drawCircle")) {
+            for (var instruction : method.instructions) if (instruction instanceof MethodInsnNode call) {
+                lazyNames |= call.owner.equals(circle) && call.name.equals("colorName");
+            }
+        }
+        check(lazyNames, "the actual state overload uses lazy color-name resolution");
         for (var method : renderer.methods) {
-            if (!(method.name.startsWith("drawCircle") || method.name.equals("transformPoints") || method.name.equals("vertex"))) continue;
+            if (!(method.name.startsWith("drawCircle") || method.name.equals("drawFilledCircle")
+                    || method.name.equals("transformPoints") || method.name.equals("vertex"))) continue;
             for (var instruction : method.instructions) {
                 if (instruction instanceof TypeInsnNode allocation && allocation.getOpcode() == org.objectweb.asm.Opcodes.NEW) {
-                    check(!allocation.desc.equals("org/joml/Vector3f") && !allocation.desc.equals("net/minecraft/util/math/Vec3d"), "no temporary vectors in circle emission");
+                    check(!allocation.desc.equals("org/joml/Vector3f") && !allocation.desc.equals("net/minecraft/util/math/Vec3d")
+                                    && !allocation.desc.endsWith("ResolvedCircleColors"),
+                            "no temporary vectors or color-pair objects in circle emission");
                 }
                 if (instruction instanceof MethodInsnNode call) {
                     check(!(call.name.equals("vertex") && call.desc.startsWith("(Lorg/joml/Matrix4f;")), "unique points are transformed once, not for every emitted vertex");
-                    check(!call.owner.contains("RenderLayer"), "circle stays on BufferBuilder, never RenderLayer/Iris phases");
+                    check(!call.owner.contains("RenderLayer") && !call.owner.contains("BufferRenderer")
+                                    && !call.owner.startsWith("org/lwjgl/opengl/"),
+                            "circle stays on shared BufferBuilder/GPU pipelines, never legacy GL or RenderLayer/Iris phases");
                 }
             }
         }
@@ -122,6 +160,7 @@ public final class HitRangeGeometryChecks {
 
     private static ClassNode read(String name) throws Exception {
         try (var input = HitRangeGeometryChecks.class.getResourceAsStream("/" + name + ".class")) {
+            if (input == null) throw new AssertionError("Missing class " + name);
             ClassNode result = new ClassNode(); new ClassReader(input).accept(result, 0); return result;
         }
     }

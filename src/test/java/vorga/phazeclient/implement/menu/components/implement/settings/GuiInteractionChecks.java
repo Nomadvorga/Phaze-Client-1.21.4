@@ -6,163 +6,211 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
-import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
-import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import vorga.phazeclient.api.system.cursor.CursorManager;
+import org.joml.Matrix3x2fStack;
+import org.joml.Vector2f;
+import vorga.phazeclient.api.system.cursor.AnimationsCursorScopeChecks;
+import vorga.phazeclient.implement.menu.components.implement.other.ConfigSidebarLayout;
 
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public final class GuiInteractionChecks {
     private static final String CURSOR = "vorga/phazeclient/api/system/cursor/CursorManager";
-    private static final String ANIMATIONS = "vorga/phazeclient/implement/features/modules/other/Animations";
     private static final String SETTINGS = "vorga/phazeclient/implement/menu/components/implement/settings/";
     private static final String OVERLAY = SETTINGS + "ScaleSnapOverlay";
-    private static final String CALLBACKS = SETTINGS + "GuiInteractionChecks";
-    private static final List<Integer> appliedShapes = new ArrayList<>();
-    private static final List<Integer> createdShapes = new ArrayList<>();
     private static int checks;
 
     public static void main(String[] args) throws Exception {
         checks = 0;
-        disabledDragging();
-        enabledDragging();
-        disableAndReenable();
-        scrollAndScreenReset();
-        sidebarConfigScrollPriority();
-        settingsHeaderHidesBackButton();
+        minecraftInputAndMatrixContracts();
+        nativeBackgroundBlurHook();
+        messengerTextFieldEditing();
+        sidebarViewportContracts();
+        AnimationsCursorScopeChecks.main(args);
         readoutContracts();
         messengerContracts();
         messengerCardBounds();
         System.out.println("GUI interaction checks passed: " + checks);
     }
 
-    private static void disabledDragging() throws Exception {
-        for (boolean[] options : new boolean[][]{{false, false}, {false, true}, {true, false}}) {
-            CursorHarness cursor = new CursorHarness();
-            cursor.options(options[0], options[1]);
-            check(!cursor.enabled(), "either disabled toggle disables the actual Animations cursor gate");
-            cursor.call("forceArrow");
-            appliedShapes.clear();
-            createdShapes.clear();
-            for (int frame = 0; frame < 120; frame++) {
-                cursor.call("beginFrame");
-                cursor.call("requestHand");
-                cursor.call("requestBeam");
-                cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-                cursor.call("notifyScroll", 0.0, 1.0);
-                check(appliedShapes.isEmpty(), "disabled dragging must not briefly apply a resize cursor before endFrame");
-                check(cursor.intField("dragOverrideShape") == 0, "disabled dragging does not arm a drag pin");
-                cursor.call("endFrame", cursor.enabled());
-                check(appliedShapes.isEmpty(), "disabled drag frames keep the existing arrow without OS cursor churn");
+    private static void nativeBackgroundBlurHook() throws Exception {
+        String hookName = "applyBlur", hookDescriptor = "()V";
+        ClassNode screen = readClass("net/minecraft/client/gui/screen/Screen");
+        check(screen.methods.stream().anyMatch(method -> method.name.equals(hookName) && method.desc.equals(hookDescriptor)
+                        && (method.access & Opcodes.ACC_PROTECTED) != 0),
+                "the background blur hook uses the actual native Screen descriptor");
+        MethodNode hook = readClass("vorga/phazeclient/implement/menu/MenuScreen").methods.stream()
+                .filter(method -> method.name.equals(hookName) && method.desc.equals(hookDescriptor)).findFirst().orElse(null);
+        check(hook != null && (hook.access & Opcodes.ACC_PROTECTED) != 0 && calls(hook).isEmpty(),
+                "MenuScreen overrides the native background blur hook and preserves the source region-only blur");
+    }
+
+    private static void minecraftInputAndMatrixContracts() throws Exception {
+        ClassNode menu = readClass("vorga/phazeclient/implement/menu/MenuScreen");
+        for (String[] signature : new String[][]{
+                {"mouseClicked", "(Lvorga/phazeclient/implement/menu/MenuPointer;Z)Z"},
+                {"mouseReleased", "(Lvorga/phazeclient/implement/menu/MenuPointer;)Z"},
+                {"mouseDragged", "(Lvorga/phazeclient/implement/menu/MenuPointer;DD)Z"},
+                {"mouseScrolled", "(DDDD)Z"},
+                {"keyPressed", "(Lvorga/phazeclient/implement/menu/MenuKey;)Z"},
+                {"keyReleased", "(Lvorga/phazeclient/implement/menu/MenuKey;)Z"},
+                {"charTyped", "(Lvorga/phazeclient/implement/menu/MenuChar;)Z"}}) {
+            check(menu.methods.stream().anyMatch(method -> method.name.equals(signature[0])
+                            && method.desc.equals(signature[1])), "menu uses the Phaze event API with native bridge: " + signature[0]);
+        }
+        String root = "vorga/phazeclient/implement/menu/";
+        for (String event : List.of("mouseClicked", "mouseReleased", "mouseDragged", "mouseScrolled",
+                "keyPressed", "keyReleased", "charTyped")) {
+            String router = root + (event.startsWith("mouse") ? "MenuInputRouter" : "MenuFocus");
+            List<MethodInsnNode> handler = calls(method(menu, event));
+            check(handler.getFirst().name.equals("invalidateFrame") && handler.stream()
+                            .filter(call -> call.owner.equals(router) && call.name.equals(event)).count() == 1,
+                    "screen invalidates the frame and delegates once: " + event);
+            check(handler.stream().noneMatch(call -> call.owner.startsWith(root + "components/")),
+                    "the screen cannot dispatch a second time to a background control: " + event);
+        }
+        ClassNode drag = readClass("vorga/phazeclient/implement/menu/MenuDrag");
+        check(calls(method(menu, "render")).stream().anyMatch(call -> call.owner.equals(drag.name)
+                        && call.name.equals("renderGuides")), "the screen renders drag guides in its own pass");
+        MethodNode guides = method(drag, "renderGuides");
+        check(calls(guides).stream().anyMatch(call -> call.owner.equals("net/minecraft/client/gui/DrawContext")
+                        && call.name.equals("draw")), "center guides drain native GUI geometry before their overlay pass");
+        check(calls(guides).stream().noneMatch(call -> call.owner.equals("com/mojang/blaze3d/systems/RenderSystem")
+                        || call.name.equals("drawDeferredElements")), "guides neither change ambient scissor nor fake a GUI flush");
+        check(calls(method(menu, "render")).stream().anyMatch(call -> call.owner.equals(menu.name)
+                        && call.name.equals("applyMenuTransform")), "rendering uses the tested coordinate transform");
+
+        menu.superName = "java/lang/Object";
+        menu.interfaces.clear();
+        menu.fields.clear();
+        menu.methods.removeIf(method -> !method.name.equals("applyMenuTransform"));
+        Class<?> pureMenu = new OfflineClasses().define(menu);
+        Method transform = pureMenu.getDeclaredMethod("applyMenuTransform", net.minecraft.client.util.math.MatrixStack.class,
+                float.class, float.class, float.class, float.class);
+        transform.setAccessible(true);
+        for (float overlay : new float[]{0.5F, 0.75F, 1.0F, 1.5F, 2.0F}) {
+            for (float gui : new float[]{0.5F, 1.0F, 1.5F, 3.0F}) {
+                net.minecraft.client.util.math.MatrixStack matrices = new net.minecraft.client.util.math.MatrixStack();
+                transform.invoke(null, matrices, overlay, gui, 213.0F, 147.0F);
+                for (Vector2f point : List.of(new Vector2f(213, 147), new Vector2f(13, 27), new Vector2f(463, 317))) {
+                    var transformed = matrices.peek().getPositionMatrix().transformPosition(point.x, point.y, 0, new org.joml.Vector3f());
+                    Vector2f actual = new Vector2f(transformed.x, transformed.y);
+                    float expectedX = overlay * (213 + (point.x - 213) * gui);
+                    float expectedY = overlay * (147 + (point.y - 147) * gui);
+                    check(Math.abs(actual.x - expectedX) < 0.001F && Math.abs(actual.y - expectedY) < 0.001F,
+                            "overlay scaling includes the GUI pivot at every window/GUI scale");
+                    float inputX = 213 + (actual.x / overlay - 213) / gui;
+                    float inputY = 147 + (actual.y / overlay - 147) / gui;
+                    check(Math.abs(inputX - point.x) < 0.001F && Math.abs(inputY - point.y) < 0.001F,
+                            "render and input coordinate conversions stay inverse across scales");
+                }
             }
-            check(createdShapes.isEmpty(), "disabled dragging and scrolling allocate no native cursors");
         }
     }
 
-    private static void enabledDragging() throws Exception {
-        CursorHarness cursor = new CursorHarness();
-        cursor.options(true, true);
-        check(cursor.enabled(), "both toggles enabled permit dynamic cursors");
-        cursor.call("beginFrame");
-        cursor.call("requestHand");
-        cursor.call("endFrame", cursor.enabled());
-        cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-        check(appliedShapes.equals(List.of(CursorManager.SHAPE_HAND, CursorManager.SHAPE_HRESIZE)),
-                "an enabled drag applies its resize cursor immediately");
-        for (int frame = 0; frame < 120; frame++) {
-            cursor.call("beginFrame");
-            cursor.call("requestHand");
-            cursor.call("requestNotAllowed");
-            cursor.call("requestBeam");
-            cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-            cursor.call("endFrame", cursor.enabled());
-            check(appliedShapes.size() == 2, "repeated drag frames and hover changes do not flicker or reapply the cursor");
+    private static void messengerTextFieldEditing() throws Exception {
+        Class<?> type = Class.forName("vorga.phazeclient.implement.menu.components.implement.other.MessengerTextField");
+        var constructor = type.getDeclaredConstructor(int.class, java.util.function.Predicate.class);
+        constructor.setAccessible(true);
+        Object field = constructor.newInstance(3, (java.util.function.Predicate<Integer>) codePoint -> true);
+        Method focused = type.getDeclaredMethod("setFocused", boolean.class);
+        Method typed = type.getDeclaredMethod("charTyped", int.class);
+        Method key = type.getDeclaredMethod("keyPressed", int.class, int.class);
+        Method value = type.getDeclaredMethod("value");
+        Method setValue = type.getDeclaredMethod("setValue", String.class);
+        Method insert = type.getDeclaredMethod("insert", String.class);
+        for (Method method : List.of(focused, typed, key, value, setValue, insert)) method.setAccessible(true);
+        check(Boolean.FALSE.equals(typed.invoke(field, 0x1F600)), "an unfocused messenger field does not receive text");
+        focused.invoke(field, true);
+        typed.invoke(field, (int) 'A');
+        typed.invoke(field, 0x1F600);
+        typed.invoke(field, (int) 'B');
+        check(value.invoke(field).equals("A\uD83D\uDE00B"), "messenger input preserves supplementary Unicode characters");
+        typed.invoke(field, (int) 'C');
+        check(value.invoke(field).equals("A\uD83D\uDE00B"), "maximum input size counts code points rather than UTF-16 units");
+        key.invoke(field, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT, 0);
+        key.invoke(field, org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+        check(value.invoke(field).equals("AB"), "backspace removes the entire previous code point without leaving a surrogate");
+        typed.invoke(field, 0x1F600);
+        key.invoke(field, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT, 0);
+        key.invoke(field, org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE, 0);
+        check(value.invoke(field).equals("AB"), "delete removes the entire next code point after a supplementary-character cursor move");
+        for (int invalid : new int[]{-1, 0x110000, 0xD800, 0xDFFF, '\n', 0}) {
+            check(Boolean.FALSE.equals(typed.invoke(field, invalid)), "messenger rejects invalid/control input code point: " + invalid);
         }
-        check(createdShapes.equals(List.of(CursorManager.SHAPE_HAND, CursorManager.SHAPE_HRESIZE)),
-                "each enabled cursor shape is created once and reused");
-        cursor.call("endDrag");
-        cursor.call("beginFrame");
-        cursor.call("requestBeam");
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.getLast() == CursorManager.SHAPE_BEAM, "release restores regular hover priorities");
-        cursor.call("beginFrame");
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.getLast() == CursorManager.SHAPE_ARROW, "leaving all widgets restores the arrow");
+        key.invoke(field, org.lwjgl.glfw.GLFW.GLFW_KEY_A, org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL);
+        insert.invoke(field, "1234");
+        insert.invoke(field, "\u0001");
+        check(value.invoke(field).equals("AB"), "invalid and oversized paste preserve the old value");
+        typed.invoke(field, 0x1F600);
+        check(value.invoke(field).equals("😀"), "invalid paste also preserves the selection");
+        setValue.invoke(field, (Object) null);
+        check(value.invoke(field).equals(""), "null messenger input resets safely");
+        insert.invoke(field, "A\uD800\u0001\uD83D\uDE00B");
+        check(value.invoke(field).equals("A\uD83D\uDE00B"), "pasted input discards lone surrogates and controls without damaging valid code points");
     }
 
-    private static void disableAndReenable() throws Exception {
-        for (boolean disableModule : new boolean[]{true, false}) {
-            CursorHarness cursor = new CursorHarness();
-            cursor.options(true, true);
-            cursor.call("beginFrame");
-            cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-            cursor.call("endFrame", cursor.enabled());
-            cursor.options(!disableModule, disableModule);
-            cursor.call("beginFrame");
-            cursor.call("beginDrag", CursorManager.SHAPE_VRESIZE);
-            check(appliedShapes.equals(List.of(CursorManager.SHAPE_HRESIZE)),
-                    "disabling during a drag prevents any further immediate resize changes");
-            cursor.call("endFrame", cursor.enabled());
-            check(appliedShapes.equals(List.of(CursorManager.SHAPE_HRESIZE, CursorManager.SHAPE_ARROW)),
-                    "disabling an active drag restores the arrow exactly once");
-            check(cursor.intField("dragOverrideShape") == 0, "the disabled frame clears the old drag pin");
-            appliedShapes.clear();
-            cursor.options(true, true);
-            cursor.call("beginFrame");
-            cursor.call("requestHand");
-            cursor.call("endFrame", cursor.enabled());
-            check(appliedShapes.equals(List.of(CursorManager.SHAPE_HAND)), "re-enabling cannot resurrect a stale drag");
-            cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-            check(appliedShapes.getLast() == CursorManager.SHAPE_HRESIZE, "a fresh drag works after re-enabling");
-            cursor.call("endDrag");
-            check(cursor.intField("dragOverrideShape") == 0, "release also clears a newly enabled drag");
+    private static void sidebarViewportContracts() throws Exception {
+        ClassNode background = readClass("vorga/phazeclient/implement/menu/components/implement/other/BackgroundComponent");
+        MethodNode render = method(background, "renderConfigs");
+        check(calls(render).stream().anyMatch(call -> call.name.equals("viewportY"))
+                        && calls(render).stream().anyMatch(call -> call.name.equals("viewportHeight")),
+                "sidebar rendering derives its scissor from the shared footer-safe viewport");
+        check(calls(render).stream().anyMatch(call -> call.owner.equals(SETTINGS + "SettingLabel") && call.name.equals("renderMsdf")),
+                "long config labels use the same clipped one-shot marquee as other setting labels");
+        for (String methodName : List.of("mouseClicked", "isInteractiveHover", "mouseScrolled")) {
+            List<MethodInsnNode> instructions = calls(method(background, methodName));
+            if (methodName.equals("mouseScrolled")) {
+                check(instructions.stream().anyMatch(call -> call.name.equals("viewportY"))
+                                && instructions.stream().anyMatch(call -> call.name.equals("viewportHeight")),
+                        "scroll uses the same viewport as render");
+            } else {
+                for (String action : List.of("rowAt", "buttonHovered")) {
+                    check(instructions.stream().anyMatch(call -> call.name.equals(action))
+                                    && calls(method(background, action.equals("rowAt") ? "renderConfigs" : "renderSidebarFooter"))
+                                    .stream().anyMatch(call -> call.name.equals(action)),
+                            "sidebar drawing shares hit testing with " + methodName + " for " + action);
+                }
+            }
+            List<MethodInsnNode> pageChecks = new ArrayList<>(instructions);
+            if (instructions.stream().anyMatch(call -> call.owner.equals(background.name)
+                    && call.name.equals("isFullWidthPage"))) {
+                pageChecks.addAll(calls(method(background, "isFullWidthPage")));
+            }
+            check(pageChecks.stream().anyMatch(call -> call.name.equals("isConfigsViewOpen"))
+                            && pageChecks.stream().anyMatch(call -> call.name.equals("isCosmeticsViewOpen"))
+                            && pageChecks.stream().anyMatch(call -> call.name.equals("isMessengerViewOpen")),
+                    "hidden sidebar controls never handle full-page content input: " + methodName);
         }
-    }
-
-    private static void scrollAndScreenReset() throws Exception {
-        CursorHarness cursor = new CursorHarness();
-        cursor.options(true, true);
-        cursor.call("notifyScroll", 0.0, 1.0);
-        cursor.field("scrollOverrideUntilNanos").setLong(null, Long.MAX_VALUE);
-        cursor.call("beginFrame");
-        cursor.call("requestBeam");
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.equals(List.of(CursorManager.SHAPE_VRESIZE)), "enabled scrolling stays stable across hover frames");
-        cursor.options(true, false);
-        cursor.call("beginFrame");
-        cursor.call("notifyScroll", 1.0, 0.0);
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.equals(List.of(CursorManager.SHAPE_VRESIZE, CursorManager.SHAPE_ARROW)),
-                "disabling clears a pending scroll override without a horizontal-cursor flash");
-        check(cursor.intField("scrollOverrideShape") == 0
-                        && cursor.field("scrollOverrideUntilNanos").getLong(null) == 0L,
-                "disabled frames clear both scroll shape and expiry");
-        cursor.options(true, true);
-        cursor.call("beginFrame");
-        cursor.call("requestHand");
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.getLast() == CursorManager.SHAPE_HAND, "re-enabling does not restore the old scroll override");
-        cursor.call("beginFrame");
-        cursor.call("beginDrag", CursorManager.SHAPE_HRESIZE);
-        cursor.call("forceArrow");
-        int commits = appliedShapes.size();
-        cursor.call("endFrame", cursor.enabled());
-        check(appliedShapes.size() == commits && appliedShapes.getLast() == CursorManager.SHAPE_ARROW,
-                "closing a screen clears the pin and prevents a late frame from restoring it");
-        check(cursor.intField("dragOverrideShape") == 0 && cursor.intField("scrollOverrideShape") == 0,
-                "screen removal clears all gesture overrides");
+        for (float height : new float[]{0, 52, 248, 300, 720}) {
+            var layout = new ConfigSidebarLayout(0, 13, height);
+            float start = layout.viewportY();
+            float size = layout.viewportHeight();
+            float newConfigTop = 13.0F + height - 18.0F - 5.0F - 15.0F - 4.0F;
+            check(size >= 0.0F, "sidebar viewport height stays nonnegative even on tiny panels");
+            if (size > 0.0F) check(start + size <= newConfigTop - 4.0F,
+                    "sidebar rows and label clipping never enter either footer button");
+            check(layout.rowAt(5, start + size, 0, 100) == -1 && layout.rowAt(5, start - 1, -4, 100) == -1,
+                    "clipped row edges never take clicks");
+        }
+        check(ConfigSidebarLayout.contentHeight(0) == 0.0F && ConfigSidebarLayout.contentHeight(1) == 17.5F
+                        && ConfigSidebarLayout.contentHeight(40) == 739.0F,
+                "empty, single-row and long sidebar lists retain exact row/gap geometry");
+        var layout = new ConfigSidebarLayout(20, 13, 300);
+        float top = layout.viewportY();
+        check(layout.rowAt(25, top, -4.5, 2) == 0 && layout.rowAt(25, top + 14, -4.5, 2) == 1,
+                "the hit row tracks fractional eased scrolling");
+        check(layout.rowAt(25, top + 13.5, -4.5, 2) == -1 && layout.rowAt(25, top + 14, -4.5, 1) == -1,
+                "the gap and missing rows are inert");
+        check(layout.rowAt(24, top, 0, 2) == -1 && layout.rowAt(117, top, 0, 2) == -1,
+                "left margin and exclusive right scissor edge are inert");
     }
 
     private static void readoutContracts() throws Exception {
@@ -206,45 +254,24 @@ public final class GuiInteractionChecks {
         check(renderCalls == 1, "the chat scale readout is drawn exactly once outside the GUI");
     }
 
-    private static void sidebarConfigScrollPriority() throws Exception {
-        MethodNode scroll = method(readClass("vorga/phazeclient/implement/menu/MenuScreen"), "mouseScrolled");
-        List<MethodInsnNode> scrollCalls = calls(scroll);
-        int sidebar = -1;
-        int detail = -1;
-        for (int i = 0; i < scrollCalls.size(); i++) {
-            MethodInsnNode call = scrollCalls.get(i);
-            if (!call.name.equals("mouseScrolled")) continue;
-            if (call.owner.equals("vorga/phazeclient/implement/menu/components/implement/other/BackgroundComponent")) {
-                sidebar = i;
-            } else if (call.owner.equals("vorga/phazeclient/implement/menu/components/implement/other/ModuleDetailComponent")) {
-                detail = i;
-            }
-        }
-        check(sidebar >= 0 && detail > sidebar,
-                "sidebar config list receives the scroll wheel before Settings detail consumes it");
-    }
-
-    private static void settingsHeaderHidesBackButton() throws Exception {
-        String owner = "vorga/phazeclient/implement/menu/components/implement/other/ModuleDetailComponent";
-        ClassNode detail = readClass(owner);
-        check(calls(method(detail, "hasBackButton")).stream().anyMatch(call ->
-                        call.owner.equals("vorga/phazeclient/implement/features/modules/client/Settings")
-                                && call.name.equals("getInstance")),
-                "the settings module is identified as the one detail page without a back button");
-        for (String methodName : List.of("renderHeader", "isInteractiveHover", "mouseClicked")) {
-            check(calls(method(detail, methodName)).stream().anyMatch(call ->
-                            call.owner.equals(owner) && call.name.equals("hasBackButton")),
-                    "hidden settings back button is consistently handled by " + methodName);
-        }
-    }
-
     private static void messengerContracts() throws Exception {
-        String owner = "vorga/phazeclient/implement/menu/components/implement/other/MessengerViewComponent";
+        String prefix = "vorga/phazeclient/implement/menu/components/implement/other/Messenger";
+        String owner = prefix + "Painter";
         ClassNode messenger = readClass(owner);
+        ClassNode view = readClass(prefix + "ViewComponent");
         for (String name : List.of("renderNavigation", "renderCompactFriend", "renderConversationHeader",
                 "renderConversationCard", "renderFriendRequestCard", "renderSelectableUser",
                 "renderMessage", "renderInput", "renderActionButton", "renderRequestActionButton")) {
-            check(calls(method(messenger, name)).stream().anyMatch(call -> call.owner.equals(owner)
+            String panel = switch (name) {
+                case "renderNavigation", "renderCompactFriend" -> "Sidebar";
+                case "renderConversationHeader" -> "Painter";
+                case "renderConversationCard", "renderFriendRequestCard", "renderSelectableUser", "renderRequestActionButton" -> "Directory";
+                case "renderMessage" -> "MessageList";
+                case "renderInput" -> "ComposerPanel";
+                case "renderActionButton" -> "DetailsPanel";
+                default -> throw new AssertionError("Missing messenger panel for " + name);
+            };
+            check(calls(method(readClass(prefix + panel), name)).stream().anyMatch(call -> call.owner.equals(owner)
                             && call.name.equals("animatedHover")),
                     "messenger interactive control has an independent smooth hover: " + name);
         }
@@ -282,10 +309,24 @@ public final class GuiInteractionChecks {
                                     && call.name.equals(paletteMethod)),
                     "messenger cards reuse the shared setting palette: " + paletteMethod);
         }
-        check(calls(method(messenger, "drawStatus")).stream().noneMatch(call -> call.owner.endsWith("/ShapeProperties")),
-                "online and offline labels no longer draw status dots");
-        check(calls(method(messenger, "drawStatus")).stream().anyMatch(call -> call.name.equals("drawText")),
-                "removing status dots retains the localized status text");
+        for (String name : List.of("drawStatus", "drawOwnStatus", "drawStatusText")) {
+            check(calls(method(messenger, name)).stream().noneMatch(call -> call.owner.endsWith("/ShapeProperties")),
+                    "status labels no longer draw status dots: " + name);
+        }
+        for (String name : List.of("drawStatus", "drawOwnStatus")) {
+            var statusCalls = calls(method(messenger, name));
+            check(statusCalls.stream().anyMatch(call -> call.owner.endsWith("/Lang") && call.name.equals("t"))
+                    && statusCalls.stream().anyMatch(call -> call.owner.equals(owner) && call.name.equals("drawStatusText")),
+                    "online, offline and syncing labels pass localized text to the shared painter: " + name);
+        }
+        var textCalls = calls(method(messenger, "drawStatusText"));
+        check(textCalls.stream().anyMatch(call -> call.name.equals("drawText"))
+                        && textCalls.stream().anyMatch(call -> call.name.equals("fitSingleLine")),
+                "localized status is fitted to the card and rendered");
+        check(calls(method(readClass(prefix + "Sidebar"), "renderProfile")).stream().anyMatch(call ->
+                        call.owner.equals(owner) && call.name.equals("drawOwnStatus"))
+                && calls(method(messenger, "drawOwnStatus")).stream().anyMatch(call -> call.name.equals("isSynchronizing")),
+                "the local profile shows outstanding sync separately from friends' presence");
         boolean dotSpacing = false;
         for (AbstractInsnNode instruction : method(messenger, "drawCenteredStatus").instructions) {
             if (instruction instanceof LdcInsnNode constant && Float.valueOf(7.0F).equals(constant.cst)) {
@@ -294,11 +335,11 @@ public final class GuiInteractionChecks {
         }
         check(!dotSpacing, "centered status labels do not reserve the removed dot's horizontal space");
         for (String name : List.of("renderCenter", "mouseClicked")) {
-            check(calls(method(messenger, name)).stream().anyMatch(call -> call.owner.equals(owner)
+            check(calls(method(view, name)).stream().anyMatch(call -> call.owner.equals(prefix + "Layout")
                             && call.name.equals("listBottom")),
                     "rendering and clicks share the same list viewport: " + name);
         }
-        MethodNode center = method(messenger, "renderCenter");
+        MethodNode center = method(view, "renderCenter");
         int onlineReads = 0;
         for (AbstractInsnNode instruction : center.instructions) {
             if (!(instruction instanceof MethodInsnNode call) || !call.name.equals("getOnlineCount")) continue;
@@ -308,7 +349,7 @@ public final class GuiInteractionChecks {
             for (AbstractInsnNode guard : center.instructions) {
                 if (center.instructions.indexOf(guard) >= readIndex) break;
                 if (!(guard instanceof FieldInsnNode field) || field.getOpcode() != Opcodes.GETSTATIC
-                        || !field.owner.equals(owner + "$Section") || !field.name.equals("GLOBAL")) continue;
+                        || !field.owner.equals(prefix + "Navigation$Section") || !field.name.equals("GLOBAL")) continue;
                 AbstractInsnNode branch = guard.getNext();
                 while (branch != null && branch.getOpcode() < 0) branch = branch.getNext();
                 globalGuard |= branch instanceof JumpInsnNode jump && jump.getOpcode() == Opcodes.IF_ACMPNE
@@ -320,7 +361,7 @@ public final class GuiInteractionChecks {
     }
 
     private static void messengerCardBounds() throws Exception {
-        ClassNode messenger = readClass("vorga/phazeclient/implement/menu/components/implement/other/MessengerViewComponent");
+        ClassNode messenger = readClass("vorga/phazeclient/implement/menu/components/implement/other/MessengerLayout");
         check(constant(messenger, "DIRECT_CARD_HEIGHT") == constant(messenger, "FRIEND_CARD_HEIGHT")
                         && constant(messenger, "DIRECT_CARD_HEIGHT") < 44.0F,
                 "direct-message cards are compact and match friend-card height");
@@ -417,86 +458,6 @@ public final class GuiInteractionChecks {
     private static float constant(ClassNode node, String name) {
         return ((Number) node.fields.stream().filter(field -> field.name.equals(name))
                 .findFirst().orElseThrow().value).floatValue();
-    }
-
-    public static long createStandardCursor(int shape) {
-        createdShapes.add(shape);
-        return shape;
-    }
-
-    public static void setCursor(long window, long cursor) {
-        check(window == 1L, "native cursor changes use the isolated test window");
-        appliedShapes.add((int) cursor);
-    }
-
-    private static final class CursorHarness {
-        private final Class<?> manager;
-        private final Object animations;
-        private final BooleanSetting dynamicCursor;
-        private final Method dynamicEnabled;
-        private final Map<String, Method> methods = new HashMap<>();
-
-        CursorHarness() throws Exception {
-            appliedShapes.clear();
-            createdShapes.clear();
-            OfflineClasses loader = new OfflineClasses();
-            ClassNode module = readClass(ANIMATIONS);
-            check(module.methods.stream().noneMatch(method -> method.name.equals("isEnabled")),
-                    "offline eligibility does not overwrite an Animations-specific implementation");
-            MethodNode eligibility = new MethodNode(Opcodes.ACC_PUBLIC, "isEnabled", "()Z", null, null);
-            eligibility.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
-            eligibility.instructions.add(new FieldInsnNode(Opcodes.GETFIELD,
-                    "vorga/phazeclient/api/feature/module/Module", "state", "Z"));
-            eligibility.instructions.add(new InsnNode(Opcodes.IRETURN));
-            module.methods.add(eligibility);
-            Class<?> animationClass = loader.define(module);
-            animations = animationClass.getMethod("getInstance").invoke(null);
-            dynamicCursor = (BooleanSetting) animationClass.getField("dynamicCursor").get(animations);
-            dynamicEnabled = animationClass.getMethod("isDynamicCursorEnabled");
-
-            ClassNode cursor = readClass(CURSOR);
-            MethodNode window = method(cursor, "windowHandle");
-            window.instructions.clear();
-            window.tryCatchBlocks.clear();
-            window.instructions.add(new InsnNode(Opcodes.LCONST_1));
-            window.instructions.add(new InsnNode(Opcodes.LRETURN));
-            for (MethodNode method : cursor.methods) {
-                for (MethodInsnNode call : calls(method)) {
-                    if (!call.owner.equals("org/lwjgl/glfw/GLFW")) continue;
-                    call.owner = CALLBACKS;
-                    call.name = switch (call.name) {
-                        case "glfwCreateStandardCursor" -> "createStandardCursor";
-                        case "glfwSetCursor" -> "setCursor";
-                        default -> throw new AssertionError("Unexpected native cursor call: " + call.name);
-                    };
-                }
-            }
-            manager = loader.define(cursor);
-            for (Method method : manager.getMethods()) methods.put(method.getName(), method);
-        }
-
-        void options(boolean moduleEnabled, boolean cursorEnabled) throws Exception {
-            animations.getClass().getField("state").setBoolean(animations, moduleEnabled);
-            dynamicCursor.setValue(cursorEnabled);
-        }
-
-        boolean enabled() throws Exception {
-            return (boolean) dynamicEnabled.invoke(animations);
-        }
-
-        void call(String name, Object... arguments) throws Exception {
-            methods.get(name).invoke(null, arguments);
-        }
-
-        Field field(String name) throws Exception {
-            Field field = manager.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        }
-
-        int intField(String name) throws Exception {
-            return field(name).getInt(null);
-        }
     }
 
     private static final class OfflineClasses extends ClassLoader {

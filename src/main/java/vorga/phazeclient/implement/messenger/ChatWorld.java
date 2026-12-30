@@ -2,8 +2,6 @@ package vorga.phazeclient.implement.messenger;
 
 import com.google.gson.JsonObject;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.screen.MessageScreen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.network.ServerAddress;
@@ -18,9 +16,7 @@ import vorga.phazeclient.base.util.MessengerPrefs;
 import vorga.phazeclient.base.util.MessengerService;
 import vorga.phazeclient.base.util.ServerUtil;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
+import java.util.Objects;
 
 public final class ChatWorld {
     private static final long TEAMMATE_REFRESH_TICKS = 30L * 20L;
@@ -28,11 +24,16 @@ public final class ChatWorld {
     public static final int PING_COLOR = 0xFFFFD166;
     public static final int ADMIN_PING_COLOR = 0xFFFF4F4F;
 
-    public record Point(String serverKey, String realm, String dimension, int x, int y, int z) {}
+    public record Point(String serverKey, String realm, String dimension, int x, int y, int z) {
+        public boolean matchesWorld(String key, String currentRealm) {
+            return serverKey != null && serverKey.equals(key) && Objects.equals(realm, currentRealm);
+        }
+    }
 
     private static volatile Point lastDeath;
     private static boolean wasDead;
     private static long ticks;
+    private static String teammateWorld;
     private static String cachedHost;
     private static String cachedKey;
     private static String cachedRealmHost;
@@ -43,7 +44,7 @@ public final class ChatWorld {
     }
 
     public static String serverKey() {
-        String host = ServerUtil.getCurrentServerHost();
+        String host = ServerUtil.currentEndpoint().worldAddress();
         if (host == null || host.isBlank()) return null;
         if (host.equals(cachedHost)) return cachedKey;
         String key = keyOf(host);
@@ -54,17 +55,7 @@ public final class ChatWorld {
     }
 
     public static String keyOf(String host) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(("phaze-server-v1:" + host).getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception unavailable) {
-            return null;
-        }
-    }
-
-    public static String nameableHost() {
-        String host = ServerUtil.getCurrentServerHost();
-        return host != null && host.length() <= 253 && MessengerService.HOST.matcher(host).matches() ? host : null;
+        return MessengerWorldKeys.keyOf(host);
     }
 
     public static String realm() {
@@ -85,6 +76,14 @@ public final class ChatWorld {
         return key;
     }
 
+    /** Pre-port split keys are meaningful only for unambiguous DNS names and IPv4. */
+    public static String legacyWorldKey() {
+        var endpoint = ServerUtil.currentEndpoint();
+        if (endpoint.host().equals(endpoint.worldAddress()) || endpoint.host().contains(":")) return null;
+        String realm = realm();
+        return keyOf(realm == null ? endpoint.host() : endpoint.host() + "#" + realm);
+    }
+
     public static String serverLabel() {
         return label(nameableHost(), realm());
     }
@@ -92,6 +91,11 @@ public final class ChatWorld {
     public static String label(String host, String realm) {
         if (host == null) return realm;
         return realm == null ? host : host + " · " + realm;
+    }
+
+    public static String nameableHost() {
+        String host = ServerUtil.currentEndpoint().worldAddress();
+        return host != null && host.length() <= 253 && MessengerPayloads.HOST.matcher(host).matches() ? host : null;
     }
 
     public static String dimension() {
@@ -118,7 +122,7 @@ public final class ChatWorld {
 
     public static Point lastDeath() {
         Point death = lastDeath;
-        return death != null && death.serverKey().equals(serverKey()) ? death : null;
+        return death != null && death.matchesWorld(serverKey(), realm()) ? death : null;
     }
 
     public static boolean isHere(String serverKey, String dimension) {
@@ -141,10 +145,10 @@ public final class ChatWorld {
         object.addProperty("x", point.x());
         object.addProperty("y", point.y());
         object.addProperty("z", point.z());
-        if (server != null && MessengerService.HOST.matcher(server).matches() && point.serverKey().equals(keyOf(server))) {
+        if (server != null && MessengerPayloads.HOST.matcher(server).matches() && point.serverKey().equals(keyOf(server))) {
             object.addProperty("server", server);
         }
-        if (AnarchyDetector.isValidLabel(point.realm())) object.addProperty("realm", point.realm());
+        if (MessengerWorldKeys.isValidLabel(point.realm())) object.addProperty("realm", point.realm());
         if (color >= 0) object.addProperty("color", color & 0xFFFFFF);
         if (display >= 0) object.addProperty("display", display & 15);
         return object;
@@ -157,6 +161,8 @@ public final class ChatWorld {
             boolean dead = client.player.isDead() || client.player.getHealth() <= 0.0F;
             if (dead && !wasDead) lastDeath = here();
             wasDead = dead;
+        } else {
+            wasDead = false;
         }
 
         MessengerService service = MessengerService.getInstance();
@@ -164,10 +170,13 @@ public final class ChatWorld {
                 && !(client.currentScreen instanceof vorga.phazeclient.implement.menu.MenuScreen)) {
             service.selectConversation(null);
         }
-        boolean onServer = client.world != null && serverKey() != null;
-        if (!onServer || !MessengerPrefs.get().highlightTeammates()) {
-            if (!service.getTeammates().isEmpty()) service.clearTeammates();
-        } else if (ticks % TEAMMATE_REFRESH_TICKS == 1L) {
+        String world = client.world != null && MessengerPrefs.get().highlightTeammates() ? worldKey() : null;
+        if (!Objects.equals(teammateWorld, world)) {
+            // An empty visible list can still have a request in flight for the previous realm.
+            teammateWorld = world;
+            service.clearTeammates();
+        }
+        if (world != null && ticks % TEAMMATE_REFRESH_TICKS == 1L) {
             service.refreshTeammatesAsync();
         }
 
@@ -194,8 +203,7 @@ public final class ChatWorld {
             if (client.world != null) {
                 boolean singleplayer = client.isInSingleplayer();
                 client.world.disconnect();
-                if (singleplayer) client.disconnect(new MessageScreen(Text.translatable("menu.savingLevel")));
-                else client.disconnect();
+                client.disconnect();
             }
             ServerInfo info = new ServerInfo(name == null ? address : name, address, ServerInfo.ServerType.OTHER);
             ConnectScreen.connect(new TitleScreen(), client, ServerAddress.parse(address), info, false, null);

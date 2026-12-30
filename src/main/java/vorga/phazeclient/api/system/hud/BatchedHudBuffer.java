@@ -1,5 +1,6 @@
 package vorga.phazeclient.api.system.hud;
 
+import vorga.phazeclient.api.system.render.FramebufferDisposal;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
@@ -14,8 +15,10 @@ public final class BatchedHudBuffer {
     private SimpleFramebuffer fbo;
     private int lastWidth = -1;
     private int lastHeight = -1;
-    private final HudAnimationRefreshClock refreshClock = new HudAnimationRefreshClock(30);
+    private final HudAnimationRefreshClock refreshClock = new HudAnimationRefreshClock();
     private boolean dirty = true;
+    private boolean eventDriven;
+    private java.util.List<HudBlurPlanner.Rect> blitRegions;
     private boolean hasContent = false;
     private int targetFps = 30;
     private Framebuffer realMainFramebuffer;
@@ -26,12 +29,24 @@ public final class BatchedHudBuffer {
 
     public void setTargetFps(int fps) {
         this.targetFps = Math.max(1, Math.min(360, fps));
-        refreshClock.setFps(this.targetFps);
+
     }
 
     public int getTargetFps() {
         return targetFps;
     }
+
+    public void setEventDriven(boolean value) {
+        if (eventDriven == value) return;
+        eventDriven = value;
+        if (!value) refreshClock.reset();
+    }
+
+    public void discardContent() {
+        hasContent = false; blitRegions = null; eventDriven = false; refreshClock.reset(); dirty = true;
+    }
+
+    public void setBlitRegions(java.util.List<HudBlurPlanner.Rect> regions) { blitRegions = regions; }
 
     public void invalidate() {
         dirty = true;
@@ -49,7 +64,9 @@ public final class BatchedHudBuffer {
         return realMainFramebuffer;
     }
 
-    public boolean shouldRefresh(boolean force) {
+    public boolean shouldRefresh(boolean force) { return shouldRefresh(force, System.nanoTime()); }
+
+    public boolean shouldRefresh(boolean force, long frameNanos) {
         MinecraftClient client = MinecraftClient.getInstance();
         boolean resized = client != null && client.getWindow() != null
                 && (lastWidth != client.getWindow().getFramebufferWidth()
@@ -57,7 +74,7 @@ public final class BatchedHudBuffer {
         if (force || dirty || !hasContent || resized) {
             return true;
         }
-        return refreshClock.due(System.nanoTime());
+        return !eventDriven && refreshClock.due(frameNanos);
     }
 
     public boolean ensureFramebuffer() {
@@ -81,7 +98,7 @@ public final class BatchedHudBuffer {
             if (fbo != null) {
                 SimpleFramebuffer old = fbo;
                 fbo = null;
-                old.delete();
+                FramebufferDisposal.delete(old);
             }
             fbo = new SimpleFramebuffer(w, h, true);
             fbo.setTexFilter(GL11C.GL_NEAREST);
@@ -93,11 +110,14 @@ public final class BatchedHudBuffer {
         return true;
     }
 
+    public void beginCapture(long frameNanos) { beginCapture(); }
+
     public void beginCapture() {
         openCapture();
     }
 
     public HudCapture openCapture() {
+        if (capture != null && capture.isClosed()) { capture = null; dirty = true; hasContent = false; }
         if (capture != null) throw new IllegalStateException("HUD capture already open");
         BatchedRectangle.flushIfBatching();
         Render2DState state = Render2DState.capture();
@@ -141,6 +161,12 @@ public final class BatchedHudBuffer {
         HudBuffer.activateCaptureTarget(fbo);
     }
 
+    public void endCapture(boolean successful) {
+        if (successful) endCapture(); else abortCapture();
+    }
+
+    public boolean isCaptureActive() { return capture != null && !capture.isClosed(); }
+
     public void endCapture() {
         if (capture == null) return;
         capture.commit();
@@ -151,8 +177,13 @@ public final class BatchedHudBuffer {
         if (capture != null) capture.abort();
     }
 
+    public void blit(net.minecraft.client.gui.DrawContext context) {
+        if (context != null) context.draw();
+        blit();
+    }
+
     public void blit() {
-        if (fbo != null && hasContent) HudBlit.draw(fbo);
+        if (fbo != null && hasContent) HudBlit.drawRegions(fbo, blitRegions);
     }
 
     public void cleanup() {
@@ -166,7 +197,7 @@ public final class BatchedHudBuffer {
         if (fbo != null) {
             SimpleFramebuffer target = fbo;
             fbo = null;
-            target.delete();
+            FramebufferDisposal.delete(target);
         }
     }
 }

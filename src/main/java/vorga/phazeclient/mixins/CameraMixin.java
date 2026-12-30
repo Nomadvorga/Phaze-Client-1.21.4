@@ -7,7 +7,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.world.BlockView;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -17,10 +17,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.FreeLook;
-import vorga.phazeclient.implement.features.modules.other.NoFluid;
-import vorga.phazeclient.implement.features.modules.other.SmoothCamera;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.camera.FreeLook;
+import vorga.phazeclient.implement.features.modules.graphics.NoFluid;
+import vorga.phazeclient.implement.features.modules.camera.SmoothCamera;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -137,7 +137,9 @@ public abstract class CameraMixin {
         animations.tickSmoothF5(mc.options.getPerspective());
     }
 
-    @ModifyVariable(method = "update", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    // Pin the overload containing thirdPerson and inverseView in that order.
+    @ModifyVariable(method = "update(Lnet/minecraft/world/BlockView;Lnet/minecraft/entity/Entity;ZZF)V",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private boolean phaze$forceThirdPersonDuringSlide(boolean thirdPerson) {
         Animations animations = Animations.getInstance();
         if (animations == null || !animations.isSmoothF5Enabled()) {
@@ -176,7 +178,7 @@ public abstract class CameraMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/entity/Entity;getStandingEyeHeight()F"
             )
-    )
+    , require = 1)
     private float phaze$oldSneakEyeHeight(Entity entity) {
         OldAnimations oldAnim = OldAnimations.getInstance();
         if (oldAnim != null && oldAnim.isEnabled() && oldAnim.oldSneak.isValue()) {

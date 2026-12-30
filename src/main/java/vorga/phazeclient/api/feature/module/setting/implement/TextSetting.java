@@ -26,8 +26,12 @@ public class TextSetting extends Setting {
     private int max = Integer.MAX_VALUE;
     private Consumer<String> onChangeCallback;
 
-    public TextSetting(String name, String description) {
-        super(name, description);
+    public TextSetting(String configId, String description) {
+        this(configId, configId, description);
+    }
+
+    public TextSetting(String configId, String label, String description) {
+        super(configId, label, description);
     }
 
     public TextSetting visible(Supplier<Boolean> visible) {
@@ -48,10 +52,10 @@ public class TextSetting extends Setting {
         if (defaultText == null) {
             defaultText = text;
         }
-        boolean changed = this.text == null ? text != null : !this.text.equals(text);
+        if (java.util.Objects.equals(this.text, text)) return this;
         this.text = text;
         notifyChange();
-        if (changed && onChangeCallback != null) {
+        if (onChangeCallback != null) {
             onChangeCallback.accept(text);
         }
         return this;
@@ -71,6 +75,7 @@ public class TextSetting extends Setting {
     @Override
     public void reset() {
         if (defaultText != null) {
+
             setText(defaultText);
         }
     }

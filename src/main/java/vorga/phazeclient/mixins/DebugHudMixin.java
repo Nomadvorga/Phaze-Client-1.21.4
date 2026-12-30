@@ -8,10 +8,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.BetterF3;
-import vorga.phazeclient.implement.features.modules.other.BetterF3Renderer;
-import vorga.phazeclient.implement.features.modules.other.FakeFps;
-import vorga.phazeclient.implement.features.modules.other.StreamerMode;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3Renderer;
+import vorga.phazeclient.implement.features.modules.overlay.FakeFps;
+import vorga.phazeclient.implement.features.modules.chat.StreamerMode;
 
 import java.util.ArrayList;
 import java.util.List;

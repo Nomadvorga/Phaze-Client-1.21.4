@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
+import vorga.phazeclient.implement.features.modules.camera.Zoom;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
 @Mixin(MinecraftClient.class)
@@ -30,7 +30,8 @@ public class ScreenOpenMixin {
         return screen;
     }
 
-    @ModifyVariable(method = "setScreen", at = @At(value = "STORE"), ordinal = 0)
+    // Vanilla writes the generated screen back into its argument. Ignore any other local of type Screen.
+    @ModifyVariable(method = "setScreen(Lnet/minecraft/client/gui/screen/Screen;)V", at = @At("STORE"), argsOnly = true)
     private Screen phaze$replaceGeneratedTitleScreen(Screen screen) {
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return screen;

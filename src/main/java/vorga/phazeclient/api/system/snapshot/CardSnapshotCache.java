@@ -23,6 +23,7 @@ import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.GL40C;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.api.system.draw.GuiProjection;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.hud.Render2DState;
@@ -57,6 +58,7 @@ public final class CardSnapshotCache {
         Snapshot snapshot;
         float savedTargetHeight;
         Render2DState renderState;
+        GuiProjection.TargetSize targetSize;
     }
 
     private static final class FramebufferState implements AutoCloseable {
@@ -99,7 +101,7 @@ public final class CardSnapshotCache {
             }
             try (FramebufferState ignored = new FramebufferState()) {
                 if (snap.fbo != null) {
-                    snap.fbo.delete();
+                    vorga.phazeclient.api.system.render.FramebufferDisposal.delete(snap.fbo);
                     snap.fbo = null;
                 }
                 snap.populated = false;
@@ -116,12 +118,12 @@ public final class CardSnapshotCache {
     public static void invalidate(Object key) {
         Snapshot snap = CACHE.get(key);
         if (active != null && active.snapshot == snap) {
-            throw new IllegalStateException("Cannot delete an active snapshot");
+            endCapture(false);
         }
         CACHE.remove(key);
         if (snap != null && snap.fbo != null) {
             try (FramebufferState ignored = new FramebufferState()) {
-                snap.fbo.delete();
+                vorga.phazeclient.api.system.render.FramebufferDisposal.delete(snap.fbo);
                 snap.fbo = null;
                 snap.populated = false;
             }
@@ -136,7 +138,7 @@ public final class CardSnapshotCache {
         try (FramebufferState ignored = new FramebufferState()) {
             for (Snapshot s : snapshots) {
                 if (s.fbo != null) {
-                    s.fbo.delete();
+                    vorga.phazeclient.api.system.render.FramebufferDisposal.delete(s.fbo);
                     s.fbo = null;
                     s.populated = false;
                 }
@@ -163,6 +165,7 @@ public final class CardSnapshotCache {
         active = s;
         snapshot.populated = false;
         try {
+            s.targetSize = GuiProjection.targetSize(widthGui, heightGui);
             RenderSystem.disableScissor();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             snapshot.fbo.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
@@ -196,8 +199,12 @@ public final class CardSnapshotCache {
 
         boolean flushed = false;
         try {
-            BatchedRectangle.flushIfBatching();
-            flushed = true;
+            if (completed) {
+                BatchedRectangle.flushIfBatching();
+                flushed = true;
+            } else {
+                BatchedRectangle.discardPending();
+            }
         } finally {
             try {
                 BatchedRectangle.restoreRenderTargetFbHeight(s.savedTargetHeight);
@@ -209,7 +216,11 @@ public final class CardSnapshotCache {
     }
 
     private static void restoreCaptureState(CaptureState s) {
-        s.renderState.close();
+        try {
+            if (s.targetSize != null) s.targetSize.close();
+        } finally {
+            s.renderState.close();
+        }
     }
 
     public static Framebuffer getActiveCaptureFramebuffer() {

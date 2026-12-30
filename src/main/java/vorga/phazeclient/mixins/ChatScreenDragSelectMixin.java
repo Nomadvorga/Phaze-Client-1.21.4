@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenDragSelectMixin {
@@ -18,7 +18,6 @@ public abstract class ChatScreenDragSelectMixin {
     private void phaze$armChatDrag(double mouseX, double mouseY, int button,
                                    CallbackInfoReturnable<Boolean> cir) {
         if (button != 0) return;
-        if (!Animations.getInstance().isComfortableTextSelectionEnabled()) return;
         if (chatField == null) return;
 
         int x = chatField.getX();

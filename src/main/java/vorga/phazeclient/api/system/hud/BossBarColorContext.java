@@ -2,9 +2,7 @@ package vorga.phazeclient.api.system.hud;
 
 public final class BossBarColorContext {
     private static int tint = 0xFFFFFFFF;
-
-    private BossBarColorContext() {
-    }
+    private BossBarColorContext() {}
 
     public static int setTint(int color) {
         int previous = tint;

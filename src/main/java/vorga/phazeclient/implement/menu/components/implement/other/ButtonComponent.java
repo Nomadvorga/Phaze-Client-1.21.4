@@ -1,5 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.client.gui.DrawContext;
@@ -50,7 +53,7 @@ public class ButtonComponent extends AbstractComponent {
         matrix.translate(centerX, centerY, 0.0F);
         matrix.scale(scale, scale, 1.0F);
         matrix.translate(-centerX, -centerY, 0.0F);
-        Matrix4f positionMatrix = matrix.peek().getPositionMatrix();
+        Matrix4f positionMatrix = GuiMatrix.mat4(matrix);
 
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(3.4F)

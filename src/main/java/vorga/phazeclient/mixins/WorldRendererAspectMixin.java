@@ -5,7 +5,7 @@ import net.minecraft.client.render.WorldRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
 
 @Mixin(WorldRenderer.class)
 public abstract class WorldRendererAspectMixin {

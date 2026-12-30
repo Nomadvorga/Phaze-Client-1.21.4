@@ -24,9 +24,7 @@ public final class FullLogRuntime {
     private static final Map<Setting, String> SETTING_VALUES = new IdentityHashMap<>();
     private static boolean active;
     private static Object lastWorld;
-    private static long tick;
-    private static long nextPlayerSample;
-    private static long nextCrosshairSample;
+    private static long tick, nextPlayerSample, nextCrosshairSample;
 
     private FullLogRuntime() {}
 
@@ -35,6 +33,7 @@ public final class FullLogRuntime {
             FullLog.stopAsync();
             FullLogConsole.detach();
             active = false;
+            lastWorld = null;
             SETTING_VALUES.clear();
             return;
         }
@@ -84,13 +83,12 @@ public final class FullLogRuntime {
         if (!FullLog.isEnabled()) return;
         String value = settingValue(setting);
         String previous = SETTING_VALUES.put(setting, value);
-        FullLog.event("SETTING", "setting:" + setting.getModuleContext() + '/' + setting.getRawName(), "module=" + setting.getModuleContext() + " name=" + setting.getRawName()
+        FullLog.event("SETTING", "setting:" + setting.getModuleContext() + '/' + setting.getConfigId(), "module=" + setting.getModuleContext() + " name=" + setting.getConfigId()
                 + " old=" + previous + " new=" + value);
     }
 
     private static synchronized void snapshotSetting(Setting setting) {
-        String value = settingValue(setting);
-        SETTING_VALUES.put(setting, value);
+        SETTING_VALUES.put(setting, settingValue(setting));
         if (setting instanceof GroupSetting group) {
             for (Setting child : group.getSubSettings()) snapshotSetting(child);
         } else if (setting instanceof MultiColorSetting colors) {
@@ -142,9 +140,7 @@ public final class FullLogRuntime {
                     + " selectedSlot=" + player.getInventory().selectedSlot
                     + " mainHand=" + item(player.getMainHandStack()) + " offHand=" + item(player.getOffHandStack()));
             crosshair(client);
-        } catch (RuntimeException error) {
-            FullLog.error("PLAYER_DIAGNOSTICS", error);
-        }
+        } catch (RuntimeException error) { FullLog.error("PLAYER_DIAGNOSTICS", error); }
     }
 
     public static void crosshair(MinecraftClient client) {
@@ -157,10 +153,8 @@ public final class FullLogRuntime {
 
     public static String target(HitResult hit) {
         if (hit == null) return "target=null";
-        if (hit instanceof BlockHitResult block) {
-            return "target=BLOCK " + block(block.getBlockPos()) + " side=" + block.getSide()
-                    + " hit=" + block.getPos() + " inside=" + block.isInsideBlock();
-        }
+        if (hit instanceof BlockHitResult block) return "target=BLOCK " + block(block.getBlockPos()) + " side=" + block.getSide()
+                + " hit=" + block.getPos() + " inside=" + block.isInsideBlock();
         if (hit instanceof EntityHitResult entity) return "target=ENTITY " + entity(entity.getEntity()) + " hit=" + hit.getPos();
         return "target=" + hit.getType() + " hit=" + hit.getPos();
     }

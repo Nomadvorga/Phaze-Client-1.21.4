@@ -26,10 +26,10 @@ import vorga.phazeclient.api.system.hud.HudBuffer;
 import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
 import vorga.phazeclient.implement.features.modules.hud.ReachHud;
-import vorga.phazeclient.implement.features.modules.other.FakeFps;
-import vorga.phazeclient.implement.features.modules.other.FastExp;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
+import vorga.phazeclient.implement.features.modules.overlay.FakeFps;
+import vorga.phazeclient.implement.features.modules.inventory.FastExp;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
 @Mixin(MinecraftClient.class)
@@ -148,8 +148,13 @@ public abstract class MinecraftClientMixin {
         return result;
     }
 
-    @Inject(method = "getFramebuffer", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getFramebuffer", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$redirectFramebufferToBatchCapture(CallbackInfoReturnable<Framebuffer> cir) {
+        Framebuffer preview = vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.activePreviewFramebuffer();
+        if (preview != null) {
+            cir.setReturnValue(preview);
+            return;
+        }
         Framebuffer snapshot = CardSnapshotCache.getActiveCaptureFramebuffer();
         if (snapshot != null) {
             cir.setReturnValue(snapshot);

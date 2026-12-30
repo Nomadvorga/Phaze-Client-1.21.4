@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.window;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
 import net.minecraft.client.gui.DrawContext;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
@@ -31,6 +30,10 @@ public abstract class AbstractWindow extends AbstractComponent {
         return this;
     }
 
+    public void fitToViewport() {
+        x = vorga.phazeclient.implement.menu.MenuScreen.INSTANCE.clampOverlayX(x, width);
+        y = vorga.phazeclient.implement.menu.MenuScreen.INSTANCE.clampOverlayY(y, height);
+    }
     @Override
     public AbstractWindow size(float width, float height) {
         this.width = width;
@@ -55,36 +58,30 @@ public abstract class AbstractWindow extends AbstractComponent {
         }
         return false;
     }
-    
-    public void fitToViewport() {
-        x = MenuScreen.INSTANCE.clampOverlayX(x, width);
-        y = MenuScreen.INSTANCE.clampOverlayY(y, height);
-    }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         if (dragging && draggable && mouseX != INACTIVE_MOUSE && mouseY != INACTIVE_MOUSE) {
             x = mouseX + dragX;
             y = mouseY + dragY;
-            fitToViewport();
         }
+        fitToViewport();
 
         float scale = scaleAnimation.getOutputFloat();
         float alpha = alphaAnimation.getOutputFloat();
-        context.draw();
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, 0.0F, 280.0F);
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        MathUtil.scale(context.getMatrices(), x + width / 2, y + height / 2, scale, () -> {
-            this.globalAlpha = alpha;
-            drawWindow(context, mouseX, mouseY, delta);
-        });
+
         BatchedRectangle.flushIfBatching();
         context.draw();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        context.getMatrices().pop();
+        context.getMatrices().push();
+        try {
+            MathUtil.scale(context.getMatrices(), x + width / 2, y + height / 2, scale, () -> {
+                this.globalAlpha = alpha;
+                drawWindow(context, mouseX, mouseY, delta);
+            });
+            BatchedRectangle.flushIfBatching();
+        } finally {
+            context.getMatrices().pop();
+        }
     }
 
     protected abstract void drawWindow(DrawContext context, int mouseX, int mouseY, float delta);

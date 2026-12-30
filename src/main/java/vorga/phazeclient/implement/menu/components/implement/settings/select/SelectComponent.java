@@ -1,23 +1,29 @@
 package vorga.phazeclient.implement.menu.components.implement.settings.select;
 
+import net.minecraft.client.util.math.MatrixStack;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
+import vorga.phazeclient.api.system.font.Fonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
-import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.render.ScissorManager;
 import vorga.phazeclient.core.Main;
+import vorga.phazeclient.base.util.other.StringUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
+import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.ResetIconComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabel;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabelState;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 
 import java.util.List;
@@ -31,7 +37,7 @@ public class SelectComponent extends AbstractSettingComponent {
     private static final float SELECT_BOX_MAX_WIDTH = 118.0F;
     private static final float SELECT_BOX_RIGHT_MARGIN = 8.0F;
     private static final float ARROW_HIT_WIDTH = 14.0F;
-    private static final float ARROW_TEXT_SIZE = 7.0F;
+    private static final float ARROW_HEIGHT = 5.5F;
     private static final float SLIDE_OFFSET = 6.0F;
     private static final int TRANSITION_MS = 150;
     private static final int HOVER_MS = 120;
@@ -88,14 +94,13 @@ public class SelectComponent extends AbstractSettingComponent {
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
 
         renderSettingCard(context, 0.0f, hoverProgress);
-        renderArrowSelector(matrices, mouseX, mouseY);
+        renderArrowSelector(context, mouseX, mouseY);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(matrices);
+        resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(context);
 
         float textX = x + 10 + animatedTextOffset;
         label.renderMsdf(matrices, setting.getLocalizedName(), LABEL_TEXT_SIZE, textX,
-                y + (height - LABEL_TEXT_SIZE) / 2.0F + 1.1F,
-                selectedBoxX - 8.0F, y, height, primaryText());
+                y + (height - LABEL_TEXT_SIZE) / 2 + 1.1F, selectedBoxX - 8, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
         valueLabel.updateHover(label.state().isHovered());
     }
@@ -133,11 +138,12 @@ public class SelectComponent extends AbstractSettingComponent {
         return MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
     }
 
-    private void renderArrowSelector(MatrixStack matrices, int mouseX, int mouseY) {
+    private void renderArrowSelector(DrawContext context, int mouseX, int mouseY) {
+        MatrixStack matrices = context.getMatrices();
         float boxX = selectedBoxX();
         float boxY = selectedBoxY();
         float boxWidth = selectedBoxWidth();
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+        Matrix4f positionMatrix = GuiMatrix.mat4(matrices);
 
         rectangle.render(ShapeProperties.create(matrices, boxX, boxY, boxWidth, SELECT_BOX_HEIGHT)
                 .round(2).softness(1.1F).thickness(1.1F)
@@ -153,16 +159,6 @@ public class SelectComponent extends AbstractSettingComponent {
         float leftProgress = leftHoverAnimation.getOutputFloat();
         float leftAlpha = (0.7F + 0.3F * leftProgress) * currentAlpha;
         int leftColor = MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, leftAlpha);
-        MsdfRenderer.renderText(
-                MsdfFonts.bold(),
-                "<",
-                ARROW_TEXT_SIZE,
-                leftColor,
-                positionMatrix,
-                boxX + 4.0F,
-                MenuStyle.centerMsdfTextY(ARROW_TEXT_SIZE, boxY, SELECT_BOX_HEIGHT),
-                0.0F
-        );
 
         boolean rightHovered = MathUtil.isHovered(mouseX, mouseY, boxX + boxWidth - ARROW_HIT_WIDTH, boxY, ARROW_HIT_WIDTH, SELECT_BOX_HEIGHT);
         if (rightHovered) {
@@ -172,26 +168,17 @@ public class SelectComponent extends AbstractSettingComponent {
         float rightProgress = rightHoverAnimation.getOutputFloat();
         float rightAlpha = (0.7F + 0.3F * rightProgress) * currentAlpha;
         int rightColor = MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, rightAlpha);
-        float rightArrowWidth = MsdfFonts.bold().getWidth(">", ARROW_TEXT_SIZE);
-        MsdfRenderer.renderText(
-                MsdfFonts.bold(),
-                ">",
-                ARROW_TEXT_SIZE,
-                rightColor,
-                positionMatrix,
-                boxX + boxWidth - 4.0F - rightArrowWidth,
-                MenuStyle.centerMsdfTextY(ARROW_TEXT_SIZE, boxY, SELECT_BOX_HEIGHT),
-                0.0F
-        );
+        UiMsdfIconAtlas.renderSelectorArrows(context, boxX + ARROW_HIT_WIDTH / 2,
+                boxX + boxWidth - ARROW_HIT_WIDTH / 2, boxY + SELECT_BOX_HEIGHT / 2,
+                ARROW_HEIGHT, leftColor, rightColor);
 
         float progress = transitionAnimation.getOutputFloat();
         float textAreaX = boxX + ARROW_HIT_WIDTH;
         float textAreaWidth = boxWidth - ARROW_HIT_WIDTH * 2;
         float textY = MenuStyle.centerMsdfTextY(VALUE_TEXT_SIZE, boxY, SELECT_BOX_HEIGHT);
 
-        String selectedName = setting.getSelected();
-        String selectedDisplay = Lang.translate(selectedName);
-        String previousDisplay = previousValue == null ? null : Lang.translate(previousValue);
+        String selectedDisplay = setting.getSelectedLocalized();
+        String previousDisplay = previousValue == null ? null : setting.getOptionLabel(previousValue);
 
         if (previousValue != null && progress < 1.0F) {
             ScissorManager scissor = Main.getInstance().getScissorManager();
@@ -250,6 +237,27 @@ public class SelectComponent extends AbstractSettingComponent {
         setting.setSelected(list.get(newIndex));
     }
 
+    private void renderLabelText(MatrixStack matrices, String wrapped, float textX, int color) {
+        String[] lines = wrapped.split("\n");
+        float lineHeight = LABEL_TEXT_SIZE + 1.5F;
+        float totalHeight = lines.length == 0 ? LABEL_TEXT_SIZE : lines.length * lineHeight - 1.5F;
+        float startY = y + (height - totalHeight) / 2.0F + 0.6F + 0.5F;
+
+        for (String line : lines) {
+            MsdfRenderer.renderText(
+                    MsdfFonts.bold(),
+                    line,
+                    LABEL_TEXT_SIZE,
+                    color,
+                    GuiMatrix.mat4(matrices),
+                    textX,
+                    startY,
+                    0.0F
+            );
+            startY += lineHeight;
+        }
+    }
+
     public void renderTooltips(DrawContext context) {
     }
 
@@ -258,7 +266,7 @@ public class SelectComponent extends AbstractSettingComponent {
     }
 
     private float selectedBoxWidth() {
-        return Math.min(SELECT_BOX_MAX_WIDTH, Math.max(SELECT_BOX_MIN_WIDTH, width * 0.42F));
+        return Math.min(SELECT_BOX_MAX_WIDTH, Math.max(halfHudRow ? 68.0F : SELECT_BOX_MIN_WIDTH, width * 0.42F));
     }
 
     private float selectedBoxX() {

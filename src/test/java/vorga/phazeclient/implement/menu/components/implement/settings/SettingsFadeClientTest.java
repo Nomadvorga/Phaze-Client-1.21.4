@@ -1,14 +1,15 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+import net.minecraft.text.Text;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -214,11 +215,10 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
             check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": real MSDF shader required");
             context.fill(0, 0, width, height, 0xFF000000);
             context.draw();
-            float[] shaderColor = RenderSystem.getShaderColor().clone();
-            MatrixStack matrices = context.getMatrices();
+            GuiBatch.flush();
+            net.minecraft.client.util.math.MatrixStack matrices = context.getMatrices();
             matrices.push();
             try {
-                RenderSystem.setShaderColor(1, 1, 1, 1);
                 double guiScale = client.getWindow().getScaleFactor();
                 int scale = (int) guiScale;
                 check(scale >= 1 && Math.abs(guiScale - scale) < 0.0001,
@@ -243,24 +243,23 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 check(label.state().isOverflowing(), "fixture text must overflow");
                 float textX = testCase.route() == Route.DIRECT ? -8 : testCase.tail() ? -label.state().getOverflow() : 0;
                 if (reference) {
-                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.peek().getPositionMatrix(), textX, TEXT_Y, 0);
+                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, GuiMatrix.mat4(matrices), textX, TEXT_Y, 0);
                 } else {
                     renderFaded(context, textX, labelWidth, labelHeight, scale, now);
                 }
 
-                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.peek().getPositionMatrix(),
+                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, GuiMatrix.mat4(matrices),
                         0, TEXT_Y + PLAIN_STEP / PIXEL_SCALE, 0);
                 check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": drawing did not trigger fallback");
             } finally {
                 matrices.pop();
-                RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
 
         private void renderFaded(DrawContext context, float textX, float labelWidth, float labelHeight,
                                  int guiScale, long now) {
-            MatrixStack matrices = context.getMatrices();
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
+            net.minecraft.client.util.math.MatrixStack matrices = context.getMatrices();
+            Matrix4f matrix = GuiMatrix.mat4(matrices);
             ScissorManager scissor = Main.getInstance().getScissorManager();
             if (testCase.parent()) {
                 scissor.push(new Matrix4f(), parent.left() / (float) guiScale, parent.top() / (float) guiScale,
@@ -293,7 +292,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 }
                 if (testCase.parent()) {
                     context.fill(-2, 0, 0, 3, 0xFFFF00FF);
-                    context.draw();
+                    GuiBatch.flush();
                 }
             } finally {
                 if (testCase.parent()) scissor.pop();

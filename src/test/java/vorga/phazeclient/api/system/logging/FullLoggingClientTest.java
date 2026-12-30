@@ -10,11 +10,13 @@ import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.Difficulty;
-import vorga.phazeclient.implement.features.modules.client.Settings;
-import vorga.phazeclient.implement.features.modules.hud.FpsHud;
-import vorga.phazeclient.implement.menu.MenuScreen;
-import vorga.phazeclient.implement.menu.MainMenuScreen;
+import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.implement.features.modules.client.Theme;
+import vorga.phazeclient.implement.features.modules.hud.FpsHud;
+import vorga.phazeclient.implement.menu.MainMenuScreen;
+import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.implement.settings.CheckboxComponent;
 
 import java.nio.file.Files;
@@ -26,16 +28,15 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         Path logs = context.computeOnClient(client -> client.runDirectory.toPath().resolve("Phaze/logs"));
         SavedState saved = context.computeOnClient(client -> new SavedState(
-                Settings.getInstance().fullLogs.isValue(), Settings.getInstance().hideAllOtherCosmetics.isValue(),
+                fullLogs().isValue(), Theme.getInstance().hideAllOtherCosmetics.isValue(),
                 FpsHud.getInstance().getHudX(), FpsHud.getInstance().getHudY()));
-        try {
-            runChecks(context, logs);
-        } finally {
+        try { runChecks(context, logs); }
+        finally {
             context.runOnClient(client -> {
-                Settings.getInstance().hideAllOtherCosmetics.setValue(saved.cosmetics());
+                Theme.getInstance().hideAllOtherCosmetics.setValue(saved.cosmetics());
                 FpsHud.getInstance().setHudX(saved.hudX());
                 FpsHud.getInstance().setHudY(saved.hudY());
-                Settings.getInstance().fullLogs.setValue(saved.logging());
+                fullLogs().setValue(saved.logging());
                 MenuScreen.INSTANCE.closeModuleDetail();
                 client.setScreen(new TitleScreen());
             });
@@ -44,53 +45,42 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         System.out.println("Full logging client checks PASSED");
     }
 
+    private static BooleanSetting fullLogs() {
+        return Theme.getInstance().settings().stream().filter(setting -> setting.getRawName().equals("Full Logs"))
+                .map(BooleanSetting.class::cast).findFirst().orElseThrow(() -> new AssertionError("Full Logs setting must be registered"));
+    }
+
     private static void runChecks(ClientGameTestContext context, Path logs) {
         String marker = "SMOKE_SESSION_" + java.util.UUID.randomUUID();
         var previousLogs = new java.util.HashSet<Path>();
         if (Files.isDirectory(logs)) {
-            try (var files = Files.list(logs)) {
-                files.forEach(previousLogs::add);
-            } catch (java.io.IOException error) {
-                throw new AssertionError("Could not list previous full log files", error);
-            }
+            try (var files = Files.list(logs)) { files.forEach(previousLogs::add); }
+            catch (java.io.IOException error) { throw new AssertionError("Could not list prior full logs", error); }
         }
         context.runOnClient(client -> {
-            Settings settings = Settings.getInstance();
-            if (settings.fullLogs.isValue()) {
-                check(FullLog.isEnabled(), "Persisted preference starts logging before test enables it");
-            }
-            settings.fullLogs.setValue(false);
-            settings.fullLogs.setValue(true);
-            check(FullLog.isEnabled(), "Full logs setting starts writer");
+            Theme settings = Theme.getInstance();
+            if (fullLogs().isValue()) check(FullLog.isEnabled(), "Saved preference starts logging before test enables it");
+            fullLogs().setValue(false);
+            fullLogs().setValue(true);
+            check(FullLog.isEnabled(), "Full Logs setting starts writer");
             FullLog.event(marker, "BEGIN");
             client.setScreen(new MainMenuScreen());
             client.currentScreen.children().stream()
-                    .filter(child -> child instanceof ButtonWidget button
-                            && button.getMessage().getString().equals(Lang.translate("Singleplayer")))
+                    .filter(child -> child instanceof ButtonWidget button && button.getMessage().getString().equals(Lang.t("setting.singleplayer")))
                     .map(child -> (ButtonWidget) child).findFirst().orElseThrow().onPress();
             MenuScreen.INSTANCE.openGui();
             MenuScreen.INSTANCE.openModuleDetail(settings);
         });
-        context.waitTicks(5);
+        BooleanSetting cosmetics = Theme.getInstance().hideAllOtherCosmetics;
+        revealToggle(context, cosmetics);
         context.runOnClient(client -> {
-            var detail = MenuScreen.INSTANCE.getModuleDetailComponent();
-            var scale = detail.getSettingComponents().stream()
-                    .filter(row -> row.getSetting() == Settings.getInstance().guiScale).findFirst().orElseThrow();
-            detail.mouseScrolled(scale.x + 10, scale.y + 5, -6);
-        });
-        context.waitTicks(12);
-        context.runOnClient(client -> {
-            CheckboxComponent component = (CheckboxComponent) MenuScreen.INSTANCE.getModuleDetailComponent()
-                    .getSettingComponents().stream()
-                    .filter(row -> row.getSetting() == Settings.getInstance().hideAllOtherCosmetics)
-                    .findFirst().orElseThrow();
+            CheckboxComponent component = checkbox(cosmetics);
+            boolean before = cosmetics.isValue();
             double x = component.x + component.width - 20;
             double y = component.y + component.height / 2;
-            check(component.mouseClicked(x, y, 0), "Rendered Phaze toggle handles the click");
+            check(component.mouseClicked(x, y, 0), "Rendered Phaze toggle handles click");
             component.mouseReleased(x, y, 0);
-            var settings = Settings.getInstance();
-            check(settings.get("Hide Wings").isVisible() != settings.hideAllOtherCosmetics.isValue(),
-                    "Category controls follow the master switch");
+            check(cosmetics.isValue() != before, "Click toggled the intended cosmetics setting");
             FpsHud.getInstance().setHudX(88.0F);
             FpsHud.getInstance().setHudY(99.0F);
             FullLog.error("SMOKE_EXPECTED_ERROR", new IllegalStateException("full-log-test-stack"));
@@ -107,76 +97,88 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         gameplay(context);
         context.runOnClient(client -> {
             long started = System.nanoTime();
-            Settings.getInstance().fullLogs.setValue(false);
-            check((System.nanoTime() - started) < 250_000_000L, "Disabling active gameplay logging must not stall the render thread");
-            check(!FullLog.isEnabled(), "Full logs setting stops writer");
+            fullLogs().setValue(false);
+            check(System.nanoTime() - started < 250_000_000L, "Disable never waits for disk drain on render thread");
+            check(!FullLog.isEnabled(), "Full Logs setting stops writer");
         });
         FullLog.stop();
         try {
             StringBuilder text = new StringBuilder();
             try (var files = Files.list(logs)) {
-                for (Path path : files.filter(path -> !previousLogs.contains(path)
-                                && path.getFileName().toString().startsWith("full-summary-"))
+                for (Path path : files.filter(path -> !previousLogs.contains(path) && path.getFileName().toString().startsWith("full-summary-"))
                         .sorted().toList()) {
                     String part = Files.readString(path);
-                    check(part.endsWith("[MIXIN_IDS] END\n"), "Every real game log part ends with the mixin dictionary");
+                    check(part.endsWith("[MIXIN_IDS] END\n"), "Every real game part ends with dictionary");
                     text.append(part);
                 }
             }
             String all = text.toString();
+            check(all.contains("[" + marker + "]"), "Smoke session was written");
             String log = all.substring(all.indexOf("[" + marker + "]"));
-            check(log.contains("CheckboxComponent") && log.contains("Hide All Other Cosmetics"), "GUI log identifies exact component and setting");
-            check(log.contains("CLICK_HANDLED") && log.contains(" x=") && log.contains(" y="), "GUI click handled with coordinates");
-            check(log.contains("BUTTON_PRESS") && log.contains("label=" + Lang.translate("Singleplayer")), "Custom main menu button is identified by label");
+            check(log.contains("CheckboxComponent") && log.contains("Hide All Other Cosmetics"), "GUI identifies exact component/setting");
+            check(log.contains("CLICK_HANDLED") && log.contains(" x=") && log.contains(" y="), "GUI handled click has coordinates");
+            check(log.contains("BUTTON_PRESS") && log.contains("label=" + Lang.t("setting.singleplayer")), "Custom main menu button has label");
             check(log.contains("PHAZE_HUD_TRANSFORM") && log.contains("hudX=88.0") && log.contains("hudY=99.0"), "HUD movement captured");
-            check(log.contains("SMOKE_EXPECTED_ERROR") && log.contains("full-log-test-stack") && log.contains("FullLoggingClientTest"), "Error includes full stack");
-            check(all.contains("APPLIED_OK") && all.contains("tracedMethods="), "Actual mixin lifecycle recorded");
-            check(log.contains("[MIXIN_STATUS] status=OK") && log.contains("RETURN_OK="), "Runtime mixin summaries are active");
-            check(java.util.regex.Pattern.compile("\\[MIXIN_STATUS] status=OK mixin=\\d+ calls=").matcher(log).find(),
-                    "Actual transformed mixin calls use numeric IDs");
-            check(all.contains(" - vorga.phazeclient.mixins."), "Dictionary resolves IDs to actual mixin class names");
+            check(log.contains("SMOKE_EXPECTED_ERROR") && log.contains("full-log-test-stack") && log.contains("FullLoggingClientTest"), "Full error stack captured");
+            check(all.contains("APPLIED_OK") && all.contains("tracedMethods="), "Real mixin lifecycle recorded");
+            check(log.contains("[MIXIN_STATUS] status=OK") && log.contains("RETURN_OK="), "Runtime mixin summaries active");
+            check(java.util.regex.Pattern.compile("\\[MIXIN_STATUS] status=OK mixin=\\d+ calls=").matcher(log).find(), "Real probes use numeric IDs");
+            check(all.contains(" - vorga.phazeclient.mixins."), "Dictionary resolves real mixin names");
             for (String category : new String[]{"PLAYER_TICK", "CROSSHAIR", "BLOCK_ACTION", "INTERACT_ITEM",
-                    "INVENTORY_ACTION", "GAMEPLAY_MOUSE", "PACKET_SEND", "PACKET_RECEIVE"}) {
-                check(log.contains("[" + category + "]"), "Actual gameplay hook recorded: " + category);
-            }
-            String vanillaSection = log.substring(log.indexOf("[VANILLA_SECTION_BEGIN]"), log.indexOf("[VANILLA_SECTION_END]"));
-            check(!vanillaSection.contains("SCREEN_CLICK") && !vanillaSection.contains("CLICK_DISPATCH")
-                    && !vanillaSection.contains("CLICK_HANDLED") && !vanillaSection.contains("GAMEPLAY_MOUSE"), "Vanilla buttons generate no GUI click logs");
-        } catch (Exception error) {
-            throw new AssertionError("Could not inspect full log files", error);
-        }
+                    "INVENTORY_ACTION", "GAMEPLAY_MOUSE", "PACKET_SEND", "PACKET_RECEIVE"})
+                check(log.contains("[" + category + "]"), "Real gameplay category: " + category);
+            String vanilla = log.substring(log.indexOf("[VANILLA_SECTION_BEGIN]"), log.indexOf("[VANILLA_SECTION_END]"));
+            check(!vanilla.contains("SCREEN_CLICK") && !vanilla.contains("CLICK_DISPATCH") && !vanilla.contains("CLICK_HANDLED")
+                    && !vanilla.contains("GAMEPLAY_MOUSE"), "Vanilla buttons do not produce Phaze GUI/gameplay clicks");
+        } catch (Exception error) { throw new AssertionError("Could not inspect full logs", error); }
         idleToggles(context);
+    }
+
+    private static CheckboxComponent checkbox(BooleanSetting setting) {
+        return (CheckboxComponent) MenuScreen.INSTANCE.getModuleDetailComponent().getSettingComponents().stream()
+                .filter(row -> row.getSetting() == setting).findFirst().orElseThrow();
+    }
+
+    // Layout assigns bounds to off-screen rows too. Scroll the freshly opened panel until the
+    // actual switch is in its interactive viewport, regardless of the current GUI scale.
+    private static void revealToggle(ClientGameTestContext context, BooleanSetting setting) {
+        context.waitFor(client -> client.currentScreen == MenuScreen.INSTANCE && checkbox(setting).width > 0);
+        context.runOnClient(client -> {
+            var panel = MenuScreen.INSTANCE.getModuleDetailComponent();
+            var row = checkbox(setting);
+            double centerX = panel.contentX() + panel.contentWidth() / 2;
+            double centerY = panel.contentY() + panel.contentHeight() / 2;
+            double distance = row.y + row.height / 2 - centerY;
+            if (distance > 0) panel.mouseScrolled(centerX, centerY, -distance / 20.0);
+        });
+        context.waitFor(client -> {
+            var row = checkbox(setting);
+            return MenuScreen.INSTANCE.getModuleDetailComponent()
+                    .isInteractiveHover(row.x + row.width - 20, row.y + row.height / 2);
+        });
     }
 
     private static void idleToggles(ClientGameTestContext context) {
         long[] worst = {0};
         for (int cycle = 0; cycle < 3; cycle++) {
             context.runOnClient(client -> {
-                Settings.getInstance().fullLogs.setValue(true);
+                fullLogs().setValue(true);
                 MenuScreen.INSTANCE.openGui();
-                MenuScreen.INSTANCE.openModuleDetail(Settings.getInstance());
+                MenuScreen.INSTANCE.openModuleDetail(Theme.getInstance());
             });
-            context.waitTicks(5);
-            context.runOnClient(client -> {
-                var details = MenuScreen.INSTANCE.getModuleDetailComponent();
-                var first = details.getSettingComponents().getFirst();
-                details.mouseScrolled(first.x + first.width / 2, first.y + first.height / 2, -100);
-            });
+            revealToggle(context, fullLogs());
             context.waitTicks(50);
             context.runOnClient(client -> {
-                CheckboxComponent component = (CheckboxComponent) MenuScreen.INSTANCE.getModuleDetailComponent()
-                        .getSettingComponents().stream()
-                        .filter(row -> row.getSetting() == Settings.getInstance().fullLogs)
-                        .findFirst().orElseThrow();
+                CheckboxComponent component = checkbox(fullLogs());
                 double x = component.x + component.width - 20;
                 double y = component.y + component.height / 2;
                 long started = System.nanoTime();
-                check(component.mouseClicked(x, y, 0), "Full Logs checkbox handles the actual disable click");
+                check(component.mouseClicked(x, y, 0), "Full Logs checkbox handles real disable click");
                 component.mouseReleased(x, y, 0);
                 long elapsed = System.nanoTime() - started;
                 worst[0] = Math.max(worst[0], elapsed);
-                check(elapsed < 250_000_000L, "Disabling after several seconds must not wait for the writer: " + elapsed / 1_000_000L + " ms");
-                check(!Settings.getInstance().fullLogs.isValue() && !FullLog.isEnabled(), "Checkbox disables logging immediately");
+                check(elapsed < 250_000_000L, "Idle disable does not join writer: " + elapsed / 1_000_000L + " ms");
+                check(!fullLogs().isValue() && !FullLog.isEnabled(), "Checkbox disables immediately");
                 client.setScreen(new TitleScreen());
             });
         }
@@ -198,8 +200,7 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
                 client.interactionManager.attackBlock(client.player.getBlockPos().down(), Direction.UP);
                 client.interactionManager.cancelBlockBreaking();
                 client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
-                client.interactionManager.clickSlot(client.player.currentScreenHandler.syncId, 36, 0,
-                        SlotActionType.PICKUP, client.player);
+                client.interactionManager.clickSlot(client.player.currentScreenHandler.syncId, 36, 0, SlotActionType.PICKUP, client.player);
             });
             context.getInput().pressMouse(0);
             context.getInput().releaseMouse(0);
@@ -209,7 +210,5 @@ public final class FullLoggingClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void check(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
-    }
+    private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
 }

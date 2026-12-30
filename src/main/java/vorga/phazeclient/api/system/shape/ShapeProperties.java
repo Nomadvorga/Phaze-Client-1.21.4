@@ -82,4 +82,9 @@ public class ShapeProperties {
     public static ShapeProperties.ShapePropertiesBuilder create(MatrixStack matrix, double x, double y, double width, double height) {
         return ShapeProperties.builder().matrix(matrix).x((float) x).y((float) y).width((float) width).height((float) height);
     }
+    public static ShapePropertiesBuilder create(org.joml.Matrix3x2fc matrix, double x, double y, double width, double height) {
+        net.minecraft.client.util.math.MatrixStack stack = new net.minecraft.client.util.math.MatrixStack();
+        stack.peek().getPositionMatrix().set(vorga.phazeclient.base.util.render.GuiMatrix.mat4(matrix));
+        return create(stack, x, y, width, height);
+    }
 }

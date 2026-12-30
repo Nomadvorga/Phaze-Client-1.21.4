@@ -7,25 +7,28 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.ServerUtil;
-import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.other.FreeLook;
-import vorga.phazeclient.implement.features.modules.other.LockSlot;
-import vorga.phazeclient.implement.features.modules.other.MouseClicker;
-import vorga.phazeclient.implement.features.modules.other.TotemTracker;
+import vorga.phazeclient.implement.features.modules.camera.FreeLook;
+import vorga.phazeclient.implement.features.modules.inventory.LockSlot;
+import vorga.phazeclient.implement.features.modules.input.MouseClicker;
+import vorga.phazeclient.implement.features.modules.overlay.TotemTracker;
+import vorga.phazeclient.implement.features.modules.hud.PvpHealthHud;
+import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
 
 @Mixin(ClientPlayerEntity.class)
 public class ClientPlayerEntityMixin {
 
-    private static String phaze$lastObservedHost = null;
+    @Inject(method = "updateHealth", at = @At("TAIL"))
+    private void phaze$sampleHealth(float health, CallbackInfo ci) {
+        PvpHealthHud.getInstance().onHealthUpdate((ClientPlayerEntity) (Object) this);
+    }
 
     @Inject(method = "requestRespawn", at = @At("HEAD"))
     private void onRequestRespawn(CallbackInfo ci) {
-        ComboCounterHud.getInstance().onWorldJoin();
+        ComboCounterHud.getInstance().resetCombo();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
@@ -35,9 +38,12 @@ public class ClientPlayerEntityMixin {
         FreeLook.getInstance().tick();
         MouseClicker.getInstance().onTick();
         TotemTracker.getInstance().pruneStaleEntries();
-        vorga.phazeclient.implement.features.modules.other.TrapTimer.getInstance().tick();
-        vorga.phazeclient.implement.features.modules.other.FTHelper.getInstance().tickTrackedSnowballs();
-        vorga.phazeclient.implement.features.modules.other.Predictions.getInstance().tickTrails();
+
+        vorga.phazeclient.implement.features.modules.hud.TrapTimer.getInstance().tick();
+
+        vorga.phazeclient.implement.features.modules.integration.FTHelper.getInstance().tickTrackedSnowballs();
+
+        vorga.phazeclient.implement.features.modules.trajectory.Predictions.getInstance().tickTrails();
 
         net.minecraft.client.MinecraftClient mc =
                 net.minecraft.client.MinecraftClient.getInstance();
@@ -48,13 +54,7 @@ public class ClientPlayerEntityMixin {
     }
 
     private static void phaze$detectHostChange() {
-        String current = ServerUtil.getCurrentServerHost();
-        if (current == null) {
-            current = "";
-        }
-        if (!current.equals(phaze$lastObservedHost)) {
-            phaze$lastObservedHost = current;
-            RemoteRulesService.getInstance().requestRefresh();
+        if (RemoteRulesService.getInstance().observeHost(ServerUtil.getCurrentServerHost())) {
             HolyWorldFeatureControlService.getInstance().onHostChange();
         }
     }

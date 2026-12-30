@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.features.modules;
 
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
-import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
+import vorga.phazeclient.implement.features.modules.world.WeatherChanger;
 
 import java.util.List;
 
 public final class LegacyRenderSettingsChecks {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws ReflectiveOperationException {
         AspectRatio aspect = AspectRatio.getInstance();
         List<String> presets = List.of("4:3", "5:4", "1:1", "3:2", "16:10", "16:9", "21:9", "32:9");
         check(aspect.preset.getList().equals(presets), "preset choices");
@@ -19,11 +19,13 @@ public final class LegacyRenderSettingsChecks {
             aspect.preset.setSelected(presets.get(i));
             check(aspect.getRatio() == ratios[i], presets.get(i));
         }
-        aspect.preset.setSelected("12.5 : 2.5");
-        check(aspect.getRatio() == 5f, "fractional profile ratio");
+        aspect.preset.restoreSelection("12.5 : 2.5");
+        check(parsePreset(aspect.preset.getSerializedSelection()) == 5f, "fractional profile ratio");
+        check(aspect.getRatio() == fallback, "unavailable fixed choice uses the source default without destroying serialized profile data");
         for (String invalid : new String[]{null, "0:1", "1:0", "-1:2", "1:2:3", "invalid"}) {
             aspect.preset.setSelected(invalid);
-            check(aspect.getRatio() == fallback, "invalid ratio " + invalid);
+            check(parsePreset(invalid) == fallback, "invalid ratio " + invalid);
+            check(aspect.getRatio() == fallback, "invalid fixed choice resolves to default " + invalid);
         }
         aspect.usePreset.setValue(false);
         aspect.factor.setValue(1.25f);
@@ -56,6 +58,12 @@ public final class LegacyRenderSettingsChecks {
         check(WeatherChanger.visualRain(0f) == .75f && weather.getThunderGradient() == 0f, "snow after thunder");
         weather.setStateSilent(false);
         check(WeatherChanger.visualRain(.4f) == .4f, "restore world intensity");
+    }
+
+    private static float parsePreset(String value) throws ReflectiveOperationException {
+        var parser=AspectRatio.class.getDeclaredMethod("parsePresetRatio",String.class);
+        parser.setAccessible(true);
+        return (float)parser.invoke(null,value);
     }
 
     private static void check(boolean condition, String message) {

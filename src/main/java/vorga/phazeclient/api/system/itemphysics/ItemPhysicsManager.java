@@ -3,7 +3,7 @@ package vorga.phazeclient.api.system.itemphysics;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.ItemEntity;
 import org.joml.Vector3f;
-import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
+import vorga.phazeclient.implement.features.modules.graphics.ItemPhysics;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -37,9 +37,11 @@ public class ItemPhysicsManager {
             } else {
                 target = Math.round(xRot / 180.0f) * 180.0f;
             }
+
             data.xRot = target;
         } else {
             data.onGround = false;
+
             data.xRot += rotateBy * 2.0f;
         }
 

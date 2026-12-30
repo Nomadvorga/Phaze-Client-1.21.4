@@ -11,13 +11,13 @@ import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 
 @Mixin(BufferRenderer.class)
 public abstract class BufferRendererGuiBatchMixin {
-    @Inject(method = "drawWithGlobalProgram", at = @At("HEAD"))
+    @Inject(method = "drawWithGlobalProgram", at = @At("HEAD"), require = 1)
     private static void phaze$flushBeforeGlobalDraw(BuiltBuffer buffer, CallbackInfo ci) {
         GuiDrawStats.bufferDraws++;
         BatchedRectangle.flushForForeignDraw();
     }
 
-    @Inject(method = "draw", at = @At("HEAD"))
+    @Inject(method = "draw", at = @At("HEAD"), require = 1)
     private static void phaze$flushBeforeDraw(BuiltBuffer buffer, CallbackInfo ci) {
         GuiDrawStats.bufferDraws++;
         BatchedRectangle.flushForForeignDraw();

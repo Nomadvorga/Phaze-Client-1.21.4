@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(PlayerEntityRenderer.class)
 public abstract class PlayerEntityRendererCapeStateMixin {
@@ -57,7 +58,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
     @Inject(
             method = "updateRenderState(Lnet/minecraft/client/network/AbstractClientPlayerEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V",
             at = @At("RETURN")
-    )
+    , require = 1)
     private void phaze$applyOldAnimationsThirdPerson(
             AbstractClientPlayerEntity player,
             PlayerEntityRenderState state,
@@ -65,7 +66,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
             CallbackInfo ci
     ) {
         if (CosmeticsRenderer.applyPreviewRenderState(player, state)) return;
-        if (vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
+        if (vorga.phazeclient.implement.features.modules.graphics.OldAnimations.isSwordBlockingActive(player)) {
             if (state.mainArm == net.minecraft.util.Arm.RIGHT) {
                 state.rightArmPose = net.minecraft.client.render.entity.model.BipedEntityModel.ArmPose.BLOCK;
                 if (state.leftArmPose == net.minecraft.client.render.entity.model.BipedEntityModel.ArmPose.BLOCK) {

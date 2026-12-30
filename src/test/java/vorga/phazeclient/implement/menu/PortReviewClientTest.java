@@ -5,8 +5,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.MinecraftClient;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.world.WeatherChanger;
 
 public final class PortReviewClientTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext context) {

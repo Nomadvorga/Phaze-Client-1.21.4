@@ -19,13 +19,39 @@ public final class MenuFrameCacheChecks {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        dragCoordinates();
         refreshPolicy();
         invalidationsAreNeverAcknowledgedByFailedOrStaleCaptures();
         liveIslandRestoresAllClipSpaces(false);
         liveIslandRestoresAllClipSpaces(true);
+        cleanupFailuresPreserveDrawAndRestoreState();
         nativeIntegrationContracts();
+        messengerChangesOnlyInvalidateVisiblePixels();
         System.out.println("Menu frame cache checks passed: " + checks);
     }
+
+    private static void dragCoordinates() {
+        MenuDrag drag = new MenuDrag();
+        for (float zoom : new float[]{0.9f, 1f, 1.5f}) {
+            for (float scale : new float[]{.75f, 1f, 1.25f, 2f}) {
+                double startX = 223.125 * scale, startY = 201.75 * scale;
+                drag.begin(150, 160, startX, startY, scale);
+                check(drag.x(startX, scale, 400, 1000, zoom) == 150, "no initial rounding jump");
+                int single = drag.x(startX + 41 * scale, scale, 400, 1000, zoom);
+                check(single == 191, "cursor keeps up with zoomed header");
+                for (int i = 1; i <= 41; i++) {
+                    check(drag.x(startX + i * scale, scale, 400, 1000, zoom) == 150 + i, "independent of event count");
+                    check(drag.y(startY - i * scale, scale, 200, 800, zoom) == 160 - i, "independent Y axis");
+                }
+                check(drag.x(startX + 147 * scale, scale, 400, 1000, zoom) == 300, "snap at radius");
+                check(drag.x(startX + 146 * scale, scale, 400, 1000, zoom) == 296, "outside radius");
+                int inset = zoom > 1 ? 100 : 0;
+                check(drag.x(-10000, scale, 400, 1000, zoom) == inset, "clamp left");
+                check(drag.x(10000, scale, 400, 1000, zoom) == 600 - inset, "clamp right");
+            }
+        }
+    }
+
 
     private static void refreshPolicy() {
         MenuFrameCache.State state = new MenuFrameCache.State();
@@ -119,6 +145,27 @@ public final class MenuFrameCacheChecks {
         GuiClipState.onDisable(); FrameRepaint.reset();
     }
 
+    private static void cleanupFailuresPreserveDrawAndRestoreState() throws Exception {
+        IllegalStateException draw = new IllegalStateException("draw"), discard = new IllegalStateException("discard"),
+                restore = new IllegalStateException("restore clip");
+        MatrixStack matrices = new MatrixStack();
+        MatrixStack.Entry original = matrices.peek().copy();
+        MenuFrameCache.Clip clip = MenuFrameCache.Clip.current();
+        MenuFrameCache.Island island = new MenuFrameCache.Island(live -> { FrameRepaint.now(); throw draw; }, original, clip);
+        FrameRepaint.reset(); FrameRepaint.at(9876);
+        int[] applied = {0};
+        try {
+            island.run(null, matrices, value -> { if (++applied[0] == 2) throw restore; }, () -> {}, () -> { throw discard; });
+            throw new AssertionError("draw failure was swallowed");
+        } catch (IllegalStateException failure) {
+            check(failure == draw && java.util.Arrays.equals(failure.getSuppressed(), new Throwable[]{discard, restore}),
+                    "draw failure remains primary while discard and restoration failures are suppressed");
+        }
+        check(matrices.isEmpty() && matrices.peek().getPositionMatrix().equals(original.getPositionMatrix()), "pose is balanced despite cleanup failures");
+        check(FrameRepaint.deadline() == 9876, "repaint deadline restores even when clip restoration fails");
+        FrameRepaint.reset();
+    }
+
     private static void nativeIntegrationContracts() throws Exception {
         ClassNode cache = read(MenuFrameCache.class);
         MethodNode render = method(cache, "render");
@@ -142,7 +189,7 @@ public final class MenuFrameCacheChecks {
                 "pending batches drain before the target is cleared and rebound");
         check(calls(method(cache, "flush")).equals(List.of("flushIfBatching", "draw")),
                 "both custom and vanilla geometry drain before splitting targets");
-        check(calls(method(read(CosmeticsViewComponent.class), "renderPreview")).contains("island"),
+        check(calls(method(read(Class.forName("vorga.phazeclient.implement.menu.components.implement.other.CosmeticPlayerPreview")), "renderPreview")).contains("island"),
                 "the fitting room preview is live");
         List<String> close = calls(method(cache, "closeCapture"));
         check(close.containsAll(List.of("commit", "close", "abortThrough", "addSuppressed")),
@@ -161,7 +208,9 @@ public final class MenuFrameCacheChecks {
                 "visible modal/window fades bypass caching");
         List<String> removed = calls(method(menu, "removed"));
         check(removed.contains("closeCosmeticsView") && removed.contains("release"), "screen removal preserves cosmetics cleanup and releases cache layers");
-        check(calls(method(menu, "frameCacheKey")).containsAll(List.of("messagesVersion", "getStatusChangedAt", "getConversations")),
+        var messengerKeyCalls = new ArrayList<>(calls(method(menu, "frameCacheKey")));
+        messengerKeyCalls.addAll(calls(method(menu, "messengerFrameCacheKey")));
+        check(messengerKeyCalls.containsAll(List.of("messagesVersion", "getStatusChangedAt", "getConversations")),
                 "stationary-pointer message updates and action errors enter the frame key");
         List<Class<?>> types = new ArrayList<>(List.of(MenuFrameCache.class));
         types.addAll(List.of(MenuFrameCache.class.getDeclaredClasses()));
@@ -176,6 +225,106 @@ public final class MenuFrameCacheChecks {
             }
             check(nativeSafe, "cache does not query raw GL state or bypass cursor ownership: " + type.getSimpleName());
         }
+    }
+
+
+    private static void messengerChangesOnlyInvalidateVisiblePixels() throws Exception {
+        ClassNode menu = read(MenuScreen.class);
+        MethodNode key = method(menu, "frameCacheKey");
+        var instructions = new ArrayList<AbstractInsnNode>();
+        for (var instruction : key.instructions) if (instruction.getOpcode() >= 0) instructions.add(instruction);
+        int index = -1;
+        for (int i = 0; i < instructions.size(); i++)
+            if (instructions.get(i) instanceof MethodInsnNode call && call.name.equals("messengerFrameCacheKey")) index = i;
+        check(index >= 4, "the actual menu key uses the visibility-scoped messenger contribution");
+        check(instructions.get(index - 1) instanceof MethodInsnNode service && service.name.equals("getInstance")
+                        && service.owner.equals("vorga/phazeclient/base/util/MessengerService")
+                        && instructions.get(index - 2) instanceof MethodInsnNode visible && visible.name.equals("shouldRender")
+                        && visible.owner.endsWith("/MessengerViewComponent")
+                        && instructions.get(index - 3) instanceof org.objectweb.asm.tree.FieldInsnNode view
+                        && view.name.equals("messengerView") && view.owner.equals(menu.name),
+                "the real key uses messenger render visibility, including its exit animation, rather than the selected tab");
+        check(calls(key).stream().noneMatch(List.of("messagesVersion", "getStatusChangedAt", "getConversations",
+                        "getGroups", "getRequests", "getOutgoingRequests", "getGroupInvites")::contains),
+                "no unconditional messenger data reads bypass the visibility-scoped contribution");
+        boolean renderedWithSamePredicate = false;
+        var layers = new ArrayList<AbstractInsnNode>();
+        for (var instruction : method(menu, "renderLayers").instructions)
+            if (instruction.getOpcode() >= 0) layers.add(instruction);
+        for (int i = 1; i < layers.size(); i++)
+            if (layers.get(i) instanceof MethodInsnNode call && call.name.equals("shouldRender")
+                    && call.owner.endsWith("/MessengerViewComponent")
+                    && layers.get(i - 1) instanceof org.objectweb.asm.tree.FieldInsnNode view
+                    && view.name.equals("messengerView") && view.owner.equals(menu.name)) renderedWithSamePredicate = true;
+        check(renderedWithSamePredicate, "the actual messenger layer uses the same messengerView.shouldRender predicate");
+        ClassNode messengerView = read(Class.forName("vorga.phazeclient.implement.menu.components.implement.other.MessengerViewComponent",
+                false, MenuFrameCacheChecks.class.getClassLoader()));
+        check(calls(method(messengerView, "shouldRender")).equals(List.of("isOpen"))
+                        && calls(method(messengerView, "isOpen")).containsAll(List.of("isOpen", "getOutputFloat")),
+                "messenger visibility includes its paint-open state and unfinished exit-animation output");
+
+        // Execute the exact compiled production helper, without initializing MenuScreen's native GUI singleton.
+        var writer = new org.objectweb.asm.ClassWriter(0);
+        String probe = MenuFrameCacheChecks.class.getName().replace('.', '/') + "$MessengerKeyProbe";
+        writer.visit(org.objectweb.asm.Opcodes.V21, org.objectweb.asm.Opcodes.ACC_FINAL, probe, null, "java/lang/Object", null);
+        method(menu, "messengerFrameCacheKey").accept(writer);
+        writer.visitEnd();
+        var lookup = java.lang.invoke.MethodHandles.lookup().defineHiddenClass(writer.toByteArray(), true);
+        var hash = lookup.findStatic(lookup.lookupClass(), "messengerFrameCacheKey", java.lang.invoke.MethodType.methodType(
+                long.class, long.class, boolean.class, vorga.phazeclient.base.util.MessengerService.class));
+        var transportType = vorga.phazeclient.implement.messenger.MessengerSession.Transport.class;
+        Object transport = java.lang.reflect.Proxy.newProxyInstance(transportType.getClassLoader(), new Class<?>[]{transportType},
+                (proxy, method, args) -> { throw new AssertionError("Cache regression attempted network IO: " + method); });
+        var constructor = vorga.phazeclient.base.util.MessengerService.class.getDeclaredConstructor(transportType,
+                java.util.function.Supplier.class, java.util.function.Consumer.class,
+                vorga.phazeclient.implement.messenger.MessengerStream.Timing.class);
+        constructor.setAccessible(true);
+        var service = constructor.newInstance(transport, (java.util.function.Supplier<Object>) () -> null,
+                (java.util.function.Consumer<Iterable<String>>) names -> {},
+                vorga.phazeclient.implement.messenger.MessengerStream.Timing.DEFAULT);
+        Object coordinator = cacheField(service, "messenger").get(service);
+        Object messages = cacheField(coordinator, "messages").get(coordinator);
+        Object roster = cacheField(service, "roster").get(service);
+        Object rows = cacheField(roster, "visible").get(roster);
+        Object[] owners = {coordinator, messages, rows, rows, rows, rows, rows};
+        String[] fields = {"statusChangedAt", "version", "conversations", "groups", "incoming", "outgoing", "invites"};
+        long now = 1_000_000_000L, seed = -7373294210397322264L;
+        try {
+            for (int i = 0; i < fields.length; i++) {
+                var field = cacheField(owners[i], fields[i]);
+                Object saved = field.get(owners[i]);
+                long hidden = cacheHash(hash, seed, false, service), visible = cacheHash(hash, seed, true, service);
+                MenuFrameCache.State hiddenPixels = new MenuFrameCache.State(), visiblePixels = new MenuFrameCache.State();
+                hiddenPixels.complete(hiddenPixels.begin(), hidden, now, Long.MAX_VALUE, 0, 0, true);
+                visiblePixels.complete(visiblePixels.begin(), visible, now, Long.MAX_VALUE, 0, 0, true);
+                try {
+                    if (saved instanceof Long value) field.setLong(owners[i], value + 767L);
+                    else if (saved instanceof Integer value) field.setInt(owners[i], value + 1);
+                    else field.set(owners[i], java.util.Collections.unmodifiableList(new ArrayList<>((List<?>) saved)));
+                    long nextHidden = cacheHash(hash, seed, false, service), nextVisible = cacheHash(hash, seed, true, service);
+                    check(hidden == seed && nextHidden == hidden && hiddenPixels.mayReplay(now + 1, nextHidden, 0),
+                            "hidden messenger " + fields[i] + " must not repaint COSMETICS before the idle deadline");
+                    check(nextVisible != visible && !visiblePixels.mayReplay(now + 1, nextVisible, 0),
+                            "visible or exiting messenger " + fields[i] + " must invalidate its captured pixels");
+                    if (i == 0) check(nextVisible - visible == 767L * 31 * 31 * 31 * 31 * 31,
+                            "the captured frame125 timestamp delta accounts for the exact observed production-key drift");
+                } finally { field.set(owners[i], saved); }
+                check(cacheHash(hash, seed, true, service) == visible, "the isolated messenger input is restored: " + fields[i]);
+            }
+            check(cacheHash(hash, seed, false, null) == seed, "a hidden messenger has no service dependency at all");
+        } finally { service.stop(); }
+    }
+
+    private static java.lang.reflect.Field cacheField(Object owner, String name) throws Exception {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static long cacheHash(java.lang.invoke.MethodHandle hash, long seed, boolean visible,
+                                  vorga.phazeclient.base.util.MessengerService service) {
+        try { return (long) hash.invokeExact(seed, visible, service); }
+        catch (Throwable failure) { throw new AssertionError("Actual messenger cache-key contribution failed", failure); }
     }
 
     private static Class<?> nested(String simpleName) {

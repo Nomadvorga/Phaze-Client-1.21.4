@@ -3,7 +3,6 @@ package vorga.phazeclient.base.util.other;
 import lombok.experimental.UtilityClass;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.system.font.Fonts;
-import vorga.phazeclient.base.QuickImports;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -14,33 +13,38 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @UtilityClass
-public class StringUtil implements QuickImports {
+public class StringUtil {
 
     private static final Map<Integer, String> SPECIAL_KEY_NAMES = buildSpecialKeyNames();
 
     private static Map<Integer, String> buildSpecialKeyNames() {
         Map<Integer, String> m = new HashMap<>();
+
         m.put(GLFW.GLFW_KEY_SPACE, "SPACE");
         m.put(GLFW.GLFW_KEY_ENTER, "ENTER");
         m.put(GLFW.GLFW_KEY_TAB, "TAB");
         m.put(GLFW.GLFW_KEY_BACKSPACE, "BACKSPACE");
         m.put(GLFW.GLFW_KEY_ESCAPE, "ESC");
+
         m.put(GLFW.GLFW_KEY_INSERT, "INSERT");
         m.put(GLFW.GLFW_KEY_DELETE, "DELETE");
         m.put(GLFW.GLFW_KEY_HOME, "HOME");
         m.put(GLFW.GLFW_KEY_END, "END");
         m.put(GLFW.GLFW_KEY_PAGE_UP, "PG UP");
         m.put(GLFW.GLFW_KEY_PAGE_DOWN, "PG DN");
+
         m.put(GLFW.GLFW_KEY_LEFT, "LEFT");
         m.put(GLFW.GLFW_KEY_RIGHT, "RIGHT");
         m.put(GLFW.GLFW_KEY_UP, "UP");
         m.put(GLFW.GLFW_KEY_DOWN, "DOWN");
+
         m.put(GLFW.GLFW_KEY_CAPS_LOCK, "CAPS");
         m.put(GLFW.GLFW_KEY_SCROLL_LOCK, "SCROLL");
         m.put(GLFW.GLFW_KEY_NUM_LOCK, "NUM LOCK");
         m.put(GLFW.GLFW_KEY_PRINT_SCREEN, "PRT SC");
         m.put(GLFW.GLFW_KEY_PAUSE, "PAUSE");
         m.put(GLFW.GLFW_KEY_MENU, "MENU");
+
         m.put(GLFW.GLFW_KEY_LEFT_SHIFT, "LSHIFT");
         m.put(GLFW.GLFW_KEY_LEFT_CONTROL, "LCTRL");
         m.put(GLFW.GLFW_KEY_LEFT_ALT, "LALT");
@@ -49,6 +53,7 @@ public class StringUtil implements QuickImports {
         m.put(GLFW.GLFW_KEY_RIGHT_CONTROL, "RCTRL");
         m.put(GLFW.GLFW_KEY_RIGHT_ALT, "RALT");
         m.put(GLFW.GLFW_KEY_RIGHT_SUPER, "RSUPER");
+
         m.put(GLFW.GLFW_KEY_APOSTROPHE, "'");
         m.put(GLFW.GLFW_KEY_COMMA, ",");
         m.put(GLFW.GLFW_KEY_MINUS, "-");
@@ -60,6 +65,7 @@ public class StringUtil implements QuickImports {
         m.put(GLFW.GLFW_KEY_BACKSLASH, "\\");
         m.put(GLFW.GLFW_KEY_RIGHT_BRACKET, "]");
         m.put(GLFW.GLFW_KEY_GRAVE_ACCENT, "`");
+
         m.put(GLFW.GLFW_KEY_KP_DECIMAL, "NP .");
         m.put(GLFW.GLFW_KEY_KP_DIVIDE, "NP /");
         m.put(GLFW.GLFW_KEY_KP_MULTIPLY, "NP *");

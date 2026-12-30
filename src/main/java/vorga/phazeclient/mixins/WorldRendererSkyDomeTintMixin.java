@@ -5,7 +5,7 @@ import net.minecraft.client.render.SkyRendering;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
+import vorga.phazeclient.implement.features.modules.world.SkyCustomizer;
 
 @Mixin(value = SkyRendering.class, priority = 1500)
 public abstract class WorldRendererSkyDomeTintMixin {

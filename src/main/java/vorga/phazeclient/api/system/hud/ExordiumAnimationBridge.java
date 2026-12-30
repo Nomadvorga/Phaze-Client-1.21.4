@@ -10,8 +10,8 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
 
@@ -41,6 +41,7 @@ public final class ExordiumAnimationBridge {
     private static final LinkedHashMap<Object, String> DEFERRED = new LinkedHashMap<>();
     private static final ThreadLocal<String> CAPTURING = new ThreadLocal<>();
 
+    private static Field hudCategoryField;
     private static Field instanceIdField;
     private static Field instanceBufferField;
     private static Field instancePacingField;
@@ -139,6 +140,24 @@ public final class ExordiumAnimationBridge {
     public static void requestImmediateCapture(String id) {
         if (id != null) {
             FORCE_CAPTURE.add(id);
+        }
+    }
+
+    public static boolean shouldRefreshHudBuffer(Object buffer) {
+        if (buffer == null || reflectionFailed) return false;
+        try {
+            if (hudCategoryField == null) {
+                hudCategoryField = buffer.getClass().getDeclaredField("category");
+                hudCategoryField.setAccessible(true);
+            }
+            Object category = hudCategoryField.get(buffer);
+            if (!(category instanceof Enum<?> value) || !"BOSSBAR".equals(value.name())) return false;
+            COMPONENT_BY_BUFFER.put(buffer, BOSS_BAR);
+            boolean requested = FORCE_CAPTURE.remove(BOSS_BAR);
+            return BossBarHud.getInstance().shouldRefreshExordium(System.nanoTime()) || requested;
+        } catch (ReflectiveOperationException ignored) {
+            reflectionFailed = true;
+            return false;
         }
     }
 

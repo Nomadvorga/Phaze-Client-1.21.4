@@ -1,0 +1,409 @@
+{
+  "schemaVersion": 1,
+  "referenceHead": "97df6be74e646f582c2d292fd200026d902a71c9",
+  "referenceResourceTree": {
+    "commit": "97df6be74e646f582c2d292fd200026d902a71c9",
+    "path": "src/main/resources",
+    "gitTree": "632085aede5fab045464865e254183e3938ea82c",
+    "entryCount": 816,
+    "sha256": "fe45c1e77df974eba0c01a6bf0d43cd3d9b75dac968380a26195d2b752dfe241",
+    "digestFormat": "SHA256 of sorted UTF-8 repository-relative path + NUL + file-content SHA256 hex + LF for all816 reference resources"
+  },
+  "targetVersion": "1.21.4",
+  "sourceResourceCount": 816,
+  "missingOldPathCount": 10,
+  "unclassified": [],
+  "counts": {
+    "NATIVE_REPLACEMENT": 3,
+    "SOURCE_DORMANT": 7
+  },
+  "scope": "Exactly the original finite missing-old-path set; mapping completeness and actual paths/caller symbols, not GPU equivalence.",
+  "statusDefinitions": {
+    "NATIVE_REPLACEMENT": "The old resource path is replaced by the listed actual native declarations/resources and consumers; no independent visual-equivalence claim.",
+    "SOURCE_DORMANT": "This named resource was not consumed in the pinned reference. Related public features are not classified inactive; see row rationale."
+  },
+  "verification": {
+    "finiteRows": 10,
+    "sourceTreeCount": 816,
+    "unclassifiedCount": 0,
+    "actualPathsCallerSymbolsAndNativeJarEntriesChecked": true,
+    "runtime": "Resource mapping only; full visual equivalence and FPS are separate gates."
+  },
+  "rows": [
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_cutout.json",
+      "sourceSha256": "7e216cb7f91cb23533392f742fa732e4ca63c83470e1cd7facb187fc69bbbd18",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/rendertype_cutout.json",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "net/minecraft/client/render/RenderLayer.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_cutout_mipped.json",
+      "sourceSha256": "5ca15e356c21a3db5647608ee4a31d878539bc6d6cd43eef8a6135807198d166",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/rendertype_cutout_mipped.json",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "net/minecraft/client/render/RenderLayer.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_solid.json",
+      "sourceSha256": "cb45245ec53adcd2a06544ca65936a0f759216e933a7253f5212fe95c3a7bfa9",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/rendertype_solid.json",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "net/minecraft/client/render/RenderLayer.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_translucent.json",
+      "sourceSha256": "0979d39d0a44f524e29620a07f2ba23276029307e99dbb537af6316ae655cfaf",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/rendertype_translucent.json",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "net/minecraft/client/render/RenderLayer.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_tripwire.json",
+      "sourceSha256": "7e216cb7f91cb23533392f742fa732e4ca63c83470e1cd7facb187fc69bbbd18",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/rendertype_tripwire.json",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        },
+        {
+          "nativeJarEntry": "net/minecraft/client/render/RenderLayer.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/phaze_terrain_blocks.fsh",
+      "sourceSha256": "844de9a71e381a2548edd0200fe0472def18f189843fadfd47a336ca8171e8a9",
+      "status": "SOURCE_DORMANT",
+      "reason": "The only pinned-source selectors are the five dormant JSON descriptors; no Java uploader consumes PhazeBlockColor/Params or PhazeFluidColor/Params. Both source fragments additionally return original color for default Params.z=0. Native terrain is used instead; 26.3 retains the actual phazeApply math in its shared include.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/phaze_terrain_fluids.fsh",
+      "sourceSha256": "90d0431108c2439ebed7eb34830abd0d7dcf18c40c4266ca65141fb55072fb10",
+      "status": "SOURCE_DORMANT",
+      "reason": "The only pinned-source selectors are the five dormant JSON descriptors; no Java uploader consumes PhazeBlockColor/Params or PhazeFluidColor/Params. Both source fragments additionally return original color for default Params.z=0. Native terrain is used instead; 26.3 retains the actual phazeApply math in its shared include.",
+      "replacements": [
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/terrain.fsh",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/gl/ShaderProgramKeys.class",
+          "nativeDependency": "Minecraft 1.21.4 client dependency"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_regions.vsh",
+      "sourceSha256": "25fcec2155a15638412cecd4af4d12fd93852eea5f7c1a7f3c84ab3b8fd41b6c",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Cached actual VertexBuffer native position geometry and immediate position quads implement clipped regions; HudCapture uses native framebuffer copies and scoped READ/DRAW state.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.vsh",
+          "sha256": "f56e2619d018d87238482badd617f519ca8145e646b4dd6e43cd670ff91c72a4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.fsh",
+          "sha256": "76c2c4d09d0b958b2e562975000aeb13f7fdff9e0098e2e435a43499cf216c93"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/HudKawasePasses.java",
+          "symbol": "VertexBuffer",
+          "sha256": "c0ae3e569f777d3c90085a4b49d4fd5d29529639d5e110d2e54b1d1752eb6c84"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/HudKawasePasses.java",
+          "symbol": "NativePlan",
+          "sha256": "c0ae3e569f777d3c90085a4b49d4fd5d29529639d5e110d2e54b1d1752eb6c84"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/hud/HudCapture.java",
+          "symbol": "close",
+          "sha256": "c7ad7ed7a77c18146d6cc67eb578289c1a8a7f99b8a17b6ae6c90d7ccdb63b7a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/hud_blur_gui.vsh",
+      "sourceSha256": "642be580029a9016d65c9d9e578f4d0b7ef9a07b792db749117eede1dc894927",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Fused blur/rounded fill/inset-border composition uses the actual shared blur mask. Solid-only panels use SolidPanel and its actual shader pair. The source standalone FULL_FORMAT vertex stage is not required by these native paths.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.vsh",
+          "sha256": "55f72aabbe6db0230ff96584803e7212bf0fa4d0da937fb02a0be97652f49b96"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.fsh",
+          "symbol": "CompositePanel",
+          "sha256": "e8a6239a09c9cef7906608a065516a10c026590466a7a0ebdd2d51627220a683"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/solid_panel.vsh",
+          "sha256": "969308f320b80f686aa7193cc14bfc6b13cff72264f6238215bda74bfd7b8ff1"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/solid_panel.fsh",
+          "sha256": "88a06221f1d3e011959b51883a53ef8cae6ba60b2121f5cb502087a25d46e570"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/hud/HudBackground.java",
+          "symbol": "renderCachedPanel",
+          "sha256": "81c9455e5ba619c567eda00d42a76ee275788b518a810ad6b06e16d318c7aaf7"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/hud/HudBlurBackground.java",
+          "symbol": "SolidPanel",
+          "sha256": "8c5a906e3643f2622ba09984fdb5d62d901b74471d0bba58c6b419b3d4fb8a05"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/SolidPanel.java",
+          "symbol": "render",
+          "sha256": "bd4cc84460886df0a1ffe836970899c812c861c88fdfbf9edf91e58024d9e5bd"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/cosmetic_item_icon.fsh",
+      "sourceSha256": "5e8dd9634f7fd77592aa381190c6c6b4adab55f4621322d653fadea352e28208",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Complete native item rendering (including animated/glint layers) is rasterized to CosmeticRenderTarget, then the shared GLSL150 cosmetic_preview shader performs the same luma/saturation/alpha composition with premultiplied blending and no depth test.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/cosmetic_preview.fsh",
+          "sha256": "494b09249b22baab8d1ba27d6b2fc8e941b74a3a845f24ae80f64ac082fde729"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/cosmetic_preview.json",
+          "sha256": "fce3029aae50d0c63b2fc2e70837f0d7beb3a332bd613cf1567c516ce8334f62"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/cosmetics/CosmeticItemIcon.java",
+          "symbol": "draw",
+          "sha256": "e19c4a1e4ffd4fba2df8e27d040d193488ea2070023b9c1a3be699821c9ca601"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/cosmetics/CosmeticRenderTarget.java",
+          "symbol": "core/cosmetic_preview",
+          "sha256": "d0d94ad17733799ffeeffe2e28ce6731f13949bbbaf794442846df1aad3d0cb2"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/CosmeticPreviewItems.java",
+          "symbol": "draw",
+          "sha256": "cf92a50bafde2fc8a0469788510bb16bca9a36461c9cb9b8395ffdac3cfcae82"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "report-07.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    }
+  ]
+}

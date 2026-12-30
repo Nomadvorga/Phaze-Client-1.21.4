@@ -16,14 +16,13 @@ import net.minecraft.client.render.block.entity.SkullBlockEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.SkinLayerPose;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkins;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsMesh;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkins;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsMesh;
 
 @Mixin(SkullBlockEntityRenderer.class)
 public abstract class ThreeDSkinsHeadMixin {
-    @WrapMethod(method = "render(Lnet/minecraft/block/entity/SkullBlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;II)V")
+    @WrapMethod(method = "render(Lnet/minecraft/block/entity/SkullBlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;II)V", require = 1)
     private void phaze$limitPlacedPlayerHeads(SkullBlockEntity skull, float tickDelta, MatrixStack matrices,
                                                VertexConsumerProvider consumers, int light, int overlay,
                                                Operation<Void> original) {
@@ -46,7 +45,7 @@ public abstract class ThreeDSkinsHeadMixin {
     @WrapOperation(
             method = "renderSkull(Lnet/minecraft/util/math/Direction;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/block/entity/SkullBlockEntityModel;Lnet/minecraft/client/render/RenderLayer;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/block/entity/SkullBlockEntityModel;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;II)V")
-    )
+    , require = 1)
     private static void phaze$replacePlayerHeadHat(SkullBlockEntityModel model, MatrixStack matrices,
                                                     VertexConsumer consumer, int light, int overlay,
                                                     Operation<Void> original,
@@ -71,14 +70,7 @@ public abstract class ThreeDSkinsHeadMixin {
             if (mesh != null) hat.visible = false;
             original.call(model, matrices, consumer, light, overlay);
             if (mesh != null) {
-                matrices.push();
-                try {
-                    head.rotate(matrices);
-                    SkinLayerPose.apply(matrices, SkinLayerPose.SKULL, false, false);
-                    mesh.render(matrices.peek(), consumer, light, overlay, -1);
-                } finally {
-                    matrices.pop();
-                }
+                ThreeDSkinsHelper.renderSkullLayer(matrices, head, consumer, light, overlay, mesh);
             }
         } finally {
             hat.visible = wasVisible;

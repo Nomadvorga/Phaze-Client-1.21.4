@@ -7,22 +7,26 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
+import vorga.phazeclient.base.util.render.ScissorManager;
 
 @Mixin(value = GlStateManager.class, remap = false)
 public abstract class GlStateManagerScissorMixin {
-    @Inject(method = "_enableScissorTest", at = @At("HEAD"))
+    @Inject(method = "_enableScissorTest", at = @At("HEAD"), require = 1)
     private static void phaze$trackScissorOn(CallbackInfo ci) {
+        if (ScissorManager.isSyncingVanilla()) return;
         GuiDrawStats.scissorChanges++;
         GuiClipState.onEnable();
     }
 
-    @Inject(method = "_disableScissorTest", at = @At("HEAD"))
+    @Inject(method = "_disableScissorTest", at = @At("HEAD"), require = 1)
     private static void phaze$trackScissorOff(CallbackInfo ci) {
+        if (ScissorManager.isSyncingVanilla()) return;
         GuiClipState.onDisable();
     }
 
-    @Inject(method = "_scissorBox", at = @At("HEAD"))
+    @Inject(method = "_scissorBox", at = @At("HEAD"), require = 1)
     private static void phaze$trackScissorBox(int x, int y, int width, int height, CallbackInfo ci) {
+        if (ScissorManager.isSyncingVanilla()) return;
         GuiClipState.onBox(x, y, width, height);
     }
 }

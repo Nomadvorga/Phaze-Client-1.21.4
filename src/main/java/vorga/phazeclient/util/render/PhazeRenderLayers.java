@@ -45,7 +45,33 @@ public final class PhazeRenderLayers {
             ))
     );
 
+    private static RenderLayer colorLayer(String name, VertexFormat.DrawMode mode, boolean additive) {
+        return RenderLayer.of(name, VertexFormats.POSITION_COLOR, mode, 1536,
+                RenderLayer.MultiPhaseParameters.builder()
+                        .program(RenderPhase.POSITION_COLOR_PROGRAM)
+                        .layering(RenderPhase.VIEW_OFFSET_Z_LAYERING)
+                        .transparency(additive ? RenderPhase.LIGHTNING_TRANSPARENCY : RenderPhase.TRANSLUCENT_TRANSPARENCY)
+                        .writeMaskState(RenderPhase.COLOR_MASK)
+                        .depthTest(RenderPhase.LEQUAL_DEPTH_TEST)
+                        .cull(RenderPhase.DISABLE_CULLING).build(false));
+    }
+    private static final RenderLayer BLOCK_FILL = colorLayer("phaze_block_fill", VertexFormat.DrawMode.QUADS, false);
+    private static final RenderLayer TRIANGLES = colorLayer("phaze_world_triangles", VertexFormat.DrawMode.TRIANGLES, true);
+    private static final Function<net.minecraft.util.Identifier, RenderLayer> TEXTURED = Util.memoize(texture ->
+            RenderLayer.of("phaze_world_textured_" + texture, VertexFormats.POSITION_TEXTURE_COLOR,
+                    VertexFormat.DrawMode.QUADS, 1536, RenderLayer.MultiPhaseParameters.builder()
+                            .program(RenderPhase.POSITION_TEXTURE_COLOR_PROGRAM)
+                            .texture(new RenderPhase.Texture(texture, net.minecraft.util.TriState.FALSE, false))
+                            .layering(RenderPhase.VIEW_OFFSET_Z_LAYERING)
+                            .transparency(RenderPhase.LIGHTNING_TRANSPARENCY)
+                            .writeMaskState(RenderPhase.COLOR_MASK)
+                            .depthTest(RenderPhase.LEQUAL_DEPTH_TEST)
+                            .cull(RenderPhase.DISABLE_CULLING).build(false)));
+
     private PhazeRenderLayers() {}
+    public static RenderLayer getBlockFill() { return BLOCK_FILL; }
+    public static RenderLayer getTriangles() { return TRIANGLES; }
+    public static RenderLayer getTextured(net.minecraft.util.Identifier texture) { return TEXTURED.apply(texture); }
 
     public static RenderLayer getHitboxFill() {
         return HITBOX_FILL;

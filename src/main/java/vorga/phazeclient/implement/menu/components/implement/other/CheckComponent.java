@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import vorga.phazeclient.api.system.animation.Animation;

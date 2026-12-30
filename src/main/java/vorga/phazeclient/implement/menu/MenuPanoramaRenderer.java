@@ -24,7 +24,7 @@ public final class MenuPanoramaRenderer {
     private float pitch;
 
     public MenuPanoramaRenderer(Identifier cubeMapBase) {
-        this(cubeMapBase, true);
+        this(cubeMapBase, !cubeMapBase.getPath().startsWith("dynamic/"));
     }
 
     MenuPanoramaRenderer(Identifier cubeMapBase, boolean resourceBacked) {
@@ -99,5 +99,9 @@ public final class MenuPanoramaRenderer {
         }
         this.preparedResourceGeneration = resourceGeneration;
         this.lastFrameTimeNs = -1L;
+    }
+    public void prepareTextures(net.minecraft.client.MinecraftClient client, boolean prepareCubeMap) {
+        if (prepareCubeMap) prepareTextures(client);
+        else if (client != null && !MenuPanoramaRegistry.isStopped()) client.getTextureManager().getTexture(OVERLAY_TEXTURE);
     }
 }

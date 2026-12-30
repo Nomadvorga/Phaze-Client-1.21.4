@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.itemphysics.ItemPhysicsManager;
-import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
+import vorga.phazeclient.implement.features.modules.graphics.ItemPhysics;
+import vorga.phazeclient.api.system.itemphysics.PhazeItemEntityRenderState;
 
 @Mixin(ItemEntityRenderer.class)
 public class ItemEntityRendererPhysicsMixin {

@@ -4,14 +4,14 @@
   },
   "passes": [
     {
-      "program": "phazeclient:core/post/colorcorrection/color_correction",
       "inputs": [
         {
           "sampler_name": "Main",
           "target": "minecraft:main"
         }
       ],
-      "output": "swap"
+      "output": "swap",
+      "program": "phazeclient:core/post/colorcorrection/color_correction"
     },
     {
       "program": "minecraft:post/blit",
@@ -21,7 +21,18 @@
           "target": "swap"
         }
       ],
-      "output": "minecraft:main"
+      "output": "minecraft:main",
+      "uniforms": [
+        {
+          "name": "ColorModulate",
+          "values": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ]
     }
   ]
 }

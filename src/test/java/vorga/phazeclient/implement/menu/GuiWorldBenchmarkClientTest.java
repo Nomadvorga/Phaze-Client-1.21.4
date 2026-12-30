@@ -38,19 +38,20 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         context.getInput().resizeWindow(1920, 1080);
         TestSingleplayerContext world = context.worldBuilder().adjustSettings(creator -> {
             creator.setWorldName("Phaze GUI world benchmark");
+            creator.setSeed("47450620261202");
             creator.setGameMode(WorldCreator.Mode.CREATIVE);
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         float savedBlur = context.computeOnClient(client -> Theme.getInstance().blurRadius.getValue());
         Scene[] scenes = {
                 new Scene("world only", client -> {
-                    BatchedRectangle.setEnabled(true);
+                    setBatching(true);
                     client.setScreen(null);
                 }),
                 new Scene("world + mods page", client -> openMenu(client, savedBlur, false)),
                 new Scene("world + mods page, unbatched", client -> {
                     openMenu(client, savedBlur, false);
-                    BatchedRectangle.setEnabled(false);
+                    setBatching(false);
                 }),
                 new Scene("world + mods page, blur 0", client -> openMenu(client, 0.0F, false)),
                 new Scene("world + settings page", client -> openMenu(client, savedBlur, true)),
@@ -77,16 +78,9 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
             context.runOnClient(client -> scenes[scenes.length - 1].apply().accept(client));
             context.waitTicks(10);
             System.out.println("GUI world bench screenshot: " + context.takeScreenshot("cosmetics-cached"));
-            context.runOnClient(client -> System.out.println("GUI world bench preview state: live="
-                    + previewField("livePlayerPreview") + " validated=" + previewField("playerPreviewValidated")
-                    + " liveCards=" + previewField("livePreviewFallback")));
-            context.runOnClient(client -> setLivePreview(true));
-            context.waitTicks(2);
-            System.out.println("GUI world bench screenshot: " + context.takeScreenshot("cosmetics-live"));
-            context.runOnClient(client -> setLivePreview(false));
         } finally {
             context.runOnClient(client -> {
-                BatchedRectangle.setEnabled(true);
+                setBatching(true);
                 Theme.getInstance().blurRadius.setValue(savedBlur);
                 MenuScreen.INSTANCE.closeModuleDetail();
                 client.setScreen(null);
@@ -96,38 +90,12 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         System.out.println("GUI world benchmark finished");
     }
 
-    private static Object previewField(String name) {
-        try {
-            var viewField = MenuScreen.class.getDeclaredField("cosmeticsView");
-            viewField.setAccessible(true);
-            Object view = viewField.get(MenuScreen.INSTANCE);
-            var field = view.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(view);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    private static void setLivePreview(boolean live) {
-        setPreviewField("livePlayerPreview", live);
-    }
-
-    private static void setPreviewField(String name, boolean value) {
-        try {
-            var viewField = MenuScreen.class.getDeclaredField("cosmeticsView");
-            viewField.setAccessible(true);
-            Object view = viewField.get(MenuScreen.INSTANCE);
-            var field = view.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            field.setBoolean(view, value);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
+    private static void setBatching(boolean batched) {
+        BatchedRectangle.setEnabled(batched);
     }
 
     private static void openMenu(MinecraftClient client, float blur, boolean settings) {
-        BatchedRectangle.setEnabled(true);
+        setBatching(true);
         Theme.getInstance().blurRadius.setValue(blur);
         if (client.currentScreen != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
         MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);

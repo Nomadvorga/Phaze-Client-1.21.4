@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(HeldItemFeatureRenderer.class)
 public abstract class HeldItemFeatureRendererPreviewAlphaMixin {
@@ -38,7 +38,7 @@ public abstract class HeldItemFeatureRendererPreviewAlphaMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/render/item/ItemRenderState;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;II)V"
             )
-    )
+    , require = 1)
     private void phaze$alignSwordBlockingThirdPerson(
             ArmedEntityRenderState entityState,
             ItemRenderState itemState,

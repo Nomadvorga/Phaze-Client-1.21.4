@@ -25,9 +25,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.ChangeHand;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.ChangeHand;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
@@ -71,7 +71,7 @@ public abstract class HeldItemRendererMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/render/item/HeldItemRenderer;renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/item/ModelTransformationMode;ZLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V"
             )
-    )
+    , require = 1)
     private void phaze$applyHandTweaks(
             AbstractClientPlayerEntity player,
             float tickDelta,
@@ -120,7 +120,7 @@ public abstract class HeldItemRendererMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/network/AbstractClientPlayerEntity;isUsingItem()Z"
             )
-    )
+    , require = 2)
     private boolean phaze$suppressShieldUsing(
             AbstractClientPlayerEntity player,
             Operation<Boolean> original,
@@ -141,7 +141,7 @@ public abstract class HeldItemRendererMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/util/math/MatrixStack;multiply(Lorg/joml/Quaternionf;)V"
             )
-    )
+    , require = 1)
     private boolean phaze$skipHandSway(MatrixStack instance, Quaternionf rotation) {
         ChangeHand mod = ChangeHand.getInstance();
         if (mod == null || !mod.isEnabled() || !mod.noHandSway.isValue()) {
@@ -150,43 +150,29 @@ public abstract class HeldItemRendererMixin {
         return false;
     }
 
-    @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true)
-    private void phaze$handleOldSwingAndBlockHit(
-            float swingProgress,
-            float equipProgress,
-            MatrixStack matrices,
-            int armSign,
-            Arm arm,
-            CallbackInfo ci
-    ) {
+    // Native 1.21.4 groups the default equip and swing transforms in swingArm.
+    // Wrap only its default-item call: crossbow and item-use poses retain vanilla behavior.
+    @WrapOperation(method = "renderFirstPersonItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/render/item/HeldItemRenderer;swingArm(FFLnet/minecraft/client/util/math/MatrixStack;ILnet/minecraft/util/Arm;)V",
+            ordinal = 2), require = 1)
+    private void phaze$oldDefaultPose(HeldItemRenderer instance, float swingProgress, float equipProgress,
+                                     MatrixStack matrices, int armSign, Arm arm, Operation<Void> original,
+                                     @Local(argsOnly = true) AbstractClientPlayerEntity player,
+                                     @Local(argsOnly = true) Hand hand) {
         OldAnimations mod = OldAnimations.getInstance();
-        if (mod == null || !mod.isEnabled()) {
-            return;
-        }
-
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null) {
-            return;
-        }
-
-        boolean isMainHand = (arm == mc.player.getMainArm());
-        boolean isBlocking = isMainHand && OldAnimations.isSwordBlockingActive(mc.player);
-
-        if (isBlocking) {
-            if (mod.swordBlocking.isValue()) {
-                ci.cancel();
-                OldAnimations.renderSwordBlock(matrices, arm, armSign, equipProgress, swingProgress);
-                return;
-            }
-        }
-
-        if (mod.oldSwing.isValue() && swingProgress > 0.0F) {
-            ci.cancel();
+        boolean blocking = arm == player.getMainArm() && OldAnimations.isSwordBlockingActive(player);
+        boolean swingingThisHand = mod != null && mod.isEnabled() && mod.oldSwing.isValue()
+                && swingProgress > 0.0F && player.handSwinging && hand == player.preferredHand;
+        if (blocking) {
+            OldAnimations.renderSwordBlock(matrices, arm, armSign, equipProgress, swingProgress);
+        } else if (swingingThisHand) {
             OldAnimations.renderOldSwing(matrices, arm, armSign, swingProgress, equipProgress);
+        } else {
+            original.call(instance, swingProgress, equipProgress, matrices, armSign, arm);
         }
     }
 
-    @Inject(method = "shouldSkipHandAnimationOnSwap", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "shouldSkipHandAnimationOnSwap", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$noReEquipOnSwap(ItemStack from, ItemStack to, CallbackInfoReturnable<Boolean> cir) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {
@@ -202,7 +188,7 @@ public abstract class HeldItemRendererMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/network/ClientPlayerEntity;getAttackCooldownProgress(F)F"
             )
-    )
+    , require = 1)
     private float phaze$noReEquipOnAttackCooldown(ClientPlayerEntity player, float baseTime) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {

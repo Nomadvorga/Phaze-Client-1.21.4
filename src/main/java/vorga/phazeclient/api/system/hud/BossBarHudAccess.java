@@ -4,6 +4,5 @@ import net.minecraft.client.gui.DrawContext;
 
 public interface BossBarHudAccess {
     void phaze$updateLayout();
-
     void phaze$renderPreview(DrawContext context);
 }

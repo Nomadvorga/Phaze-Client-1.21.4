@@ -26,12 +26,13 @@ public final class GuiBatch {
     public static final int KIND_RECT = 0;
     public static final int KIND_MSDF = 1;
     public static final int KIND_TEXTURE = 2;
+    public static final int KIND_PANEL = 3;
     public static final int UV_SWAP = 1 << 7;
     private static final int MAX_TEXTURES = 8;
 
-    private static final int STRIDE = 116;
+    private static final int STRIDE = 132;
     private static final String[] ATTRIBUTES = {"Geom0", "Geom1", "Uv", "Color0", "Color1", "Color2", "Color3",
-            "ShapeA", "ShapeB", "Params", "OutlineColor", "Clip"};
+            "ShapeA", "ShapeB", "Params", "OutlineColor", "Clip", "Effects"};
 
     private static final ShaderProgramKey SHADER_KEY = new ShaderProgramKey(
             Identifier.of("phaze", "core/gui_batched"), attributeFormat(), Defines.EMPTY);
@@ -39,6 +40,7 @@ public final class GuiBatch {
     private static long data;
     private static int capacity;
     private static int count;
+    private static boolean depthless;
     private static final int[] textures = new int[MAX_TEXTURES];
     private static int textureCount;
     private static int vao, vbo;
@@ -67,6 +69,12 @@ public final class GuiBatch {
         return count > 0;
     }
 
+    private static void useDepth(boolean withoutDepth) {
+        // Source HUD panels are depthless; keep adjacent panels instanced in one native draw.
+        if (hasPending() && depthless != withoutDepth) BatchedRectangle.flush();
+        depthless = withoutDepth;
+    }
+
     private static long reserve() {
         if (count == capacity) {
             int grown = Math.max(1024, capacity * 2);
@@ -92,9 +100,20 @@ public final class GuiBatch {
                      float baseX, float baseY, float sizeX, float sizeY,
                      float r0, float r1, float r2, float r3,
                      float thickness, float softness, int outlineColor) {
+        rect(m, x0, y0, w, h, color00, color10, color01, color11, baseX, baseY, sizeX, sizeY,
+                r0, r1, r2, r3, thickness, softness, outlineColor, false);
+    }
+
+    static void rect(Matrix4f m, float x0, float y0, float w, float h,
+                     int color00, int color10, int color01, int color11,
+                     float baseX, float baseY, float sizeX, float sizeY,
+                     float r0, float r1, float r2, float r3,
+                     float thickness, float softness, int outlineColor, boolean panel) {
+        useDepth(panel);
         long p = reserve();
-        putGeometry(p, m, x0, y0, w, h, 0.0F, KIND_RECT);
-        putFloats(p + 32L, 0.0F, 0.0F, 0.0F, 0.0F);
+        putGeometry(p, m, x0, y0, w, h, 0.0F, panel ? KIND_PANEL : KIND_RECT);
+        if (panel) putFloats(p + 32L, -0.5F / sizeX, -0.5F / sizeY, 1 + 0.5F / sizeX, 1 + 0.5F / sizeY);
+        else putFloats(p + 32L, 0.0F, 0.0F, 0.0F, 0.0F);
         MemoryUtil.memPutInt(p + 48L, abgr(color00));
         MemoryUtil.memPutInt(p + 52L, abgr(color10));
         MemoryUtil.memPutInt(p + 56L, abgr(color01));
@@ -105,17 +124,20 @@ public final class GuiBatch {
         MemoryUtil.memPutFloat(p + 100L, softness);
         MemoryUtil.memPutInt(p + 104L, abgr(outlineColor));
         putClip(p + 108L);
+        putFloats(p + 116L, 0, 0, 0, 0);
     }
 
     public static Run msdf(int texture, float range, float thickness, float smoothness,
                            float fadeLeft, float fadeRight, float fadeWidth,
                            float fadeLeftStrength, float fadeRightStrength) {
+        useDepth(false);
         int slot = slot(texture);
         return RUN.begin(KIND_MSDF | slot << 3, fadeLeft, fadeRight, fadeWidth, range,
                 fadeLeftStrength, fadeRightStrength, thickness, smoothness);
     }
 
     public static Run texture(int texture) {
+        useDepth(false);
         int slot = slot(texture);
         return RUN.begin(KIND_TEXTURE | slot << 3, 0, 0, 0, 0, 0, 0, 0, 0);
     }
@@ -134,13 +156,18 @@ public final class GuiBatch {
         int[] previousTextures = new int[MAX_TEXTURES];
         for (int i = 0; i < MAX_TEXTURES; i++) previousTextures[i] = RenderSystem.getShaderTexture(i);
         boolean scissor = GuiClipState.isEnabled();
+        boolean restoreDepthMask = depthless;
+        boolean previousDepthMask = !restoreDepthMask || GlStateManager.DEPTH.mask;
         try {
             for (int i = 0; i < MAX_TEXTURES; i++) {
                 RenderSystem.setShaderTexture(i, i < slots ? textures[i] : slots > 0 ? textures[0] : 0);
             }
             RenderSystem.enableBlend();
             vorga.phazeclient.api.system.hud.HudCapture.guiBlendFunc();
-            RenderSystem.enableDepthTest();
+            if (depthless) {
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+            } else RenderSystem.enableDepthTest();
             RenderSystem.disableCull();
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
@@ -163,6 +190,7 @@ public final class GuiBatch {
             GL31C.glDrawArraysInstanced(GL11C.GL_TRIANGLE_STRIP, 0, 4, instances);
             shader.unbind();
         } finally {
+            if (restoreDepthMask) RenderSystem.depthMask(previousDepthMask);
             GlStateManager._glBindVertexArray(0);
             if (scissor) GlStateManager._enableScissorTest();
             for (int i = 0; i < MAX_TEXTURES; i++) RenderSystem.setShaderTexture(i, previousTextures[i]);
@@ -187,6 +215,7 @@ public final class GuiBatch {
         attribute(9, 2, GL11C.GL_FLOAT, false, 96);
         attribute(10, 4, GL11C.GL_UNSIGNED_BYTE, true, 104);
         attribute(11, 4, GL11C.GL_SHORT, false, 108);
+        attribute(12, 4, GL11C.GL_FLOAT, false, 116);
     }
 
     private static void attribute(int location, int size, int type, boolean normalized, int offset) {
@@ -201,7 +230,10 @@ public final class GuiBatch {
         textureCount = 0;
     }
 
+    public static void onResourcesReloaded() { supported = null; discard(); }
+
     public static void close() {
+        context=null;flushHold=rendererDepth=0;
         discard();
         if (vao != 0) {
             GlStateManager._glDeleteVertexArrays(vao);
@@ -244,12 +276,42 @@ public final class GuiBatch {
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 0xFF) | ((argb & 0xFF) << 16);
     }
 
+
+    public static Run msdf(int texture,float range,float thickness,float smoothness,
+                           vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects effects,float textX) {
+        if(effects==null) effects=vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
+        if(!Float.isFinite(range)||!Float.isFinite(thickness)||!Float.isFinite(smoothness)||!Float.isFinite(textX))
+            throw new IllegalArgumentException("MSDF parameters must be finite");
+        Run run=msdf(texture,range,thickness,smoothness,effects.left(),effects.right(),effects.fadeWidth(),effects.leftStrength(),effects.rightStrength());
+        run.effects=effects;run.textX=textX;return run;
+    }
+    private static int flushHold;
+    private static int rendererDepth;
+    private static net.minecraft.client.gui.DrawContext context;
+    public static net.minecraft.client.gui.DrawContext currentContext() { return context; }
+    public static void use(net.minecraft.client.gui.DrawContext value) {
+        if(context!=value) {flush();context=value;}
+        vorga.phazeclient.api.system.hud.HudCapture.noteContext(value);
+    }
+    public static void holdFlush() { flushHold++; }
+    public static void dropFlush() { if(flushHold>0) flushHold--; }
+    public static boolean isFlushing() { return flushHold>0 || BatchedRectangle.isFlushing(); }
+    public static boolean isRenderingVanillaGui() { return rendererDepth>0; }
+    public static void enterVanillaGuiRender() { rendererDepth++; }
+    public static void exitVanillaGuiRender() { if(rendererDepth>0) rendererDepth--; }
+    public static void flush() { if(flushHold==0) BatchedRectangle.flush(); }
+    public static void flushMsdf() { flush(); }
+    public static void discardMsdf() { discard(); }
+
     public static final class Run {
         private int meta;
         private float ax, ay, az, aw, bx, by, bz, bw;
+        private vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects effects = vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
+        private float textX;
 
         private Run begin(int meta, float ax, float ay, float az, float aw,
                           float bx, float by, float bz, float bw) {
+            effects = vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
             this.meta = meta;
             this.ax = ax;
             this.ay = ay;
@@ -278,6 +340,10 @@ public final class GuiBatch {
             MemoryUtil.memPutFloat(p + 100L, 0.0F);
             MemoryUtil.memPutInt(p + 104L, 0);
             putClip(p + 108L);
+        putFloats(p + 116L, effects.fadeStart(), effects.fadeEnd(), effects.maxWidth(), (effects.outline() ? 1 : 0) | (effects.fadeout() ? 2 : 0));
+            MemoryUtil.memPutFloat(p + 96L, effects.outlineThickness());
+            MemoryUtil.memPutFloat(p + 100L, textX);
+            MemoryUtil.memPutInt(p + 104L, abgr(effects.outlineColor()));
         }
     }
 }

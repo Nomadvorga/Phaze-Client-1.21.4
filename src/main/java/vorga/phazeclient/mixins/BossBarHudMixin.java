@@ -46,7 +46,7 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
         vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().updateLayout(client, bossBars.values());
     }
 
-    @WrapMethod(method = "render")
+    @WrapMethod(method = "render", require = 1)
     private void phaze$renderTransformed(DrawContext context, Operation<Void> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         if (!module.isEnabled() || bossBars.isEmpty()) {
@@ -64,32 +64,36 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
     }
 
     @WrapWithCondition(method = "render", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/hud/BossBarHud;renderBossBar(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;)V"), require = 1)
+            "Lnet/minecraft/client/gui/hud/BossBarHud;renderBossBar(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;)V"), require = 1, allow = 1)
     private boolean phaze$renderHealth(BossBarHud hud, DrawContext context, int x, int y, BossBar bar) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         return !module.isEnabled() || module.renderHealth.isValue();
     }
 
     @WrapOperation(method = "render", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)I"), require = 1)
+            "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)I"), require = 1, allow = 1)
     private int phaze$renderText(DrawContext context, TextRenderer renderer, Text text, int x, int y, int color, Operation<Integer> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
-        return !module.isEnabled() || module.renderText.isValue() ? original.call(context, renderer, text, x, y, color) : 0;
+        if (!module.isEnabled()) return original.call(context, renderer, text, x, y, color);
+        if (!module.renderText.isValue()) return 0;
+        return module.textShadow.isValue()
+                ? original.call(context, renderer, text, x, y, module.textColor.getColor())
+                : context.drawText(renderer, text, x, y, module.textColor.getColor(), false);
     }
 
     @WrapOperation(method = "render", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/font/TextRenderer;getWidth(Lnet/minecraft/text/StringVisitable;)I"), require = 1)
+            "Lnet/minecraft/client/font/TextRenderer;getWidth(Lnet/minecraft/text/StringVisitable;)I"), require = 1, allow = 1)
     private int phaze$measureText(TextRenderer renderer, StringVisitable text, Operation<Integer> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         if (!module.isEnabled()) return original.call(renderer, text);
         return module.renderText.isValue() ? module.getNameWidth(renderer, text) : 0;
     }
 
-    @WrapMethod(method = "renderBossBar(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;I[Lnet/minecraft/util/Identifier;[Lnet/minecraft/util/Identifier;)V")
+    @WrapMethod(method = "renderBossBar(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;I[Lnet/minecraft/util/Identifier;[Lnet/minecraft/util/Identifier;)V", require = 1, allow = 1)
     private void phaze$tintProgress(DrawContext context, int x, int y, BossBar bar, int width,
                                    Identifier[] textures, Identifier[] notchedTextures, Operation<Void> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
-        int previous = BossBarColorContext.setTint(textures == PROGRESS_TEXTURES && module.isEnabled()
+        int previous = BossBarColorContext.setTint(textures == PROGRESS_TEXTURES && module.isEnabled() && !module.colorMode.isSelected("Vanilla")
                 ? module.getActiveFillColor() : 0xFFFFFFFF);
         try {
             original.call(context, x, y, bar, width, textures, notchedTextures);
@@ -101,7 +105,8 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
     @ModifyArg(method = "renderBossBar(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;I[Lnet/minecraft/util/Identifier;[Lnet/minecraft/util/Identifier;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIIIIIII)V", ordinal = 0), index = 1, require = 1)
     private Identifier phaze$neutralProgressTexture(Identifier texture, @Local(argsOnly = true, ordinal = 0) Identifier[] textures) {
-        if (textures == PROGRESS_TEXTURES && vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().isEnabled()) {
+        if (textures == PROGRESS_TEXTURES && vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().isEnabled()
+                && !vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().colorMode.isSelected("Vanilla")) {
             for (Identifier vanilla : PROGRESS_TEXTURES) {
                 if (texture.equals(vanilla)) return PROGRESS_TEXTURES[BossBar.Color.WHITE.ordinal()];
             }
@@ -124,14 +129,15 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
             if (module.renderHealth.isValue()) phaze$renderBossBar(context, centerX - 91, 12, phaze$preview);
             if (module.renderText.isValue()) {
                 Text name = phaze$preview.getName();
-                context.drawTextWithShadow(client.textRenderer, name, centerX - module.getNameWidth(client.textRenderer, name) / 2, 3, 0xFFFFFFFF);
+                int x = centerX - module.getNameWidth(client.textRenderer, name) / 2;
+                context.drawText(client.textRenderer, name, x, 3, module.textColor.getColor(), module.textShadow.isValue());
             }
         } finally {
             context.getMatrices().pop();
         }
     }
 
-    @Inject(method = {"handlePacket", "clear"}, at = @At("TAIL"))
+    @Inject(method = {"handlePacket", "clear"}, at = @At("TAIL"), require = 1)
     private void phaze$invalidateLayout(CallbackInfo ci) {
         vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().invalidateNameWidths();
     }

@@ -10,14 +10,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.api.system.cursor.CursorManager;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 @Mixin(ClickableWidget.class)
 public abstract class ClickableWidgetMixin {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void phaze$cursorRequestHand(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!Animations.getInstance().isDynamicCursorEnabled()) {
+        if (!vorga.phazeclient.api.system.cursor.CursorManager.ownsCursor(net.minecraft.client.MinecraftClient.getInstance().currentScreen)) {
             return;
         }
         ClickableWidget self = (ClickableWidget) (Object) this;
@@ -47,7 +47,7 @@ public abstract class ClickableWidgetMixin {
     private void phaze$cursorOnDrag(double mouseX, double mouseY,
                                     int button, double deltaX, double deltaY,
                                     CallbackInfoReturnable<Boolean> cir) {
-        if (!Animations.getInstance().isDynamicCursorEnabled()) {
+        if (!vorga.phazeclient.api.system.cursor.CursorManager.ownsCursor(net.minecraft.client.MinecraftClient.getInstance().currentScreen)) {
             return;
         }
         ClickableWidget self = (ClickableWidget) (Object) this;

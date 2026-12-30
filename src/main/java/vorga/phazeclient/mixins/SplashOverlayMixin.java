@@ -41,7 +41,7 @@ public abstract class SplashOverlayMixin {
     @ModifyExpressionValue(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/resource/ResourceReload;isComplete()Z"), require = 1)
     private boolean phaze$waitForPreparation(boolean done) {
-        if (!done || !phaze$startupOverlay || StartupPreloader.isComplete()) return done;
+        if (!done || reloadCompleteTime != -1L || !phaze$startupOverlay || StartupPreloader.isComplete()) return done;
         try { reload.throwException(); }
         catch (Throwable failure) { return true; }
         return false;

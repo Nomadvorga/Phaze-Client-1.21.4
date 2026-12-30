@@ -1,125 +1,78 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.render.VertexRendering;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.gen.Invoker;
 import vorga.phazeclient.api.system.nametag.NametagBlurStorage;
 import vorga.phazeclient.api.system.render.IrisCompat;
 import vorga.phazeclient.api.system.render.Render3DUtil;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
-import vorga.phazeclient.implement.features.modules.other.HitboxCustomizer;
+import vorga.phazeclient.implement.features.modules.overlay.HitboxCustomizer;
+import vorga.phazeclient.util.HitboxRenderStats;
 
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
-
-    @Inject(method = "render", at = @At("HEAD"))
+    @Inject(method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/EntityRenderer;)V", at = @At("HEAD"))
     private void startNametagBatching(CallbackInfo ci) {
         NametagBlurStorage.setEnabled(true);
         NametagBlurStorage.clear();
     }
 
-    @Redirect(
-            method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/EntityRenderer;)V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/entity/EntityRenderDispatcher;renderHitbox(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/entity/Entity;FFFF)V"
-            )
-    )
-    private <E extends Entity> void phaze$redirectHitboxRender(
-            MatrixStack matrices,
-            VertexConsumer vertices,
-            Entity entity,
-            float tickDelta,
-            float red,
-            float green,
-            float blue,
-            E renderedEntity,
-            double x,
-            double y,
-            double z,
-            float renderTickDelta,
-            MatrixStack renderMatrices,
-            VertexConsumerProvider vertexConsumers,
-            int light,
-            EntityRenderer<? super E, ?> renderer
-    ) {
+    @WrapOperation(method = "renderHitbox", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/render/VertexRendering;drawBox(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/util/math/Box;FFFF)V"), require = 1)
+    private static void phaze$redirectHitboxRender(MatrixStack matrices, VertexConsumer vertices, Box box,
+            float red, float green, float blue, float alpha, Operation<Void> original,
+            @Local(argsOnly = true) Entity entity) {
         HitboxCustomizer module = HitboxCustomizer.getInstance();
-        if (module.isEnabled() && IrisCompat.isShadowPass()) return;
-        if (!module.isEnabled() || !WorldOverlayRenderer.isRecording()) {
-            phaze$invokeVanillaRenderHitbox(matrices, vertices, entity, tickDelta, red, green, blue);
+        if (module == null || !module.isEnabled() || !WorldOverlayRenderer.isRecording()) {
+            original.call(matrices, vertices, box, red, green, blue, alpha);
             return;
         }
+        if (IrisCompat.isShadowPass()) return;
+        int color = module.getHitboxColor();
+        if (module.redInReach.isValue() && phaze$isCrosshairTarget(entity)) color = module.reachColor.getColor();
+        Render3DUtil.drawBox(matrices, box, color, module.isFillEnabled() ? module.getFillOpacity() : 0,
+                module.outlineThickness.getValue(), true);
+        HitboxRenderStats.recordCustomStyle();
+        // Native server debug calls this same method with green instead of white.
+        HitboxRenderStats.recordMainBox(entity.getId(), red == 0 && green == 1 && blue == 0);
+    }
 
-        int colorInt = module.getHitboxColor();
-        if (module.redInReach.isValue() && phaze$isCrosshairTarget(entity)) {
-            colorInt = module.reachColor.getColor();
-        }
+    @WrapOperation(method = "renderHitbox", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/render/VertexRendering;drawVector(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lorg/joml/Vector3f;Lnet/minecraft/util/math/Vec3d;I)V"), require = 1)
+    private static void phaze$hideVanillaLookLine(MatrixStack matrices, VertexConsumer vertices,
+            Vector3f from, Vec3d direction, int color, Operation<Void> original) {
+        HitboxCustomizer module = HitboxCustomizer.getInstance();
+        if (module != null && module.isEnabled() && !module.showLookLine.isValue()) return;
+        original.call(matrices, vertices, from, direction, color);
+    }
 
-        float a = ((colorInt >>> 24) & 0xFF) / 255.0f;
-        float r = ((colorInt >>> 16) & 0xFF) / 255.0f;
-        float g = ((colorInt >>> 8) & 0xFF) / 255.0f;
-        float b = (colorInt & 0xFF) / 255.0f;
-
-        Box box = entity.getBoundingBox().offset(-entity.getX(), -entity.getY(), -entity.getZ());
-
-        float thickness = Math.max(1.0f, module.outlineThickness.getValue());
-        if (module.isFillEnabled()) {
-            BufferBuilder fillConsumer = WorldOverlayRenderer.buffer(VertexFormat.DrawMode.QUADS,
-                    VertexFormats.POSITION_COLOR, 1, true);
-            Render3DUtil.vertexBoxFill(matrices, fillConsumer, box, colorInt, module.getFillOpacity());
-        }
-
-        BufferBuilder lineConsumer = WorldOverlayRenderer.buffer(VertexFormat.DrawMode.LINES,
-                VertexFormats.LINES, thickness, true);
-        VertexRendering.drawBox(matrices, lineConsumer, box, r, g, b, a);
-
-        if (module.showLookLine.isValue()) {
-            VertexRendering.drawVector(
-                    matrices,
-                    lineConsumer,
-                    new Vector3f(0.0f, entity.getStandingEyeHeight(), 0.0f),
-                    entity.getRotationVec(tickDelta).multiply(2.0),
-                    -16776961
-            );
-        }
+    @WrapOperation(method = "renderHitbox", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/render/VertexRendering;drawBox(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;DDDDDDFFFF)V"), require = 1)
+    private static void phaze$hideVanillaEyeLineBox(MatrixStack matrices, VertexConsumer vertices,
+            double x1, double y1, double z1, double x2, double y2, double z2,
+            float red, float green, float blue, float alpha, Operation<Void> original) {
+        HitboxCustomizer module = HitboxCustomizer.getInstance();
+        if (module != null && module.isEnabled() && !module.showLookLine.isValue()) return;
+        original.call(matrices, vertices, x1, y1, z1, x2, y2, z2, red, green, blue, alpha);
     }
 
     private static boolean phaze$isCrosshairTarget(Entity entity) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null) return false;
-        if (mc.crosshairTarget instanceof EntityHitResult ehr) {
-            return ehr.getEntity() == entity;
-        }
-        return false;
-    }
-
-    @Invoker("renderHitbox")
-    private static void phaze$invokeVanillaRenderHitbox(
-            MatrixStack matrices,
-            VertexConsumer vertices,
-            Entity entity,
-            float tickDelta,
-            float red,
-            float green,
-            float blue
-    ) {
-        throw new AssertionError();
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client != null && client.crosshairTarget instanceof EntityHitResult hit
+                && hit.getEntity() != null && hit.getEntity().getId() == entity.getId();
     }
 }

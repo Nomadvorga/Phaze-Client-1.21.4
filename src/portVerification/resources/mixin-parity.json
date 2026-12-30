@@ -1,0 +1,1456 @@
+{
+  "referenceHead": "97df6be74e646f582c2d292fd200026d902a71c9",
+  "minecraftVersion": "1.21.4",
+  "referenceMixinCount": 140,
+  "referenceMixins": [
+    {
+      "source": "FullLoggingClientMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingClientMixin.java",
+      "targets": [
+        "FullLoggingClientMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingConnectionMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingConnectionMixin.java",
+      "targets": [
+        "FullLoggingConnectionMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingCrosshairMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingCrosshairMixin.java",
+      "targets": [
+        "FullLoggingCrosshairMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingGuiMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingGuiMixin.java",
+      "targets": [
+        "FullLoggingGuiMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingHudMixin.java",
+      "targets": [
+        "FullLoggingHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingInputMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingInputMixin.java",
+      "targets": [
+        "FullLoggingInputMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingInteractionMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingInteractionMixin.java",
+      "targets": [
+        "FullLoggingInteractionMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FullLoggingMouseMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FullLoggingMouseMixin.java",
+      "targets": [
+        "FullLoggingMouseMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "InGameHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/InGameHudMixin.java",
+      "targets": [
+        "InGameHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "VanillaOverlayMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/VanillaOverlayMixin.java",
+      "targets": [
+        "VanillaOverlayMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SaturationHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SaturationHudMixin.java",
+      "targets": [
+        "SaturationHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "HotbarHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/HotbarHudMixin.java",
+      "targets": [
+        "HotbarHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TabAnimationMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TabAnimationMixin.java",
+      "targets": [
+        "TabAnimationMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SaturationTooltipMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SaturationTooltipMixin.java",
+      "targets": [
+        "SaturationTooltipMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PotionInventoryMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PotionInventoryMixin.java",
+      "targets": [
+        "PotionInventoryMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpArrowAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpArrowAccessor.java",
+      "targets": [
+        "PvpArrowAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpProjectileMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpProjectileMixin.java",
+      "targets": [
+        "PvpProjectileMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpDamageMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpDamageMixin.java",
+      "targets": [
+        "PvpDamageMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpForwardMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpForwardMixin.java",
+      "targets": [
+        "PvpForwardMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpSwingMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpSwingMixin.java",
+      "targets": [
+        "PvpSwingMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PvpHealthItemMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PvpHealthItemMixin.java",
+      "targets": [
+        "PvpHealthItemMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TeamViewTabAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TeamViewTabAccessor.java",
+      "targets": [
+        "TeamViewTabAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "HorseStatsMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/HorseStatsMixin.java",
+      "targets": [
+        "HorseStatsMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TitlesHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TitlesHudMixin.java",
+      "targets": [
+        "TitlesHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "AudioSubtitlesMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/AudioSubtitlesMixin.java",
+      "targets": [
+        "AudioSubtitlesMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SubtitleEntryAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SubtitleEntryAccessor.java",
+      "targets": [
+        "SubtitleEntryAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SubtitleSoundAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SubtitleSoundAccessor.java",
+      "targets": [
+        "SubtitleSoundAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "BossBarHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/BossBarHudMixin.java",
+      "targets": [
+        "BossBarHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "DrawContextBossBarMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/DrawContextBossBarMixin.java",
+      "targets": [
+        "DrawContextBossBarMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SplashOverlayMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SplashOverlayMixin.java",
+      "targets": [
+        "SplashOverlayMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PackScreenMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PackScreenMixin.java",
+      "targets": [
+        "PackScreenMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$configurePackSearch: 1.21.4 constructs and listens to custom search field at init TAIL;26.3 configures native search visibility and activity at init TAIL. Native search implementations differ.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ResourcePackEntryPreviewMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ResourcePackEntryPreviewMixin.java",
+      "targets": [
+        "ResourcePackEntryPreviewMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ResourcePackEntryAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ResourcePackEntryAccessor.java",
+      "targets": [
+        "ResourcePackEntryAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "EntityRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/EntityRendererMixin.java",
+      "targets": [
+        "EntityRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerEntityRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerEntityRendererMixin.java",
+      "targets": [
+        "PlayerEntityRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerEntityModelArmsAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerEntityModelArmsAccessor.java",
+      "targets": [
+        "PlayerEntityModelArmsAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ThreeDSkinsFirstPersonMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ThreeDSkinsFirstPersonMixin.java",
+      "targets": [
+        "ThreeDSkinsFirstPersonMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$renderVoxelSleeve: Actual first-person arm render/submit adapter calls ThreeDSkinsHelper for native model/queue.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ThreeDSkinsHeadMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ThreeDSkinsHeadMixin.java",
+      "targets": [
+        "ThreeDSkinsHeadMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$headContext: Native skull render scope preserves placed-head limit and actual voxel head draw through ThreeDSkinsHelper;26 command submission composes the original context and model operation. phaze$voxelHead: Native skull render scope preserves placed-head limit and actual voxel head draw through ThreeDSkinsHelper;26 command submission composes the original context and model operation.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ThreeDSkinsHeadItemMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ThreeDSkinsHeadItemMixin.java",
+      "targets": [
+        "ThreeDSkinsHeadItemMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$headContext: Native held-skull render scope sets/clears actual ThreeDSkinsHelper head context with original item transform.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerListHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerListHudMixin.java",
+      "targets": [
+        "PlayerListHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientPlayerEntityMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientPlayerEntityMixin.java",
+      "targets": [
+        "ClientPlayerEntityMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientPlayerInteractionManagerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientPlayerInteractionManagerMixin.java",
+      "targets": [
+        "ClientPlayerInteractionManagerMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientWorldTimeMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientWorldTimeMixin.java",
+      "targets": [
+        "ClientWorldTimeMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WeatherVisualsMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WeatherVisualsMixin.java",
+      "targets": [
+        "WeatherVisualsMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WeatherFogMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WeatherFogMixin.java",
+      "targets": [
+        "WeatherFogMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "KeyboardInputSprintMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/KeyboardInputSprintMixin.java",
+      "targets": [
+        "KeyboardInputSprintMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "OverlayTextureMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/OverlayTextureMixin.java",
+      "targets": [
+        "OverlayTextureMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "LivingEntityRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/LivingEntityRendererMixin.java",
+      "targets": [
+        "LivingEntityRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerEntityRenderStatePreviewMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerEntityRenderStatePreviewMixin.java",
+      "targets": [
+        "PlayerEntityRenderStatePreviewMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SpecialGuiElementFadeMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SpecialGuiElementFadeMixin.java",
+      "targets": [
+        "PlayerEntityRenderStatePreviewMixin",
+        "GameRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "CapeFeatureRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/CapeFeatureRendererMixin.java",
+      "targets": [
+        "CapeFeatureRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$renderCustomCape: Native cape render/submit hook selects actual custom cape rendering; vanilla path retained when not replaced.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ElytraFeatureRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ElytraFeatureRendererMixin.java",
+      "targets": [
+        "ElytraFeatureRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ArmorFeatureRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ArmorFeatureRendererMixin.java",
+      "targets": [
+        "ArmorFeatureRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "EquipmentRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/EquipmentRendererMixin.java",
+      "targets": [
+        "EquipmentRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$applyOverlayToEquipment: Native immediate model render overloads split tinted armor and trim;26 shared submitModel overlay argument covers native passes. Distinct shader enable contract is recorded separately.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "EquipmentRendererAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/EquipmentRendererAccessor.java",
+      "targets": [
+        "EquipmentRendererAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GameRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GameRendererMixin.java",
+      "targets": [
+        "GameRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$drawWorldOverlaysBeforeDepthClear: Actual shared WorldOverlayRenderer.draw executes before hand/HUD depth boundary; native renderWorld vs render3dHud host differs.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GameRendererNametagMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GameRendererNametagMixin.java",
+      "targets": [
+        "WorldRendererMixin",
+        "EntityRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GameRendererZoomMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GameRendererZoomMixin.java",
+      "targets": [
+        "GameRendererZoomMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "MouseZoomMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/MouseZoomMixin.java",
+      "targets": [
+        "MouseZoomMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "KeyboardMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/KeyboardMixin.java",
+      "targets": [
+        "KeyboardMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudMixin.java",
+      "targets": [
+        "ChatHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$shiftBackendFill: 1.21.4 wraps both background fills directly;26 composes actual ChatGraphicsAccess pose for line render with required native background-opacity hooks in normal/focused backends.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudLineConsumerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudLineConsumerMixin.java",
+      "targets": [
+        "ChatHudMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$offsetAllGlyphs: Immediate native ChatHud has no deferred line consumer: actual drawTextWithShadow ordered-text call performs styling, badges and line offset directly.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudBackendMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudBackendMixin.java",
+      "targets": [
+        "ChatHudMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudInteractableBadgeMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudInteractableBadgeMixin.java",
+      "targets": [
+        "ChatHudMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudBackendPoseAccess",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudBackendPoseAccess.java",
+      "targets": [
+        "ChatHudMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientPlayNetworkHandlerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientPlayNetworkHandlerMixin.java",
+      "targets": [
+        "ClientPlayNetworkHandlerMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientWorldSkyCustomizerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientWorldSkyCustomizerMixin.java",
+      "targets": [
+        "ClientWorldSkyCustomizerMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ScreenOpenMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ScreenOpenMixin.java",
+      "targets": [
+        "ScreenOpenMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ScreenPanoramaPresetMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ScreenPanoramaPresetMixin.java",
+      "targets": [
+        "ScreenPanoramaPresetMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "MinecraftClientMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/MinecraftClientMixin.java",
+      "targets": [
+        "MinecraftClientMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "MinecraftClientMouseInvoker",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/MinecraftClientMouseInvoker.java",
+      "targets": [
+        "MinecraftClientMouseInvoker"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GameRendererAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GameRendererAccessor.java",
+      "targets": [
+        "GameRendererAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PostEffectProcessorAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PostEffectProcessorAccessor.java",
+      "targets": [
+        "PostEffectProcessorAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ShaderLoaderAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ShaderLoaderAccessor.java",
+      "targets": [
+        "ShaderLoaderAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ItemEntityPhysicsMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ItemEntityPhysicsMixin.java",
+      "targets": [
+        "ItemEntityPhysicsMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ItemEntityRendererPhysicsMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ItemEntityRendererPhysicsMixin.java",
+      "targets": [
+        "ItemEntityRendererPhysicsMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ItemEntityRenderStatePhysicsMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ItemEntityRenderStatePhysicsMixin.java",
+      "targets": [
+        "ItemEntityRenderStatePhysicsMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "CameraMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/CameraMixin.java",
+      "targets": [
+        "CameraMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChunkBorderDebugRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChunkBorderDebugRendererMixin.java",
+      "targets": [
+        "ChunkBorderDebugRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "DebugHudMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/DebugHudMixin.java",
+      "targets": [
+        "DebugHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "CreativeInventoryLockMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/CreativeInventoryLockMixin.java",
+      "targets": [
+        "CreativeInventoryLockMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "CosmeticsBufferBuilderMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/CosmeticsBufferBuilderMixin.java",
+      "targets": [
+        "CosmeticsBufferBuilderMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatHudAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatHudAccessor.java",
+      "targets": [
+        "ChatHudAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "HandledScreenMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/HandledScreenMixin.java",
+      "targets": [
+        "HandledScreenMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "BlockEntityRenderDispatcherChunkAnimatorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/BlockEntityRenderDispatcherChunkAnimatorMixin.java",
+      "targets": [
+        "BlockEntityRenderDispatcherChunkAnimatorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WorldRendererChunkAnimatorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WorldRendererChunkAnimatorMixin.java",
+      "targets": [
+        "WorldRendererChunkAnimatorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WorldRendererMotionBlurMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WorldRendererMotionBlurMixin.java",
+      "targets": [
+        "WorldRendererMotionBlurMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "sodium.DefaultChunkRendererChunkAnimatorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/sodium/DefaultChunkRendererChunkAnimatorMixin.java",
+      "targets": [
+        "sodium.DefaultChunkRendererChunkAnimatorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "sodium.SodiumGlShaderChunkAnimatorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/sodium/SodiumGlShaderChunkAnimatorMixin.java",
+      "targets": [
+        "sodium.SodiumGlShaderChunkAnimatorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ScrollableWidgetSmoothScrollMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ScrollableWidgetSmoothScrollMixin.java",
+      "targets": [
+        "ScrollableWidgetSmoothScrollMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ChatScreenInputFieldMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ChatScreenInputFieldMixin.java",
+      "targets": [
+        "ChatScreenInputFieldMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "LightmapTextureManagerBrightMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/LightmapTextureManagerBrightMixin.java",
+      "targets": [
+        "LightmapTextureManagerBrightMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "LivingEntityMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/LivingEntityMixin.java",
+      "targets": [
+        "LivingEntityMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerEntityMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerEntityMixin.java",
+      "targets": [
+        "PlayerEntityMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ClientWorldBreakParticlesMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ClientWorldBreakParticlesMixin.java",
+      "targets": [
+        "ClientWorldBreakParticlesMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WeatherRenderingNoRenderMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WeatherRenderingNoRenderMixin.java",
+      "targets": [
+        "WeatherRenderingNoRenderMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TitleScreenVanillaSwitchMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TitleScreenVanillaSwitchMixin.java",
+      "targets": [
+        "TitleScreenVanillaSwitchMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TitleScreenOnlineCounterMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TitleScreenOnlineCounterMixin.java",
+      "targets": [
+        "TitleScreenOnlineCounterMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "InGameOverlayRendererNoFireMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/InGameOverlayRendererNoFireMixin.java",
+      "targets": [
+        "InGameOverlayRendererNoFireMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "InactivityFpsLimiterMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/InactivityFpsLimiterMixin.java",
+      "targets": [
+        "InactivityFpsLimiterMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "exordium.ExordiumBufferInstanceMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/exordium/ExordiumBufferInstanceMixin.java",
+      "targets": [
+        "exordium.ExordiumBufferInstanceMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "exordium.ExordiumMainBufferMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/exordium/ExordiumMainBufferMixin.java",
+      "targets": [
+        "exordium.ExordiumMainBufferMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "exordium.ExordiumHudBufferMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/exordium/ExordiumHudBufferMixin.java",
+      "targets": [
+        "exordium.ExordiumHudBufferMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "exordium.ExordiumBufferedComponentMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/exordium/ExordiumBufferedComponentMixin.java",
+      "targets": [
+        "exordium.ExordiumBufferedComponentMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "exordium.ExordiumDelayedRenderCallManagerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/exordium/ExordiumDelayedRenderCallManagerMixin.java",
+      "targets": [
+        "exordium.ExordiumDelayedRenderCallManagerMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "sodiumextra.SodiumExtraFrameCounterMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/sodiumextra/SodiumExtraFrameCounterMixin.java",
+      "targets": [
+        "sodiumextra.SodiumExtraFrameCounterMixin",
+        "sodiumextra.SodiumExtraHudMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Native Sodium Extra0.6.1 exposes four displayed metrics in SodiumExtraHud.onStartTick. Its own config plugin initializes ClientTickHandler before Mixin prepares targets, so the required minimum/average/maximum hooks intercept the three actual HUD getter calls while the current-FPS hook intercepts getFPS. No early-loaded target is transformed; the mod-presence gate remains nonloading.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ParticleManagerNoRenderMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ParticleManagerNoRenderMixin.java",
+      "targets": [
+        "ParticleManagerNoRenderMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "HeldItemRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/HeldItemRendererMixin.java",
+      "targets": [
+        "HeldItemRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$suppressShieldUsingSecond: Both native hosts have exactly two isUsingItem evaluations; one unqualified expression wrapper covers both sites with require2, replacing source two ordinal-specific require1 handlers. phaze$oldDefaultPose: Default-item branch only, original actual swinging hand guard and full equip/swing-aware OldAnimations helpers. Native21 wraps third combined swingArm call;26 wraps fifth equip transform and skips subsequent swing exactly once. Crossbow and item-use paths retained. phaze$skipReplacedSwing: Native21 groups equip and swing in one swingArm invocation; replacing entire third default invocation skips vanilla swing atomically, so a separate cancellation flag is unnecessary.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "DrawContextItemRenderStateMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/DrawContextItemRenderStateMixin.java",
+      "targets": [
+        "DrawContextItemRenderStateMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GuiRendererItemColorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GuiRendererItemColorMixin.java",
+      "targets": [
+        "DrawContextItemRenderStateMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$colorCosmeticItem: Immediate native21 item path renders complete real item into CosmeticRenderTarget then alpha/saturation grades that texture; no deferred item-atlas state exists.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "DrawContextStateAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/DrawContextStateAccessor.java",
+      "targets": [
+        "BufferRendererGuiBatchMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "DrawContextBatchMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/DrawContextBatchMixin.java",
+      "targets": [
+        "DrawContextCaptureMixin",
+        "BufferRendererGuiBatchMixin",
+        "GlStateManagerScissorMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$beforeOrderedLabel: Native21 immediate BufferRenderer draw boundaries flush preceding custom commands. Native26 closes recorded custom segment before native text/item/PIP/element enqueue and tracks actual native stratum ordering. phaze$beforeDeferredDraw: Native21 immediate BufferRenderer draw boundaries flush preceding custom commands. Native26 closes recorded custom segment before native text/item/PIP/element enqueue and tracks actual native stratum ordering. phaze$beforeScissor: Native21 vertices snapshot real GL scissor via GuiClipState and restore native capture state;26 PhazeGraphics snapshots clip per submitted custom command and vanilla states retain their own scissor.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GuiRenderStateBatchMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GuiRenderStateBatchMixin.java",
+      "targets": [
+        "BufferRendererGuiBatchMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$queued: Native21 has immediate DrawContext output; required BufferRenderer boundaries compose queue ordering. Native26 real GuiRenderState enqueue hook closes segment before all six native enqueue/stratum entry points. phaze$cleared: Native21 has no deferred vanilla GuiRenderState to invalidate. Its immediate batch discard/flush lifecycle owns pending commands directly.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GuiRendererCaptureMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GuiRendererCaptureMixin.java",
+      "targets": [
+        "BufferRendererGuiBatchMixin",
+        "MinecraftClientMixin",
+        "GlStateManagerScissorMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$guardVanillaGuiRender: Native21 immediate renderer has no deferred GuiRenderer prepare/output override. HudCapture.begin/close owns actual Framebuffer, viewport, projection/scissor save/restore and nested targets; required draw/framebuffer boundaries route vanilla and custom commands. phaze$restoreCaptureAfterPreparation: Native21 immediate renderer has no deferred GuiRenderer prepare/output override. HudCapture.begin/close owns actual Framebuffer, viewport, projection/scissor save/restore and nested targets; required draw/framebuffer boundaries route vanilla and custom commands. phaze$captureProjection: Native21 immediate renderer has no deferred GuiRenderer prepare/output override. HudCapture.begin/close owns actual Framebuffer, viewport, projection/scissor save/restore and nested targets; required draw/framebuffer boundaries route vanilla and custom commands. phaze$captureScissor: Native21 immediate renderer has no deferred GuiRenderer prepare/output override. HudCapture.begin/close owns actual Framebuffer, viewport, projection/scissor save/restore and nested targets; required draw/framebuffer boundaries route vanilla and custom commands. phaze$captureGuiOutput: Native21 immediate renderer has no deferred GuiRenderer prepare/output override. HudCapture.begin/close owns actual Framebuffer, viewport, projection/scissor save/restore and nested targets; required draw/framebuffer boundaries route vanilla and custom commands.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GameRendererGuiAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GameRendererGuiAccessor.java",
+      "targets": [
+        "GameRendererAccessor"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "RenderLayerSetupAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/RenderLayerSetupAccessor.java",
+      "targets": [
+        "OverlayLayerAccessor"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "RenderPipelineFormatAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/RenderPipelineFormatAccessor.java",
+      "targets": [
+        "BufferRendererGuiBatchMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "RenderSetupTexturesAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/RenderSetupTexturesAccessor.java",
+      "targets": [
+        "OverlayLayerParametersAccessor"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "RenderTextureSpecAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/RenderTextureSpecAccessor.java",
+      "targets": [
+        "OverlayTextureAccessor"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "VertexConsumerProviderImmediateAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/VertexConsumerProviderImmediateAccessor.java",
+      "targets": [
+        "VertexConsumerProviderImmediateAccessor"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ScreenCursorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ScreenCursorMixin.java",
+      "targets": [
+        "ScreenCursorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "ScreenshotRecorderScreencopyMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/ScreenshotRecorderScreencopyMixin.java",
+      "targets": [
+        "ScreenshotRecorderScreencopyMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "NativeImageGetColorInvoker",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/NativeImageGetColorInvoker.java",
+      "targets": [
+        "NativeImageGetColorInvoker"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "EntityHitboxDebugRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/EntityHitboxDebugRendererMixin.java",
+      "targets": [
+        "EntityRenderDispatcherMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WorldRendererBlockOutlineMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WorldRendererBlockOutlineMixin.java",
+      "targets": [
+        "WorldRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "FogRendererCustomFogMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/FogRendererCustomFogMixin.java",
+      "targets": [
+        "BackgroundRendererCustomFogMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$replaceFog: Native fog return/state writer sets custom distances and color with original fluid/status/sky guards. phaze$fogColor: Native21 getFogColor return hook;26 FogData color is set in the actual required setupFog return hook. phaze$keepFogBufferAlive: Native21 has no disableable uniform fog ring buffer: applyFog returns actual Fog with custom distances/color directly; consumers upload returned values.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PostEffectPassAccessor",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PostEffectPassAccessor.java",
+      "targets": [
+        "PostEffectProcessorAccessor"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "LabelCommandRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/LabelCommandRendererMixin.java",
+      "targets": [
+        "EntityRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "Immediate DrawContext/VertexConsumer implementation of this source render or data contract",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "WorldRendererOverlaysMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/WorldRendererOverlaysMixin.java",
+      "targets": [
+        "WorldRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$beginWorldOverlays: Native21 render HEAD begins actual WorldOverlayRenderer frame;26 extract begins recording before LevelExtractor, render frame hook supplies actual view/projection.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "SkyRenderingCustomFogMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/SkyRenderingCustomFogMixin.java",
+      "targets": [
+        "BackgroundRendererCustomFogMixin",
+        "WorldRendererMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$visualRain: Actual native sky rain evaluation calls canonical WeatherChanger.visualRain; unrelated custom sky pipeline is not counted as equivalent.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "iris.IrisGlShaderChunkAnimatorMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/iris/IrisGlShaderChunkAnimatorMixin.java",
+      "targets": [
+        "iris.IrisGlShaderChunkAnimatorMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "iris.IrisSkyColorUniformMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/iris/IrisSkyColorUniformMixin.java",
+      "targets": [
+        "iris.IrisSkyColorUniformMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "UsingItemPropertyMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/UsingItemPropertyMixin.java",
+      "targets": [
+        "UsingItemPropertyMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerSkinTextureDownloaderMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerSkinTextureDownloaderMixin.java",
+      "targets": [
+        "PlayerSkinTextureDownloaderMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "HeldItemFeatureRendererPreviewAlphaMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/HeldItemFeatureRendererPreviewAlphaMixin.java",
+      "targets": [
+        "HeldItemFeatureRendererPreviewAlphaMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "PlayerEntityRendererCapeStateMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/PlayerEntityRendererCapeStateMixin.java",
+      "targets": [
+        "PlayerEntityRendererCapeStateMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TntEntityRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TntEntityRendererMixin.java",
+      "targets": [
+        "TntEntityRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "TntCountdownWorldRendererMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/TntCountdownWorldRendererMixin.java",
+      "targets": [
+        "TntCountdownWorldRendererMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "Same logical hook; Minecraft owner/name/descriptor may differ",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GlintColorizerMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GlintColorizerMixin.java",
+      "targets": [
+        "GlintColorizerMixin"
+      ],
+      "adaptation": "DIRECT_ADAPTATION_UNVERIFIED",
+      "reason": "phaze$tintGlint: Native21 RenderPhase start/end applies and clears glint-only shader tint;26 actual glint texture tint owner updates real native glint textures before render, preserving integrated glint pipeline. Both actual boundaries require1/allow1.",
+      "runtime": "NOT_RUN"
+    },
+    {
+      "source": "GlintTextureTransformMixin",
+      "sourcePath": "src/main/java/vorga/phazeclient/mixins/GlintTextureTransformMixin.java",
+      "targets": [
+        "GlintColorizerMixin"
+      ],
+      "adaptation": "NATIVE_EQUIVALENT_UNVERIFIED",
+      "reason": "phaze$integrateGlintTime: Native RenderPhase.setupGlintTexturing actual Util clock call runs canonical GlintTextureClock.sample, one selected site require1/allow1.",
+      "runtime": "NOT_RUN"
+    }
+  ],
+  "targetExtras": [
+    "BufferRendererGuiBatchMixin",
+    "GlStateManagerScissorMixin",
+    "EntityRenderDispatcherMixin",
+    "CosmeticPreviewEntityDispatcherMixin",
+    "HorseArmorFeatureRendererMixin",
+    "BackgroundRendererSkyCustomizerMixin",
+    "BackgroundRendererFogColorTrackerMixin",
+    "WorldRendererSkyDomeTintMixin",
+    "BackgroundRendererCustomFogMixin",
+    "WorldRendererMixin",
+    "WorldRendererAspectMixin",
+    "OutlineVertexConsumerProviderAccessor",
+    "TextFieldWidgetMixin",
+    "ClickableWidgetDragSelectMixin",
+    "ChatScreenDragSelectMixin",
+    "AbstractClientPlayerEntityAccessor",
+    "sodium.ShaderParserChunkAnimatorMixin",
+    "sodium.SodiumFlatButtonCursorMixin",
+    "sodium.SodiumControlElementCursorMixin",
+    "sodium.SodiumSliderDragCursorMixin",
+    "sodium.ReesesSearchFieldCursorMixin",
+    "iris.IrisElementWidgetCursorMixin",
+    "ItemLayerRenderStateAccessor",
+    "OverlayLayerAccessor",
+    "OverlayLayerParametersAccessor",
+    "OverlayTextureAccessor",
+    "MouseCursorMixin",
+    "SliderWidgetCursorMixin",
+    "ClickableWidgetMixin",
+    "EntryListWidgetCursorMixin",
+    "NativeImageSetColorInvoker",
+    "ModelPartAccessor",
+    "ModelPartCuboidAccessor",
+    "ThreeDSkinsRenderLayerAccessor",
+    "ThreeDSkinsRenderLayerParametersAccessor",
+    "ThreeDSkinsTextureAccessor",
+    "ThreeDSkinsHeadItemAccessor",
+    "CosmeticsRenderSystemAccessor"
+  ],
+  "validation": "Each bytecode target, injection selection and runtime transformed call still requires verification"
+}

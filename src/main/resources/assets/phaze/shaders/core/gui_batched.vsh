@@ -13,6 +13,7 @@ in vec4 ShapeB;
 in vec2 Params;
 in vec4 OutlineColor;
 in vec4 Clip;
+in vec4 Effects;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -25,6 +26,7 @@ flat out vec4 vShapeB;
 flat out vec4 vShapeC;
 flat out vec4 vOutlineColor;
 flat out vec4 vClip;
+flat out vec4 vEffects;
 
 void main() {
     vec2 st = vec2(float(gl_VertexID >> 1), float(1 - (gl_VertexID & 1)));
@@ -36,6 +38,7 @@ void main() {
             : mix(Uv.xy, Uv.zw, st);
     vColor = st.y < 0.5 ? (st.x < 0.5 ? Color0 : Color1) : (st.x < 0.5 ? Color2 : Color3);
     vGlobalPos = position;
+    vEffects = Effects;
     vShapeA = ShapeA;
     vShapeB = ShapeB;
     vShapeC = vec4(float(meta & 7), float((meta >> 3) & 15), Params);

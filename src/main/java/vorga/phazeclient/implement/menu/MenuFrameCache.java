@@ -128,19 +128,19 @@ public final class MenuFrameCache {
             long parentDeadline = FrameRepaint.deadline();
             int depth = matrices.stack.size();
             matrices.stack.addLast(transform.copy());
+            Throwable failure = null;
             try {
                 apply.accept(clip);
                 draw.accept(context);
                 drain.run();
-            } catch (RuntimeException | Error failure) {
+            } catch (RuntimeException | Error problem) {
+                failure = problem;
                 try { discard.run(); }
-                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
-                throw failure;
+                catch (RuntimeException | Error cleanup) { problem.addSuppressed(cleanup); }
+                throw problem;
             } finally {
-                while (matrices.stack.size() > depth) matrices.pop();
-                FrameRepaint.reset();
-                FrameRepaint.at(parentDeadline);
-                apply.accept(outer);
+                restore(failure, () -> { while (matrices.stack.size() > depth) matrices.pop(); },
+                        () -> apply.accept(outer), () -> { FrameRepaint.reset(); FrameRepaint.at(parentDeadline); });
             }
         }
     }
@@ -148,6 +148,21 @@ public final class MenuFrameCache {
     private static void flush(DrawContext context) {
         BatchedRectangle.flushIfBatching();
         context.draw();
+    }
+
+    private static void restore(Throwable failure, Runnable... actions) {
+        Throwable first = failure;
+        for (Runnable action : actions) {
+            try { action.run(); }
+            catch (RuntimeException | Error cleanup) {
+                if (first == null) first = cleanup;
+                else if (first != cleanup) first.addSuppressed(cleanup);
+            }
+        }
+        if (failure == null) {
+            if (first instanceof RuntimeException problem) throw problem;
+            if (first instanceof Error problem) throw problem;
+        }
     }
 
     static void setEnabled(boolean value) { enabled = value; }

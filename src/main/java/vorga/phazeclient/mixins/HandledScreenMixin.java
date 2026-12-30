@@ -23,11 +23,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.base.util.ServerUtil;
-import vorga.phazeclient.implement.features.modules.other.HealingHelper;
-import vorga.phazeclient.implement.features.modules.other.ItemHighlighter;
-import vorga.phazeclient.implement.features.modules.other.ItemScroller;
-import vorga.phazeclient.implement.features.modules.other.MaceIndicator;
-import vorga.phazeclient.implement.features.modules.other.ShulkerPreview;
+import vorga.phazeclient.implement.features.modules.feedback.HealingHelper;
+import vorga.phazeclient.implement.features.modules.overlay.ItemHighlighter;
+import vorga.phazeclient.implement.features.modules.inventory.ItemScroller;
+import vorga.phazeclient.implement.features.modules.overlay.MaceIndicator;
+import vorga.phazeclient.implement.features.modules.inventory.ShulkerPreview;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -132,25 +132,10 @@ public abstract class HandledScreenMixin {
         if (container == null) {
             return;
         }
+        module.renderPreview(context, mouseX, mouseY, container, stack);
         ci.cancel();
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$drawShulkerPreview(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        ShulkerPreview module = ShulkerPreview.getInstance();
-        if (module == null || !module.isEnabled() || !module.shouldShow()) {
-            return;
-        }
-        if (focusedSlot == null) {
-            return;
-        }
-        ItemStack stack = focusedSlot.getStack();
-        ContainerComponent container = module.extractContainer(stack);
-        if (container == null) {
-            return;
-        }
-        module.renderPreview(context, mouseX, mouseY, container, stack);
-    }
 
     @Inject(method = "render", at = @At("HEAD"))
     private void phaze$resetStateAtRenderHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {

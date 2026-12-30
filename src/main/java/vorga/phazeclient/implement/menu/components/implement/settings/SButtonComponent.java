@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import vorga.phazeclient.api.system.localization.LocalizationManager;
 import net.minecraft.client.gui.DrawContext;
 import vorga.phazeclient.api.feature.module.setting.implement.ButtonSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -32,14 +31,10 @@ public class SButtonComponent extends AbstractSettingComponent {
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
-        String buttonText = setting.getButtonName();
-        if (buttonText == null || buttonText.isBlank()) {
-            buttonText = LocalizationManager.getInstance().get("module.setting.button_click");
-        } else {
-            buttonText = Lang.translate(buttonText);
-        }
+        String buttonText = setting.presentation().localizedCaption();
+        if (buttonText.isBlank()) buttonText = Lang.t("module.setting.button_click");
 
         ButtonComponent actionButton = (ButtonComponent) buttonComponent.setText(buttonText)
                 .setRunnable(setting.getRunnable());
@@ -49,12 +44,10 @@ public class SButtonComponent extends AbstractSettingComponent {
         label.render(context.getMatrices(), labelFont, text, x + 10 + textOffset, centeredTextY(labelFont, text),
                 x + width - 17 - buttonWidth, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
-
         actionButton.position(x + width - 9 - buttonWidth, y + height / 2.0F - 7.0F);
         actionButton.globalAlpha = currentAlpha;
         actionButton.render(context, mouseX, mouseY, delta);
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

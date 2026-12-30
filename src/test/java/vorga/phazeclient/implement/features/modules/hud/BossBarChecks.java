@@ -9,6 +9,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.system.hud.BossBarColorContext;
 import vorga.phazeclient.base.util.Lang;
 
@@ -34,20 +35,34 @@ public final class BossBarChecks {
         check(module.getIdentifier().equals("bossbar_tweaker") && module.getName().equals("bossbar_tweaker"),
                 "both config formats and server rules retain the original ID");
         check(module.getVisibleName().equals("Boss Bar"), "canonical module title is Boss Bar");
+        Setting textOptions = module.get("Text Settings");
+        check(textOptions instanceof SectionSetting, "dedicated text section");
         List<Setting> order = List.of(module.mainSection, module.renderHealth, module.renderText,
+                module.useGuiScale, textOptions, module.textShadow, module.textColor,
                 module.colorOptions, module.colorMode, module.fillColor, module.rainbowSpeed);
-        check(module.settings().equals(order), "only General and Color controls are registered, in the requested order");
-        check(module.mainSection.isFullWidth() && module.colorOptions.isFullWidth(), "section dividers span both columns");
-        check(!module.renderHealth.isFullWidth() && !module.renderText.isFullWidth(), "health and text share one row");
+        check(module.settings().equals(order), "General, text and color controls are registered in the requested order");
+        check(module.mainSection.isFullWidth() && textOptions.isFullWidth() && module.colorOptions.isFullWidth(),
+                "section dividers span both columns");
+        check(module.settingLayout().shareRow(module.renderHealth, module.renderText), "health and text share one row");
         check(Boolean.TRUE.equals(module.renderHealth.getDefaultValue())
                 && Boolean.TRUE.equals(module.renderText.getDefaultValue()), "health and text on by default");
-        check(module.colorMode.getList().equals(List.of("Custom", "Rainbow"))
+        module.renderText.setValue(false);
+        check(!module.renderText.isValue(), "a saved false text setting can override the new default");
+        check(!module.textShadow.isVisible() && !module.textColor.isVisible(), "hidden names hide text controls");
+        module.renderText.reset();
+        check(module.renderHealth.isValue() && module.renderText.isValue(), "reset restores visible health and names");
+        check(module.textShadow.isVisible() && module.textColor.isVisible() && module.settingLayout().shareRow(module.textShadow, module.textColor),
+                "text shadow and color return as a pair");
+        module.renderHealth.setValue(false);
+        check(!module.colorMode.isVisible() && !module.fillColor.isVisible() && !module.rainbowSpeed.isVisible(),
+                "hidden health bar hides its color controls");
+        module.renderHealth.reset();
+        check(module.colorMode.getList().equals(List.of("Custom", "Rainbow", "Vanilla"))
                 && module.colorMode.isSelected("Custom"), "arrow selector defaults to Custom");
         check(module.fillColor.getDefaultColor() == 0xFFAA55FF && module.fillColor.isPopupRow()
                 && module.fillColor.isNoAlpha(), "opaque purple fill uses the existing popup picker");
         check(module.rainbowSpeed.getMin() == 0.1F && module.rainbowSpeed.getMax() == 1.0F
-                && module.rainbowSpeed.getDefaultValue() == 0.5F && module.rainbowSpeed.isFullWidth(),
-                "rainbow slider has the requested range, default and separate row");
+                && module.rainbowSpeed.getDefaultValue() == 0.5F, "rainbow slider has the requested range and default");
         String language = Lang.getActive();
         float scale = module.getHudScale();
         try {
@@ -69,12 +84,14 @@ public final class BossBarChecks {
                     if (ru) check(!setting.getDescription().equals(setting.getRawDescription())
                             || setting.getRawDescription().isEmpty(), "every new tooltip is translated");
                 }
-                for (String mode : List.of("Custom", "Rainbow", "Custom")) {
+                for (String mode : List.of("Custom", "Rainbow", "Vanilla", "Custom")) {
                     module.colorMode.setSelected(mode);
                     boolean rainbow = mode.equals("Rainbow");
-                    check(module.fillColor.isVisible() != rainbow && module.rainbowSpeed.isVisible() == rainbow,
+                    boolean custom = mode.equals("Custom");
+                    check(module.colorMode.isVisible() && module.fillColor.isVisible() == custom && module.rainbowSpeed.isVisible() == rainbow,
                             "only the applicable color control is visible");
-                    check(module.colorMode.isFullWidth() == rainbow, "Custom pairs with the picker; Rainbow occupies its own row");
+                    if (custom) check(module.settingLayout().shareRow(module.colorMode, module.fillColor), "Custom pairs with the picker");
+                    if (rainbow) check(!module.settingLayout().shareRow(module.colorMode, module.rainbowSpeed), "Rainbow speed occupies its own row");
                 }
             }
             for (float requested : new float[]{-100, 0, 0.5F, 1, 1.5F, 2, 2.5F, 3, 4, 100}) {
@@ -217,8 +234,18 @@ public final class BossBarChecks {
         for (int frame = 1; frame <= 1000; frame++) {
             check(!module.shouldRefreshExordium(now + frame * 1_000_000L), "unchanged Custom retains Exordium's normal data cache");
         }
+        module.invalidateNameWidths();
+        check(module.shouldRefreshExordium(now + 1_000_000_000L),
+                "server packets and resource reload refresh an already warmed Custom cache");
+        check(!module.shouldRefreshExordium(now + 1_000_000_000L),
+                "layout invalidation adds only one immediate refresh");
         module.fillColor.setColor(0xFF00FF88);
         check(module.shouldRefreshExordium(now + 1_000_000_001L), "picker changes invalidate Custom immediately");
+        module.colorMode.setSelected("Vanilla");
+        check(module.shouldRefreshExordium(now + 1_000_000_002L), "vanilla mode restores original bar color");
+        module.textColor.setColor(0xFF199911);
+        check(module.shouldRefreshExordium(now + 1_000_000_003L), "changing text color invalidates the cache");
+        module.textColor.reset();
         module.colorMode.setSelected("Rainbow");
         now += 2_000_000_000L;
         check(module.shouldRefreshExordium(now), "switching to Rainbow invalidates the previous Custom capture");
@@ -268,15 +295,15 @@ public final class BossBarChecks {
                         && (m.access & Opcodes.ACC_PRIVATE) != 0), "preview invoker matches the real private vanilla overload");
         ClassNode context = readClass("net/minecraft/client/gui/DrawContext");
         check(context.methods.stream().anyMatch(m -> m.name.equals("drawTexturedQuad")
-                && m.desc.equals("(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIIIFFFFI)V")), "vertex tint targets the exact 1.21.4 signature");
+                && m.desc.equals("(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIIIFFFFI)V")), "vertex tint targets the exact native 1.21.4 layer-factory signature");
         for (MethodNode hot : readClass("vorga/phazeclient/implement/features/modules/hud/BossBarHud").methods) {
             if (!List.of("beginFrame", "shouldRefreshExordium", "applyTransform", "updateLayout").contains(hot.name)) continue;
             check(calls(hot).stream().noneMatch(call -> call.owner.contains("NativeImage") || call.owner.contains("Framebuffer")
                     || call.name.equals("registerTexture") || call.owner.startsWith("java/io/")), "hot path neither rebuilds textures nor creates framebuffers nor does I/O");
         }
         ClassNode inGame = readClass("net/minecraft/client/gui/hud/InGameHud");
-        check(calls(method(inGame, "method_55808")).stream().anyMatch(call -> call.owner.equals(vanilla.name)
-                && call.name.equals("render")), "NoRender suppression matches Exordium's actual vanilla layer");
+        check(inGame.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.owner.equals(vanilla.name)
+                && call.name.equals("render")), "the native layered HUD retains the vanilla boss-bar renderer");
     }
 
     private static void setField(Object object, String name, Object value) throws Exception {
