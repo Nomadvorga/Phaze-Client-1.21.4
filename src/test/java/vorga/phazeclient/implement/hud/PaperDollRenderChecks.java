@@ -12,6 +12,7 @@ import org.joml.Quaternionf;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
+import vorga.phazeclient.implement.features.modules.hud.PaperDoll;
 import java.lang.reflect.Field;
 import java.util.*;
 
@@ -20,7 +21,7 @@ public final class PaperDollRenderChecks {
     private static int checks;
     public static void main(String[] args) throws Exception {
         SharedConstants.createGameVersion(); Bootstrap.initialize();
-        nativeRendererHooks(); snapshotsRestoreEveryPoseField(); fullCoverage(); cameraOrientation(); livePath();
+        nativeRendererHooks(); snapshotsRestoreEveryPoseField(); captureCoverage(); cameraOrientation(); livePath();
         System.out.println("PaperDoll native render checks passed: " + checks);
     }
     private static void nativeRendererHooks() throws Exception {
@@ -61,10 +62,21 @@ public final class PaperDollRenderChecks {
                     "live velocity identity survives rendering and snapshot releases references");
         }
     }
-    private static void fullCoverage() {
-        for(float scale:new float[]{.5F,1,3,6})
+    private static void captureCoverage() {
+        for(float scale:new float[]{.5F,1,3,6}) {
             check(Float.isInfinite(PaperDollRenderer.capturePadding(scale)),
-                    "native immediate capture conservatively covers complete viewport for cosmetics, gliding, held items and riders");
+                    "capture starts unbounded until a local model has been drawn");
+            float size = PaperDoll.BASE_DOLL_SIZE * scale;
+            int side = PaperDollRenderer.targetSide(size);
+            check(side >= 4 * size + 4 && side < 4 * size + 20 && side % 16 == 0,
+                    "local empty-handed model gets a stable bounded target");
+            float padding = PaperDollRenderer.paddingUnits(side, size) * scale;
+            check(2 * padding + PaperDoll.panelWidth(scale) >= side + 3
+                            && 2 * padding + PaperDoll.BASE_HEIGHT * scale >= side + 3,
+                    "replay includes the entire model on both axes");
+            check(Float.isInfinite(PaperDollRenderer.paddingUnits(PaperDollRenderer.FULL_FRAME, size)),
+                    "unbounded poses keep full coverage");
+        }
     }
     private static void cameraOrientation() {
         for(float tilt:new float[]{-2,-.5F,0,.5F,2}) {
@@ -80,6 +92,8 @@ public final class PaperDollRenderChecks {
         check(calls(draw,"capture")==1 && calls(draw,"restore")==2,"real loop captures each part and restores normal/exception paths");
         check(calls(draw,"draw")==1 && calls(render,"render")==1,"one synchronous native context submission uses actual entity dispatcher");
         check(calls(draw,"setRenderShadows")==3,"world shadows are disabled and restored around native entity rendering");
+        check(calls(draw,"getRotation")==1 && calls(draw,"setRotation")==3,"dispatcher rotation restores on both exits");
+        check(calls(draw,"boundedPlayer")==1 && calls(draw,"paddingUnits")==1,"only safe local draws publish bounded coverage");
         check(calls(draw,"push")==1 && calls(draw,"pop")==2 && calls(draw,"enableGuiDepthLighting")==2,
                 "matrix depth and GUI lighting restore on both exits");
         check(calls(pose,"phaze$setLastVelocity")==1 && calls(pose,"setVelocity")==1,

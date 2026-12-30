@@ -1,5 +1,9 @@
 package vorga.phazeclient.implement.features.modules.world;
 
+import net.minecraft.block.enums.CameraSubmersionType;
+import net.minecraft.client.render.Camera;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -85,6 +89,15 @@ public final class CustomFog extends Module {
 
     public boolean isAffectSky() {
         return affectSky.isValue();
+    }
+
+    public boolean appliesTo(Camera camera, boolean sky) {
+        if (!isEnabled() || (sky && !isAffectSky()) || camera == null
+                || camera.getSubmersionType() != CameraSubmersionType.NONE) {
+            return false;
+        }
+        return !(camera.getFocusedEntity() instanceof LivingEntity living)
+                || (!living.hasStatusEffect(StatusEffects.BLINDNESS) && !living.hasStatusEffect(StatusEffects.DARKNESS));
     }
 
     public int getResolvedRgb() {

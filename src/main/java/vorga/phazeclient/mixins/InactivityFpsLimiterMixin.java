@@ -20,7 +20,7 @@ public class InactivityFpsLimiterMixin {
             return;
         }
 
-        if (this.client.world != null || this.client.currentScreen == null) {
+        if (!MenuUiSettings.limitsMenuFps(this.client)) {
             return;
         }
 

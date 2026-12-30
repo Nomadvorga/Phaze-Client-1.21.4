@@ -24,6 +24,7 @@ import org.lwjgl.opengl.GL33C;
 import vorga.phazeclient.api.system.draw.GuiProjection;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.api.system.shape.implement.Blur;
+import vorga.phazeclient.api.system.shape.implement.BlurSamplerProbe;
 import vorga.phazeclient.testsupport.ClientGpu;
 
 import java.lang.reflect.Constructor;
@@ -46,6 +47,7 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         try {
             context.runOnClient(client -> {
                 try (Render2DState state = Render2DState.capture()) {
+                    BlurSamplerProbe.verifyTextureFallback();
                     publicMenuBackdrop(client);
                     screenHints();
                     for (int[] size : new int[][]{{320, 180}, {321, 181}, {127, 73}}) testSize(size[0], size[1]);
@@ -868,6 +870,11 @@ public final class HudBlurClientTest implements FabricClientGameTest {
     }
 
     private void benchmarkSubmissions() throws Exception {
+        var capabilities = org.lwjgl.opengl.GL.getCapabilities();
+        if (!capabilities.OpenGL33 && !capabilities.GL_ARB_timer_query) {
+            System.out.println("HUD blur GPU timings unavailable without timer queries");
+            return;
+        }
         Blur blur = new Blur();
         SimpleFramebuffer input = framebuffer(1920, 1080), half = framebuffer(960, 540);
         SimpleFramebuffer halfReference = framebuffer(960, 540);
@@ -1005,7 +1012,7 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 }
                 System.out.println("Native composite sampler textures=" + get(shader, "samplerTextures"));
                 int sampler = (int) get(get(field("hudPasses").get(blur), "sampling"), "sampler");
-                System.out.println("Native composite sampler=" + sampler + " min=" + GL33C.glGetSamplerParameteri(sampler, GL11C.GL_TEXTURE_MIN_FILTER)
+                if (sampler != 0) System.out.println("Native composite sampler=" + sampler + " min=" + GL33C.glGetSamplerParameteri(sampler, GL11C.GL_TEXTURE_MIN_FILTER)
                         + " mag=" + GL33C.glGetSamplerParameteri(sampler, GL11C.GL_TEXTURE_MAG_FILTER));
             }
         } catch (Exception error) { throw new AssertionError(error); }

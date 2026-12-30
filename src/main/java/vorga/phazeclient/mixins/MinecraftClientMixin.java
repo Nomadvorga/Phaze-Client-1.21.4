@@ -1,7 +1,9 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.item.Items;
@@ -31,11 +33,22 @@ import vorga.phazeclient.implement.features.modules.inventory.FastExp;
 import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
 
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientMixin {
     @Unique
     private boolean phaze$redirectingMainMenuInRender;
+
+    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/option/InactivityFpsLimiter;update()I"), require = 1, allow = 1)
+    private int phaze$limitMaxMenuFps(int fps) {
+        if (fps != MenuUiSettings.MAX_GUI_FPS_LIMIT || !MenuUiSettings.limitsMenuFps((MinecraftClient) (Object) this)) {
+            return fps;
+        }
+        RenderSystem.limitDisplayFPS(fps);
+        return Integer.MAX_VALUE;
+    }
 
     @Shadow private int itemUseCooldown;
 

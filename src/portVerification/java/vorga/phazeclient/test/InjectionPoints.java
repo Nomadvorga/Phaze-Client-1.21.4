@@ -82,7 +82,7 @@ final class InjectionPoints {
             Map.entry("GameRendererMixin.phaze$renderLowHealthAboveGui:render", new Site("INVOKE", 2, 1)),
             Map.entry("ChatHudMixin.phaze$shiftFill:render/ordinal=0", new Site("INVOKE", 3, 0)),
             Map.entry("ChatHudMixin.phaze$shiftFill:render/ordinal=1", new Site("INVOKE", 3, 1)),
-            Map.entry("WorldRendererSkyDomeTintMixin.phaze$tintSkyDome:renderSky", new Site("INVOKE", 2, 0)),
+            Map.entry("WorldRendererSkyDomeTintMixin.phaze$suppressSunriseGlow:renderGlowingSky", new Site("HEAD", 1)),
             Map.entry("WorldRendererMixin.phaze$tintOutline:renderTargetBlockOutline", new Site("INVOKE", 2)),
             Map.entry("WorldRendererMixin.phaze$bufferBlockOutline:renderTargetBlockOutline", new Site("INVOKE", 2)),
             Map.entry("DebugHudMixin.phaze$maskCoordinates:getLeftText", new Site("RETURN", 2)),

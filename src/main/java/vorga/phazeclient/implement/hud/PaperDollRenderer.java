@@ -7,13 +7,18 @@ import net.minecraft.client.render.DiffuseLighting;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
+import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.hud.PaperDoll;
 import vorga.phazeclient.mixins.AbstractClientPlayerEntityAccessor;
 
@@ -46,7 +51,34 @@ public final class PaperDollRenderer {
     }
 
     static final int FULL_FRAME = Integer.MAX_VALUE;
-    static float capturePadding(float pixelScale) { return Float.POSITIVE_INFINITY; }
+    private static float lastPadding = Float.POSITIVE_INFINITY;
+
+    static float capturePadding(float pixelScale) { return lastPadding * pixelScale; }
+
+    static float paddingUnits(int side, float size) {
+        if (side == FULL_FRAME) return Float.POSITIVE_INFINITY;
+        float scale = size / PaperDoll.BASE_DOLL_SIZE;
+        return (Math.max(0, (side - PaperDoll.panelWidth(scale)) * .5F) + 2) / scale;
+    }
+
+    static int targetSide(float size) {
+        double pixels = 4.0 * size + 4;
+        if (!Double.isFinite(pixels) || pixels >= Integer.MAX_VALUE - 16) return FULL_FRAME;
+        return ((int) Math.ceil(pixels) + 15) & ~15;
+    }
+
+    private static boolean boundedPlayer(MinecraftClient client, Entity subject, MatrixStack matrices, float tickDelta) {
+        var player = client.player;
+        return subject == player && client.options.getPerspective().isFirstPerson() && !CosmeticsRenderer.isRenderingPreview()
+                && (matrices.peek().getPositionMatrix().properties() & Matrix4fc.PROPERTY_IDENTITY) != 0
+                && (player.getPose() == EntityPose.STANDING || player.getPose() == EntityPose.CROUCHING)
+                && !player.isGliding() && !player.isUsingRiptide() && player.getLeaningPitch(tickDelta) == 0
+                && !player.isDead() && !LivingEntityRenderer.shouldFlipUpsideDown(player)
+                && player.getScale() > 0 && player.getScale() <= 1 && player.getScaleFactor() > 0 && player.getScaleFactor() <= 1
+                && player.getMainHandStack().isEmpty() && player.getOffHandStack().isEmpty()
+                && !player.hasStackEquipped(EquipmentSlot.HEAD);
+    }
+
     static void setDrawing(boolean value) { drawing = value; }
 
     public static boolean isDrawing() {
@@ -81,6 +113,7 @@ public final class PaperDollRenderer {
 
     public static void draw(DrawContext context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
+        lastPadding = Float.POSITIVE_INFINITY;
         if (subject == null || !Float.isFinite(feetX) || !Float.isFinite(feetY) || !Float.isFinite(size) || size <= 0) return;
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
         float tilt = (float) Math.atan(doll.lookingUpDown.getValue() / 40.0F);
@@ -107,9 +140,12 @@ public final class PaperDollRenderer {
         MinecraftClient client = MinecraftClient.getInstance();
         EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
         MatrixStack matrices = context.getMatrices();
+        Quaternionf previousRotation = dispatcher.getRotation();
         int captured = 0;
+        boolean previousDrawing = drawing;
         drawing = true;
         try {
+            boolean bounded = root == subject && boundedPlayer(client, subject, matrices, tickDelta);
             while (captured < count) {
                 Snapshot snapshot = SNAPSHOTS[captured];
                 Entity entity = snapshot.entity;
@@ -139,9 +175,11 @@ public final class PaperDollRenderer {
                 renderDispatcher = dispatcher;
                 renderTickDelta = tickDelta;
                 context.draw(RENDER_ALL);
+                if (bounded) lastPadding = paddingUnits(targetSide(size), size);
             } finally {
                 renderMatrices = null;
                 renderDispatcher = null;
+                dispatcher.setRotation(previousRotation);
                 dispatcher.setRenderShadows(true);
                 matrices.pop();
                 DiffuseLighting.enableGuiDepthLighting();
@@ -150,7 +188,7 @@ public final class PaperDollRenderer {
             for (int i = captured - 1; i >= 0; i--) SNAPSHOTS[i].restore();
             for (int i = 0; i < count; i++) SNAPSHOTS[i].entity = null;
             count = 0;
-            drawing = false;
+            drawing = previousDrawing;
         }
     }
 
@@ -167,7 +205,7 @@ public final class PaperDollRenderer {
         if (root != subject) {
             add(root);
             List<Entity> passengers = root.getPassengerList();
-            for (int i = 0, n = passengers.size(); i < n; i++) {
+            for (int i = 0, n = passengers.size(); i < n && count < MAX_ENTITIES - 1; i++) {
                 Entity passenger = passengers.get(i);
                 if (passenger != subject) add(passenger);
             }

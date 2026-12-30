@@ -641,14 +641,15 @@ public class Blur implements Shape {
                                float smoothness,float blurRadius,int blurMode,Vector4f tintColor,float frameMix,boolean rectMask,float padX,float padY,boolean panel,int fillColor,int borderColor,float borderThickness) {
         if (built == null) return;
         boolean submitted=false;
-        try (Render2DState ignored=Render2DState.capture(); var filtering = hudPasses.sampleLinear(0, 1)) {
+        try (Render2DState ignored=Render2DState.capture()) {
+            int secondary = blurMode == 5 ? hudSource().getColorAttachment() : previous == null ? blurred : previous;
             RenderSystem.enableBlend();
             HudCapture.guiBlendFunc();
             RenderSystem.disableDepthTest();
             RenderSystem.disableCull();
             RenderSystem.setShaderColor(1,1,1,1);
             RenderSystem.setShaderTexture(0,blurred);
-            RenderSystem.setShaderTexture(1,blurMode==5?hudSource().getColorAttachment():previous==null?blurred:previous);
+            RenderSystem.setShaderTexture(1,secondary);
             ShaderProgram shader=RenderSystem.setShader(MASK_SHADER_KEY);
             if(shader==null) throw new IllegalStateException("Missing blur shader");
             shader.getUniformOrDefault("Size").set(sizeX,sizeY);
@@ -667,8 +668,10 @@ public class Blur implements Shape {
             shader.getUniformOrDefault("PanelBorder").set(((border>>>16)&255)/255F,((border>>>8)&255)/255F,(border&255)/255F,(border>>>24)/255F);
             shader.getUniformOrDefault("BorderThickness").set(borderThickness);
 
-            submitted=true;
-            BufferRenderer.drawWithGlobalProgram(built);
+            try (var filtering = hudPasses.sampleLinear(blurred, secondary)) {
+                submitted=true;
+                BufferRenderer.drawWithGlobalProgram(built);
+            }
         } finally { if(!submitted) built.close(); }
     }
 

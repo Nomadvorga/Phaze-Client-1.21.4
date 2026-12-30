@@ -1,14 +1,9 @@
 package vorga.phazeclient.mixins;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import net.minecraft.block.enums.CameraSubmersionType;
 import net.minecraft.client.render.BackgroundRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Fog;
 import net.minecraft.client.render.FogShape;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -16,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.world.CustomFog;
-import vorga.phazeclient.implement.features.modules.world.WeatherChanger;
 
 @Mixin(BackgroundRenderer.class)
 public class BackgroundRendererCustomFogMixin {
@@ -24,24 +18,7 @@ public class BackgroundRendererCustomFogMixin {
     @Unique
     private static boolean phaze$shouldntApplyCustomFog(Camera camera, BackgroundRenderer.FogType fogType) {
         CustomFog module = CustomFog.getInstance();
-        if (module == null || !module.isEnabled()) {
-            return true;
-        }
-        if (fogType == BackgroundRenderer.FogType.FOG_SKY && !module.isAffectSky()) {
-            return true;
-        }
-        CameraSubmersionType submersion = camera.getSubmersionType();
-        if (submersion != CameraSubmersionType.NONE) {
-            return true;
-        }
-        Entity entity = camera.getFocusedEntity();
-        if (entity instanceof LivingEntity living) {
-            if (living.hasStatusEffect(StatusEffects.BLINDNESS)
-                    || living.hasStatusEffect(StatusEffects.DARKNESS)) {
-                return true;
-            }
-        }
-        return false;
+        return module == null || !module.appliesTo(camera, fogType == BackgroundRenderer.FogType.FOG_SKY);
     }
 
     @Inject(method = "getFogColor", at = @At("RETURN"), cancellable = true, require = 1)
@@ -60,7 +37,7 @@ public class BackgroundRendererCustomFogMixin {
         float r = ((rgb >> 16) & 0xFF) / 255.0F;
         float g = ((rgb >> 8) & 0xFF) / 255.0F;
         float b = (rgb & 0xFF) / 255.0F;
-        cir.setReturnValue(new Vector4f(r, g, b, 1.0F));
+        cir.setReturnValue(new Vector4f(r, g, b, vanilla.w));
     }
 
     @Inject(method = "applyFog", at = @At("HEAD"), cancellable = true, require = 1)

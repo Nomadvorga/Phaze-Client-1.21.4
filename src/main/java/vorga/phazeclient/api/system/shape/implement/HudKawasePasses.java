@@ -14,7 +14,7 @@ import vorga.phazeclient.api.system.hud.Render2DBuffers;
 final class HudKawasePasses {
     private final BlurFramebuffers targets;
     private final BlurSampler sampling = new BlurSampler();
-    BlurSampler.Binding sampleLinear(int... units) { return sampling.bind(units); }
+    BlurSampler.Binding sampleLinear(int... textures) { return sampling.bind(textures); }
     private final HudBlurPassPlan.Cache plans=new HudBlurPassPlan.Cache();
     HudKawasePasses(BlurFramebuffers targets) {this.targets=targets;}
     private final NativePlan[] hudGpuPlans = new NativePlan[HudBlurPassPlan.CACHE_CAPACITY];
@@ -43,7 +43,7 @@ final class HudKawasePasses {
         run(src,output,plan.passes[last]);
     }
     private void run(Framebuffer source, Framebuffer target, NativePass pass) {
-        try (Render2DState ignored = Render2DState.capture(); var filtering = sampleLinear(0)) {
+        try (Render2DState ignored = Render2DState.capture(); var filtering = sampleLinear(source.getColorAttachment())) {
             target.beginWrite(true);
             RenderSystem.disableBlend(); RenderSystem.disableDepthTest(); RenderSystem.disableCull(); RenderSystem.disableScissor();
             RenderSystem.setShaderTexture(0, source.getColorAttachment());
@@ -86,7 +86,7 @@ final class HudKawasePasses {
     }
     private static final ShaderProgramKey KEY=new ShaderProgramKey(Identifier.of("phaze","core/blur_dual_kawase"),VertexFormats.POSITION,Defines.EMPTY);
     void draw(Framebuffer source,Framebuffer target,float offset,boolean down,List<HudBlurPlanner.Rect> regions) {
-        try(Render2DState ignored=Render2DState.capture(); var filtering = sampleLinear(0)) {
+        try(Render2DState ignored=Render2DState.capture(); var filtering = sampleLinear(source.getColorAttachment())) {
             target.beginWrite(true);
             RenderSystem.disableBlend();RenderSystem.disableDepthTest();RenderSystem.disableCull();RenderSystem.disableScissor();
             RenderSystem.setShaderTexture(0,source.getColorAttachment());

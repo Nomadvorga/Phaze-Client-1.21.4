@@ -14,6 +14,7 @@ import net.minecraft.client.util.ScreenshotRecorder;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL12C;
 import org.lwjgl.opengl.GL21C;
@@ -22,6 +23,7 @@ import org.lwjgl.opengl.GL33C;
 import org.lwjgl.system.MemoryUtil;
 import vorga.phazeclient.api.system.hud.HudCapture;
 import vorga.phazeclient.api.system.hud.Render2DState;
+import vorga.phazeclient.api.system.shape.implement.BlurSamplerProbe;
 import java.nio.ByteBuffer;
 
 /** Real OpenGL test IO. Raw RGBA uses a lower-left origin; screenshots use a top-left origin. */
@@ -110,7 +112,7 @@ public final class ClientGpu {
                                          boolean rectMask, float maskPadX, float maskPadY,
                                          float screenWidth, float screenHeight) {
         boolean submitted = false;
-        try (Render2DState ignored = Render2DState.capture(); LinearSampling sampling = new LinearSampling()) {
+        try (Render2DState ignored = Render2DState.capture(); LinearSampling sampling = new LinearSampling(blurred, previous == null ? blurred : previous)) {
             RenderSystem.enableBlend();
             HudCapture.guiBlendFunc();
             RenderSystem.disableDepthTest();
@@ -138,11 +140,18 @@ public final class ClientGpu {
 
     /** Source composites explicitly sample linearly; keep caller samplers and textures unchanged. */
     private static final class LinearSampling implements AutoCloseable {
-        private final int previous0 = GL30C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 0);
-        private final int previous1 = GL30C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 1);
-        private final int sampler = GL33C.glGenSamplers();
+        private int previous0, previous1, sampler;
+        private BlurSamplerProbe fallback;
 
-        LinearSampling() {
+        LinearSampling(int source, int secondary) {
+            var capabilities = GL.getCapabilities();
+            if (!capabilities.OpenGL33 && !capabilities.GL_ARB_sampler_objects) {
+                fallback = new BlurSamplerProbe(source, secondary);
+                return;
+            }
+            previous0 = GL30C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 0);
+            previous1 = GL30C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 1);
+            sampler = GL33C.glGenSamplers();
             GL33C.glSamplerParameteri(sampler, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_LINEAR);
             GL33C.glSamplerParameteri(sampler, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_LINEAR);
             GL33C.glSamplerParameteri(sampler, GL11C.GL_TEXTURE_WRAP_S, GL12C.GL_CLAMP_TO_EDGE);
@@ -152,6 +161,10 @@ public final class ClientGpu {
         }
 
         @Override public void close() {
+            if (fallback != null) {
+                fallback.close();
+                return;
+            }
             GL33C.glBindSampler(0, previous0);
             GL33C.glBindSampler(1, previous1);
             GL33C.glDeleteSamplers(sampler);
