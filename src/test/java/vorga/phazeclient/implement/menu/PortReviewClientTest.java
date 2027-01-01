@@ -18,8 +18,10 @@ public final class PortReviewClientTest implements FabricClientGameTest {
             context.runOnClient(PortReviewClientTest::checkWeather);
             context.runOnClient(mc -> {
                 var combo = ComboCounterHud.getInstance();
-                combo.onAttack(mc.player);
-                combo.onAttack(mc.player);
+                for (int hit = 0; hit < 2; hit++) {
+                    combo.onAttack(42);
+                    combo.onMeleeDamage(42);
+                }
                 if (combo.getCombo() != 2) throw new AssertionError("Combo counter");
             });
             context.getInput().resizeWindow(1600, 900);
